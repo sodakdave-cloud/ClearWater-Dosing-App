@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   sanitizeReportHtml,
-  sanitizeSheetHtml,
   scaleReportTo13440Gallons,
   stripChemistryRangesSection,
   toSafeHttpUrl,
@@ -40,6 +39,7 @@ const GAS_HOST = 'script.google.com';
 const CW_STAGING_ID = 'AKfycbyDEWwtB4FDJBLBJKbYCnmCYQrdGpUlEF6J9TOo12cy2eDrGjEYGVmyS3DaDTrgWg15';
 const API_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?format=json&env=staging';
 const FALLBACK_CHARTS_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=charts&env=staging';
+const FALLBACK_SHEET_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=sheet&env=staging';
 const FALLBACK_REORDER_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=reorder&env=staging';
 const FALLBACK_TEST_PAGE_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=test&env=staging';
 
@@ -66,44 +66,23 @@ export default function App() {
   const [hasLoadedReport, setHasLoadedReport] = useState<boolean>(false);
 
   const [chartsFrameSrc, setChartsFrameSrc] = useState<string>('');
+  const [sheetFrameSrc, setSheetFrameSrc] = useState<string>('');
   const [reorderFrameSrc, setReorderFrameSrc] = useState<string>('');
   const [testFrameSrc, setTestFrameSrc] = useState<string>('');
-  const [sheetHtml, setSheetHtml] = useState<string>('');
-  const [isSheetLoading, setIsSheetLoading] = useState<boolean>(false);
-  const [sheetError, setSheetError] = useState<string | null>(null);
   const [uploadFormUrl, setUploadFormUrl] = useState<string | null>('#');
 
   const dropdownRef = useRef<HTMLDetailsElement | null>(null);
   const currentTabRef = useRef<TabName>('report');
   const chartsUrlRef = useRef<string>(FALLBACK_CHARTS_URL);
+  const sheetPageUrlRef = useRef<string>(FALLBACK_SHEET_URL);
   const reorderPageUrlRef = useRef<string>(FALLBACK_REORDER_URL);
   const testPageUrlRef = useRef<string>(FALLBACK_TEST_PAGE_URL);
-  const hasLoadedSheetRef = useRef<boolean>(false);
   const retryTimerRef = useRef<number | null>(null);
 
   const closeDropdown = useCallback(() => {
     const dropdown = dropdownRef.current;
     if (dropdown && dropdown.hasAttribute('open')) {
       dropdown.removeAttribute('open');
-    }
-  }, []);
-
-  const loadSheetHtml = useCallback(async () => {
-    setIsSheetLoading(true);
-    setSheetError(null);
-    try {
-      const res = await fetch('/api/sheet-html', { cache: 'no-store' });
-      const data: { ok?: boolean; html?: string; error?: string } = await res.json();
-      if (!res.ok || !data.ok || typeof data.html !== 'string') {
-        throw new Error(data.error || 'HTTP ' + res.status);
-      }
-      setSheetHtml(sanitizeSheetHtml(data.html));
-      hasLoadedSheetRef.current = true;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setSheetError('Unable to load Logger Sheet (' + message + ').');
-    } finally {
-      setIsSheetLoading(false);
     }
   }, []);
 
@@ -116,20 +95,20 @@ export default function App() {
       if (tabName === 'charts' && chartsUrlRef.current) {
         setChartsFrameSrc((prev) => (prev ? prev : chartsUrlRef.current));
       }
+      if (tabName === 'sheet' && sheetPageUrlRef.current) {
+        setSheetFrameSrc((prev) => (prev ? prev : sheetPageUrlRef.current));
+      }
       if (tabName === 'reorder' && reorderPageUrlRef.current) {
         setReorderFrameSrc((prev) => (prev ? prev : reorderPageUrlRef.current));
       }
       if (tabName === 'test' && testPageUrlRef.current) {
         setTestFrameSrc((prev) => (prev ? prev : testPageUrlRef.current));
       }
-      if (tabName === 'sheet' && !hasLoadedSheetRef.current) {
-        loadSheetHtml();
-      }
 
       closeDropdown();
       window.scrollTo(0, 0);
     },
-    [closeDropdown, loadSheetHtml]
+    [closeDropdown]
   );
 
   const loadPortalData = useCallback(
@@ -175,6 +154,12 @@ export default function App() {
         chartsUrlRef.current = resolvedChartsUrl;
         if (currentTabRef.current === 'charts') {
           setChartsFrameSrc(resolvedChartsUrl);
+        }
+
+        const resolvedSheetUrl = toSafeHttpUrl(p.sheetPageUrl) || FALLBACK_SHEET_URL;
+        sheetPageUrlRef.current = resolvedSheetUrl;
+        if (currentTabRef.current === 'sheet') {
+          setSheetFrameSrc(resolvedSheetUrl);
         }
 
         const safeUploadUrl = toSafeHttpUrl(p.uploadFormUrl);
@@ -393,28 +378,15 @@ export default function App() {
           id="view-sheet"
           className={`cw-view${activeView === 'sheet' ? ' active' : ''}`}
         >
-          <div className="cw-status-bar">
-            <span>WaterGuru Cloud Log (HTML Read-Only)</span>
-            <button
-              type="button"
-              className="cw-refresh-btn"
-              onClick={loadSheetHtml}
-              disabled={isSheetLoading}
-            >
-              {isSheetLoading ? 'Refreshing...' : 'Refresh Log'}
-            </button>
-          </div>
-          {isSheetLoading && !sheetHtml ? (
-            <div className="cw-loading">Loading WaterGuru Cloud Log...</div>
-          ) : sheetError ? (
-            <div className="cw-error-box">{sheetError}</div>
-          ) : (
-            <div
-              id="cw-sheet-container"
-              className="cw-sheet-wrap"
-              dangerouslySetInnerHTML={{ __html: sheetHtml }}
+          <div className="cw-gas-frame-wrap">
+            <iframe
+              id="cw-sheet-frame"
+              title="WaterGuru Cloud Log (Read-Only)"
+              className="cw-gas-frame"
+              loading="lazy"
+              src={sheetFrameSrc || undefined}
             />
-          )}
+          </div>
         </section>
 
         <section
