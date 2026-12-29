@@ -1,0 +1,6 @@
+{
+  "name": "ClearWater Dosing — Backyard Pool",
+  "description": "Backyard Pool chemistry and dosing report portal with charts, pool vs. spa comparison, equipment schedule, and quick reorder links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
