@@ -1,0 +1,935 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  isAuthFailureError,
+  listTestCardsAction,
+  normalizeTestCards,
+  runTestFunctionAction,
+  saveTestCardsAction,
+  type TestCardItem,
+  verifyPasscodeAction,
+} from '../services/reorderApi';
+import { ConfirmModal } from './PortalModals';
+
+interface TestPageSectionProps {
+  poolName: string;
+  initialTestMode: boolean;
+  isActive: boolean;
+}
+
+const LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
+
+const DEFAULT_TEST_CARDS: TestCardItem[] = [
+  {
+    id: 'test-testWaterGuruCloud',
+    section: 'WaterGuru Cloud & Email Tests',
+    fn: 'testWaterGuruCloud',
+    desc: 'Dry-run WaterGuru Cloud fetch and send test dosing report email.',
+  },
+  {
+    id: 'test-testSuspiciousReadingEmail',
+    section: 'WaterGuru Cloud & Email Tests',
+    fn: 'testSuspiciousReadingEmail',
+    desc: 'Send a sample [SUSPICIOUS DATA] HTML report to the test email.',
+  },
+  {
+    id: 'test-syncLatestWaterGuruAndSendEmail',
+    section: 'WaterGuru Cloud & Email Tests',
+    fn: 'syncLatestWaterGuruAndSendEmail',
+    desc: 'Sync latest reading to sheet, save HTML report, and send dosing email.',
+  },
+  {
+    id: 'test-resetLastValidReading',
+    section: 'WaterGuru Cloud & Email Tests',
+    fn: 'resetLastValidReading',
+    desc: 'Clear the saved last valid reading baseline in Script Properties.',
+  },
+  {
+    id: 'test-testWaterGuruSheetAndEmail',
+    section: 'Spreadsheet & Chart Tests',
+    fn: 'testWaterGuruSheetAndEmail',
+    desc: 'Sync latest reading to logger sheet, refresh charts, and email PNGs.',
+  },
+  {
+    id: 'test-syncLatestWaterGuruToSheet',
+    section: 'Spreadsheet & Chart Tests',
+    fn: 'syncLatestWaterGuruToSheet',
+    desc: 'Log latest WaterGuru Cloud reading to the sheet without emailing.',
+  },
+  {
+    id: 'test-buildWaterGuruCharts',
+    section: 'Spreadsheet & Chart Tests',
+    fn: 'buildWaterGuruCharts',
+    desc: 'Rebuild the five 365-day time-series charts on the Charts tab.',
+  },
+  {
+    id: 'test-testLatestFormScreenshot',
+    section: 'OCR & Screenshot Tests',
+    fn: 'testLatestFormScreenshot',
+    desc: 'Re-run OCR on the most recent Google Form screenshot submission.',
+  },
+  {
+    id: 'test-processLesliesDriveFile',
+    section: 'OCR & Screenshot Tests',
+    fn: 'processLesliesDriveFile',
+    desc: "Run Drive OCR on the sample Leslie's Water Analysis image.",
+  },
+  {
+    id: 'test-checkEmailQuota',
+    section: 'Quota & SMS Diagnostics',
+    fn: 'checkEmailQuota',
+    desc: 'Check remaining daily Gmail/MailApp recipient quota.',
+  },
+  {
+    id: 'test-checkTwilioProperties',
+    section: 'Quota & SMS Diagnostics',
+    fn: 'checkTwilioProperties',
+    desc: 'Verify which Twilio Script Properties are configured.',
+  },
+  {
+    id: 'test-checkTextbeltProperties',
+    section: 'Quota & SMS Diagnostics',
+    fn: 'checkTextbeltProperties',
+    desc: 'Verify which Textbelt Script Properties are configured.',
+  },
+  {
+    id: 'test-testTwilioSms',
+    section: 'Quota & SMS Diagnostics',
+    fn: 'testTwilioSms',
+    desc: 'Send the latest report URL via Twilio to the test number.',
+  },
+  {
+    id: 'test-testTextbeltSms',
+    section: 'Quota & SMS Diagnostics',
+    fn: 'testTextbeltSms',
+    desc: 'Send the latest report URL via Textbelt to the test number.',
+  },
+  {
+    id: 'test-pollWaterGuruCloud',
+    section: 'Live Polling & Scheduled Jobs',
+    fn: 'pollWaterGuruCloud',
+    desc: 'Check WaterGuru Cloud for a new reading, log it, and send report if newer.',
+  },
+  {
+    id: 'test-checkDriveFolderAndSendDosing',
+    section: 'Live Polling & Scheduled Jobs',
+    fn: 'checkDriveFolderAndSendDosing',
+    desc: 'Scan watched Drive folder for new pool images, send reports, and archive them.',
+  },
+  {
+    id: 'test-sendWeeklyWaterGuruCharts',
+    section: 'Live Polling & Scheduled Jobs',
+    fn: 'sendWeeklyWaterGuruCharts',
+    desc: 'Refresh the 365-day charts and email them as inline PNGs.',
+  },
+  {
+    id: 'test-setupWaterGuruSheet',
+    section: 'Setup & Triggers',
+    fn: 'setupWaterGuruSheet',
+    desc: 'Create or verify the WaterGuru Cloud Log spreadsheet and return its URL.',
+  },
+  {
+    id: 'test-getLatestWebAppReportLink',
+    section: 'Setup & Triggers',
+    fn: 'getLatestWebAppReportLink',
+    desc: 'Return the deployed Safari Web App URL for the latest report.',
+  },
+  {
+    id: 'test-setupWaterGuruCloudTrigger',
+    section: 'Setup & Triggers',
+    fn: 'setupWaterGuruCloudTrigger',
+    desc: 'Install the 5-minute WaterGuru Cloud polling trigger (replaces existing).',
+  },
+  {
+    id: 'test-setupDriveFolderTrigger',
+    section: 'Setup & Triggers',
+    fn: 'setupDriveFolderTrigger',
+    desc: 'Install the 15-minute Drive folder watcher trigger (replaces existing).',
+  },
+  {
+    id: 'test-removeDriveFolderTrigger',
+    section: 'Setup & Triggers',
+    fn: 'removeDriveFolderTrigger',
+    desc: 'Remove the scheduled Drive folder watcher trigger.',
+  },
+  {
+    id: 'test-setupFormTrigger',
+    section: 'Setup & Triggers',
+    fn: 'setupFormTrigger',
+    desc: 'Attach the Google Form screenshot onFormSubmit trigger (replaces existing).',
+  },
+  {
+    id: 'test-setupWeeklyChartsTrigger',
+    section: 'Setup & Triggers',
+    fn: 'setupWeeklyChartsTrigger',
+    desc: 'Install the weekly Sunday 8 AM charts email trigger (replaces existing).',
+  },
+];
+
+type RunStatus = 'idle' | 'running' | 'ok' | 'err';
+
+function loadCachedCards(): TestCardItem[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_CARDS_KEY);
+    if (!raw) return DEFAULT_TEST_CARDS;
+    const parsed = normalizeTestCards(JSON.parse(raw));
+    return parsed.length > 0 ? parsed : DEFAULT_TEST_CARDS;
+  } catch {
+    return DEFAULT_TEST_CARDS;
+  }
+}
+
+function saveCachedCards(cards: TestCardItem[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_CARDS_KEY, JSON.stringify(cards));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function TestPageSection({
+  poolName,
+  initialTestMode,
+  isActive,
+}: TestPageSectionProps) {
+  const [unlocked, setUnlocked] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
+  const [lockError, setLockError] = useState<string | null>(null);
+
+  const [testMode, setTestMode] = useState(initialTestMode);
+  const [isRunning, setIsRunning] = useState(false);
+  const [outputTitle, setOutputTitle] = useState('Ready to run a test function');
+  const [runStatus, setRunStatus] = useState<RunStatus>('idle');
+  const [outputLog, setOutputLog] = useState(
+    'Select any test button below to execute it on the server and view the result.'
+  );
+
+  // Test cards state + Edit mode (Edit Projects pattern)
+  const [cards, setCards] = useState<TestCardItem[]>(() => loadCachedCards());
+  const [isEditingCards, setIsEditingCards] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [sectionInput, setSectionInput] = useState('');
+  const [fnInput, setFnInput] = useState('');
+  const [descInput, setDescInput] = useState('');
+  const [isSavingCard, setIsSavingCard] = useState(false);
+  const [editStatusMsg, setEditStatusMsg] = useState<{ text: string; isError: boolean } | null>(
+    null
+  );
+
+  // Drag-and-drop state
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
+
+  // Custom confirmation modal
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string }>({
+    open: false,
+    message: '',
+  });
+  const confirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
+
+  // Passcode kept strictly in React memory (never stored in browser storage)
+  const passcodeRef = useRef<string>('');
+  const lockInputRef = useRef<HTMLInputElement | null>(null);
+  const formCardRef = useRef<HTMLDivElement | null>(null);
+  const firstFormInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setTestMode(initialTestMode);
+  }, [initialTestMode]);
+
+  // Optionally sync cards from GAS if getTestCards is deployed
+  useEffect(() => {
+    let active = true;
+    listTestCardsAction().then((res) => {
+      if (active && res.ok && res.cards.length > 0) {
+        setCards(res.cards);
+        saveCachedCards(res.cards);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const resetForm = useCallback(() => {
+    setEditingCardId(null);
+    setSectionInput('');
+    setFnInput('');
+    setDescInput('');
+    setIsFormOpen(false);
+  }, []);
+
+  const exitEditMode = useCallback(() => {
+    setIsEditingCards(false);
+    resetForm();
+    setDraggedId(null);
+    setDropTarget(null);
+    document.body.classList.remove('cw-test-editing');
+  }, [resetForm]);
+
+  useEffect(() => {
+    const activeEditing = unlocked && isEditingCards;
+    document.body.classList.toggle('cw-test-editing', activeEditing);
+    return () => {
+      document.body.classList.remove('cw-test-editing');
+    };
+  }, [unlocked, isEditingCards]);
+
+  // Auto-exit edit mode when switching tabs
+  useEffect(() => {
+    if (!isActive && isEditingCards) {
+      exitEditMode();
+    }
+  }, [isActive, isEditingCards, exitEditMode]);
+
+  const showConfirmModal = useCallback((message: string): Promise<boolean> => {
+    return new Promise((resolve) => {
+      confirmResolverRef.current = resolve;
+      setConfirmState({ open: true, message });
+    });
+  }, []);
+
+  const handleConfirmYes = useCallback(() => {
+    setConfirmState({ open: false, message: '' });
+    confirmResolverRef.current?.(true);
+    confirmResolverRef.current = null;
+  }, []);
+
+  const handleConfirmNo = useCallback(() => {
+    setConfirmState({ open: false, message: '' });
+    confirmResolverRef.current?.(false);
+    confirmResolverRef.current = null;
+  }, []);
+
+  const lockTestPage = useCallback(
+    (message?: string) => {
+      passcodeRef.current = '';
+      exitEditMode();
+      setEditStatusMsg(null);
+      setUnlocked(false);
+      setPasscodeInput('');
+      setLockError(message || null);
+    },
+    [exitEditMode]
+  );
+
+  const handleUnlockSubmit = useCallback(
+    async (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      if (unlocking) return;
+
+      const value = passcodeInput.trim();
+      if (!value) {
+        setLockError('Please enter your Test Page passcode.');
+        lockInputRef.current?.focus();
+        return;
+      }
+
+      setUnlocking(true);
+      setLockError(null);
+      const res = await verifyPasscodeAction(value);
+      setUnlocking(false);
+
+      if (!res.ok) {
+        setLockError(res.error || 'Unable to unlock Test Page.');
+        window.setTimeout(() => {
+          lockInputRef.current?.focus();
+          lockInputRef.current?.select();
+        }, 0);
+        return;
+      }
+
+      passcodeRef.current = value;
+      setPasscodeInput('');
+      setUnlocked(true);
+    },
+    [passcodeInput, unlocking]
+  );
+
+  const persistCards = useCallback(
+    async (
+      nextCards: TestCardItem[],
+      successLabel: string
+    ): Promise<{ ok: true; cards: TestCardItem[] } | { ok: false }> => {
+      const passcode = passcodeRef.current;
+      if (!passcode) {
+        lockTestPage('Please unlock the Test Page first.');
+        return { ok: false };
+      }
+
+      const res = await saveTestCardsAction(nextCards, passcode);
+      if (!res.ok) {
+        if (res.notDeployed) {
+          saveCachedCards(nextCards);
+          setCards(nextCards);
+          setEditStatusMsg({
+            text: `${successLabel} (saved in this browser; deploy getTestCards/saveTestCards in GAS to sync across devices).`,
+            isError: false,
+          });
+          return { ok: true, cards: nextCards };
+        }
+        if (isAuthFailureError(res.error)) {
+          lockTestPage(res.error);
+          return { ok: false };
+        }
+        setEditStatusMsg({ text: res.error, isError: true });
+        return { ok: false };
+      }
+
+      saveCachedCards(res.cards);
+      setCards(res.cards);
+      setEditStatusMsg({ text: successLabel, isError: false });
+      return { ok: true, cards: res.cards };
+    },
+    [lockTestPage]
+  );
+
+  const toggleEditCards = useCallback(() => {
+    setEditStatusMsg(null);
+    if (isEditingCards) {
+      exitEditMode();
+    } else {
+      setIsEditingCards(true);
+    }
+  }, [exitEditMode, isEditingCards]);
+
+  const openAddForm = useCallback(() => {
+    setEditStatusMsg(null);
+    setEditingCardId(null);
+    setSectionInput('');
+    setFnInput('');
+    setDescInput('');
+    setIsFormOpen(true);
+    window.setTimeout(() => {
+      formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      firstFormInputRef.current?.focus();
+    }, 20);
+  }, []);
+
+  const startEditCard = useCallback((card: TestCardItem) => {
+    setEditStatusMsg(null);
+    setEditingCardId(card.id);
+    setSectionInput(card.section);
+    setFnInput(card.fn);
+    setDescInput(card.desc);
+    setIsFormOpen(true);
+    window.setTimeout(() => {
+      formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      firstFormInputRef.current?.focus();
+    }, 20);
+  }, []);
+
+  const handleCardFormSubmit = useCallback(
+    async (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      if (isSavingCard) return;
+
+      const section = sectionInput.trim() || 'Custom Tests';
+      const cleanedFn = fnInput.trim().replace(/\(\)$/, '');
+      const desc = descInput.trim();
+
+      if (!cleanedFn || !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(cleanedFn)) {
+        setEditStatusMsg({
+          text: 'Enter a valid Apps Script function name (letters, numbers, underscores).',
+          isError: true,
+        });
+        return;
+      }
+
+      const updating = editingCardId !== null;
+      const nextCards = updating
+        ? cards.map((item) =>
+            item.id === editingCardId
+              ? { ...item, section, fn: cleanedFn, desc }
+              : item
+          )
+        : [
+            ...cards,
+            {
+              id: `test-${Date.now()}-${cleanedFn}`,
+              section,
+              fn: cleanedFn,
+              desc,
+            },
+          ];
+
+      setIsSavingCard(true);
+      setEditStatusMsg({ text: updating ? 'Updating...' : 'Saving...', isError: false });
+
+      const result = await persistCards(nextCards, updating ? 'Updated.' : 'Saved.');
+      setIsSavingCard(false);
+
+      if (result.ok) {
+        resetForm();
+      }
+    },
+    [
+      cards,
+      descInput,
+      editingCardId,
+      fnInput,
+      isSavingCard,
+      persistCards,
+      resetForm,
+      sectionInput,
+    ]
+  );
+
+  const handleDeleteCard = useCallback(
+    async (card: TestCardItem) => {
+      const confirmed = await showConfirmModal(`Delete "${card.fn}()"?`);
+      if (!confirmed) return;
+
+      const nextCards = cards.filter((item) => item.id !== card.id);
+      setEditStatusMsg({ text: 'Deleting...', isError: false });
+      const result = await persistCards(nextCards, 'Deleted.');
+      if (result.ok && editingCardId === card.id) {
+        resetForm();
+      }
+    },
+    [cards, editingCardId, persistCards, resetForm, showConfirmModal]
+  );
+
+  const handleResetDefaults = useCallback(async () => {
+    const confirmed = await showConfirmModal('Restore the default 24 diagnostic test cards?');
+    if (!confirmed) return;
+
+    setEditStatusMsg({ text: 'Restoring defaults...', isError: false });
+    const result = await persistCards(DEFAULT_TEST_CARDS, 'Defaults restored.');
+    if (result.ok) {
+      resetForm();
+    }
+  }, [persistCards, resetForm, showConfirmModal]);
+
+  const reorderCards = useCallback(
+    async (sourceId: string, targetId: string, after: boolean) => {
+      if (!sourceId || !targetId || sourceId === targetId) return;
+
+      const previous = cards.map((item) => ({ ...item }));
+      const fromIdx = previous.findIndex((item) => item.id === sourceId);
+      const targetIdxRaw = previous.findIndex((item) => item.id === targetId);
+      if (fromIdx === -1 || targetIdxRaw === -1) return;
+
+      const next = [...previous];
+      const [moved] = next.splice(fromIdx, 1);
+      const adjustedTargetIdx = next.findIndex((item) => item.id === targetId);
+      if (adjustedTargetIdx === -1) return;
+
+      // If dropped onto a card in a different section, move into that section
+      const targetSection = next[adjustedTargetIdx].section;
+      const movedCard =
+        moved.section !== targetSection ? { ...moved, section: targetSection } : moved;
+
+      const insertAt = after ? adjustedTargetIdx + 1 : adjustedTargetIdx;
+      next.splice(insertAt, 0, movedCard);
+
+      // Optimistic local update
+      setCards(next);
+      setEditStatusMsg({ text: 'Saving order...', isError: false });
+
+      const result = await persistCards(next, 'Order saved.');
+      if (!result.ok) {
+        setCards(previous);
+      }
+    },
+    [cards, persistCards]
+  );
+
+  const runTest = useCallback(
+    async (fnName: string) => {
+      if (isRunning) return;
+      const passcode = passcodeRef.current;
+      if (!passcode) {
+        lockTestPage('Please unlock the Test Page first.');
+        return;
+      }
+
+      setIsRunning(true);
+      setOutputTitle(`Running ${fnName}()...`);
+      setRunStatus('running');
+      setOutputLog('Executing on Apps Script server...');
+
+      const res = await runTestFunctionAction(fnName, passcode);
+      setIsRunning(false);
+
+      if (!res.ok) {
+        if (isAuthFailureError(res.error)) {
+          lockTestPage(res.error);
+          return;
+        }
+        setOutputTitle(`${fnName}() failed`);
+        setRunStatus('err');
+        setOutputLog(res.error);
+        return;
+      }
+
+      if (typeof res.testMode === 'boolean') {
+        setTestMode(res.testMode);
+      } else if (fnName === 'enableTestMode') {
+        setTestMode(true);
+      } else if (fnName === 'disableTestMode') {
+        setTestMode(false);
+      }
+
+      setOutputTitle(
+        `${fnName}() completed${res.completedAt ? ` at ${res.completedAt}` : ''}`
+      );
+      setRunStatus('ok');
+      setOutputLog(JSON.stringify(res.result ?? { ok: true }, null, 2));
+    },
+    [isRunning, lockTestPage]
+  );
+
+  const groupedCards = useMemo(() => {
+    const groups: { title: string; items: { card: TestCardItem; globalIndex: number }[] }[] = [];
+    const map = new Map<string, { card: TestCardItem; globalIndex: number }[]>();
+
+    cards.forEach((card, globalIndex) => {
+      const title = card.section || 'Custom Tests';
+      let bucket = map.get(title);
+      if (!bucket) {
+        bucket = [];
+        map.set(title, bucket);
+        groups.push({ title, items: bucket });
+      }
+      bucket.push({ card, globalIndex });
+    });
+
+    return groups;
+  }, [cards]);
+
+  const sectionNames = useMemo(
+    () => Array.from(new Set(cards.map((c) => c.section).filter(Boolean))),
+    [cards]
+  );
+
+  const statusLabel =
+    runStatus === 'running'
+      ? 'Running'
+      : runStatus === 'ok'
+        ? 'Success'
+        : runStatus === 'err'
+          ? 'Error'
+          : 'Idle';
+
+  return (
+    <div className="cw-test-wrap">
+      <div className="cw-test-header">
+        <div className="cw-card-header-row">
+          <div>
+            <h1>Test &amp; Diagnostics Runner</h1>
+            <p>{poolName} &middot; Owner-restricted diagnostics</p>
+          </div>
+          {unlocked && (
+            <div className="cw-header-actions">
+              <button
+                type="button"
+                className="cw-btn-primary cw-test-edit-only"
+                onClick={openAddForm}
+              >
+                + Add Test Card
+              </button>
+              <button
+                type="button"
+                className="cw-sheet-open-btn cw-test-edit-only"
+                onClick={handleResetDefaults}
+              >
+                Reset Defaults
+              </button>
+              <button
+                type="button"
+                id="toggle-edit-tests-btn"
+                className="cw-sheet-open-btn"
+                onClick={toggleEditCards}
+              >
+                {isEditingCards ? 'Done Editing' : 'Edit Cards'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!unlocked ? (
+        <div className="cw-test-panel cw-lock-panel">
+          <h2 className="cw-lock-title">Owner Access Required</h2>
+          <p className="cw-lock-note">
+            Enter your ClearWater passcode to view and run diagnostic functions.
+          </p>
+          <form className="cw-lock-form" onSubmit={handleUnlockSubmit}>
+            <input
+              ref={lockInputRef}
+              type="password"
+              className="cw-lock-input"
+              placeholder="Enter Test Page passcode"
+              autoComplete="current-password"
+              value={passcodeInput}
+              onChange={(e) => setPasscodeInput(e.target.value)}
+              disabled={unlocking}
+              required
+            />
+            <button type="submit" className="cw-lock-btn" disabled={unlocking}>
+              {unlocking ? 'Checking...' : 'Unlock Test Page'}
+            </button>
+          </form>
+          {lockError && (
+            <div className="cw-lock-error" role="alert">
+              {lockError}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="cw-test-panel">
+          <div className="cw-mode-bar">
+            <div className="cw-mode-info">
+              <span className={`cw-mode-badge ${testMode ? 'cw-mode-on' : 'cw-mode-off'}`}>
+                Test Mode: {testMode ? 'ON' : 'OFF'}
+              </span>
+              <span className="cw-mode-desc">
+                {testMode
+                  ? 'Emails and SMS route to test recipients only.'
+                  : 'Emails and SMS route to live recipients.'}
+              </span>
+            </div>
+            <div className="cw-mode-actions">
+              <button
+                type="button"
+                className="cw-mode-btn cw-mode-btn-enable"
+                disabled={isRunning || testMode}
+                onClick={() => runTest('enableTestMode')}
+              >
+                Enable Test Mode
+              </button>
+              <button
+                type="button"
+                className="cw-mode-btn cw-mode-btn-disable"
+                disabled={isRunning || !testMode}
+                onClick={() => runTest('disableTestMode')}
+              >
+                Disable Test Mode
+              </button>
+              <button
+                type="button"
+                className="cw-mode-btn cw-mode-btn-lock"
+                disabled={isRunning}
+                onClick={() => lockTestPage()}
+              >
+                Lock
+              </button>
+            </div>
+          </div>
+
+          {editStatusMsg && (
+            <div
+              role="status"
+              className={`cw-status-banner${editStatusMsg.isError ? ' error' : ''}`}
+            >
+              {editStatusMsg.text}
+            </div>
+          )}
+
+          {isFormOpen && (
+            <div ref={formCardRef} className="cw-test-edit-form-card">
+              <h2>{editingCardId ? 'Edit Test Card' : 'Add Test Card'}</h2>
+              <form onSubmit={handleCardFormSubmit}>
+                <div className="cw-edit-grid">
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-test-section">Section</label>
+                    <input
+                      ref={firstFormInputRef}
+                      id="cw-test-section"
+                      list="cw-test-section-list"
+                      type="text"
+                      className="cw-edit-input"
+                      value={sectionInput}
+                      onChange={(e) => setSectionInput(e.target.value)}
+                      placeholder="e.g. WaterGuru Cloud & Email Tests"
+                      disabled={isSavingCard}
+                    />
+                    <datalist id="cw-test-section-list">
+                      {sectionNames.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-test-fn">Function Name</label>
+                    <input
+                      id="cw-test-fn"
+                      type="text"
+                      className="cw-edit-input"
+                      value={fnInput}
+                      onChange={(e) => setFnInput(e.target.value)}
+                      placeholder="e.g. checkEmailQuota"
+                      disabled={isSavingCard}
+                      required
+                    />
+                  </div>
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-test-desc">Description</label>
+                    <input
+                      id="cw-test-desc"
+                      type="text"
+                      className="cw-edit-input"
+                      value={descInput}
+                      onChange={(e) => setDescInput(e.target.value)}
+                      placeholder="What does this diagnostic run?"
+                      disabled={isSavingCard}
+                    />
+                  </div>
+                </div>
+                <div className="cw-edit-form-actions">
+                  <button
+                    type="button"
+                    className="cw-refresh-btn"
+                    disabled={isSavingCard}
+                    onClick={resetForm}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="cw-btn-primary" disabled={isSavingCard}>
+                    {isSavingCard
+                      ? editingCardId
+                        ? 'Updating...'
+                        : 'Saving...'
+                      : editingCardId
+                        ? 'Update Card'
+                        : 'Save Card'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          <div className="cw-output-box">
+            <div className="cw-output-header">
+              <strong className="cw-output-title">{outputTitle}</strong>
+              <span className={`cw-status-pill cw-status-${runStatus}`}>{statusLabel}</span>
+            </div>
+            <pre className="cw-output-log">{outputLog}</pre>
+          </div>
+
+          {groupedCards.map((group) => (
+            <div key={group.title}>
+              <h2 className="cw-test-section-title">{group.title}</h2>
+              <div className="cw-test-grid">
+                {group.items.map(({ card, globalIndex }) => {
+                  const isDragging = draggedId === card.id;
+                  const isDropBefore =
+                    dropTarget?.id === card.id && !dropTarget.after && draggedId !== card.id;
+                  const isDropAfter =
+                    dropTarget?.id === card.id && dropTarget.after && draggedId !== card.id;
+
+                  return (
+                    <div
+                      key={card.id}
+                      data-id={card.id}
+                      draggable={isEditingCards}
+                      className={`cw-test-card${isDragging ? ' cw-dragging' : ''}${
+                        isDropBefore ? ' cw-drag-over-before' : ''
+                      }${isDropAfter ? ' cw-drag-over-after' : ''}`}
+                      onDragStart={(e) => {
+                        if (!isEditingCards) return;
+                        setDraggedId(card.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', card.id);
+                      }}
+                      onDragOver={(e) => {
+                        if (!isEditingCards || !draggedId || draggedId === card.id) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const after = e.clientY - rect.top > rect.height / 2;
+                        setDropTarget({ id: card.id, after });
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          setDropTarget((prev) => (prev?.id === card.id ? null : prev));
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (!isEditingCards) return;
+                        e.preventDefault();
+                        const sourceId = draggedId || e.dataTransfer.getData('text/plain');
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const after = e.clientY - rect.top > rect.height / 2;
+                        setDraggedId(null);
+                        setDropTarget(null);
+                        if (sourceId && sourceId !== card.id) {
+                          reorderCards(sourceId, card.id, after);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setDropTarget(null);
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="cw-test-btn"
+                        disabled={isRunning}
+                        onClick={() => runTest(card.fn)}
+                      >
+                        {card.fn}()
+                      </button>
+                      <p className="cw-test-desc">{card.desc}</p>
+                      <div className="cw-test-card-actions cw-test-edit-only">
+                        <button
+                          type="button"
+                          className="cw-refresh-btn"
+                          aria-label={`Move ${card.fn} up`}
+                          disabled={globalIndex === 0}
+                          onClick={() => {
+                            if (globalIndex > 0) {
+                              reorderCards(card.id, cards[globalIndex - 1].id, false);
+                            }
+                          }}
+                        >
+                          &uarr;
+                        </button>
+                        <button
+                          type="button"
+                          className="cw-refresh-btn"
+                          aria-label={`Move ${card.fn} down`}
+                          disabled={globalIndex === cards.length - 1}
+                          onClick={() => {
+                            if (globalIndex < cards.length - 1) {
+                              reorderCards(card.id, cards[globalIndex + 1].id, true);
+                            }
+                          }}
+                        >
+                          &darr;
+                        </button>
+                        <button
+                          type="button"
+                          className="cw-refresh-btn"
+                          onClick={() => startEditCard(card)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="cw-btn-danger"
+                          onClick={() => handleDeleteCard(card)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ConfirmModal
+        open={confirmState.open}
+        message={confirmState.message}
+        onConfirm={handleConfirmYes}
+        onCancel={handleConfirmNo}
+      />
+    </div>
+  );
+}

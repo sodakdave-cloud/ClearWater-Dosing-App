@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChartsSection, type ChartRowsPayload } from './components/ChartsSection';
+import { LoggerSheetSection } from './components/LoggerSheetSection';
+import { QuickReorderSection } from './components/QuickReorderSection';
+import { TestPageSection } from './components/TestPageSection';
+import { normalizeReorderLinks, type ReorderLinkItem } from './services/reorderApi';
 import {
   sanitizeReportHtml,
   scaleReportTo13440Gallons,
@@ -18,6 +23,7 @@ type TabName =
 interface PortalData {
   poolName?: string;
   volumeGallons?: string | number;
+  testMode?: boolean;
   latestReportName?: string;
   latestReportDate?: string;
   latestReportHtml?: string;
@@ -33,15 +39,14 @@ interface PortalResponse {
   ok?: boolean;
   error?: string;
   portalData?: PortalData;
+  chartRows?: ChartRowsPayload;
+  reorderLinks?: unknown;
+  reorder_links?: unknown;
 }
 
 const GAS_HOST = 'script.google.com';
 const CW_STAGING_ID = 'AKfycbyDEWwtB4FDJBLBJKbYCnmCYQrdGpUlEF6J9TOo12cy2eDrGjEYGVmyS3DaDTrgWg15';
 const API_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?format=json&env=staging';
-const FALLBACK_CHARTS_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=charts&env=staging';
-const FALLBACK_SHEET_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=sheet&env=staging';
-const FALLBACK_REORDER_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=reorder&env=staging';
-const FALLBACK_TEST_PAGE_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?page=test&env=staging';
 
 const SUBMENU_TABS: TabName[] = ['comparison', 'equipment', 'sheet', 'reorder'];
 
@@ -60,23 +65,20 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [poolName, setPoolName] = useState<string>('Backyard Pool');
   const [poolSubtitle, setPoolSubtitle] = useState<string>('Backyard Pool \u00b7 13,440 gal');
   const [reportMeta, setReportMeta] = useState<string>('');
   const [reportHtml, setReportHtml] = useState<string>('');
   const [hasLoadedReport, setHasLoadedReport] = useState<boolean>(false);
 
-  const [chartsFrameSrc, setChartsFrameSrc] = useState<string>('');
-  const [sheetFrameSrc, setSheetFrameSrc] = useState<string>('');
-  const [reorderFrameSrc, setReorderFrameSrc] = useState<string>('');
-  const [testFrameSrc, setTestFrameSrc] = useState<string>('');
+  const [chartRows, setChartRows] = useState<ChartRowsPayload | null>(null);
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
+  const [reorderLinks, setReorderLinks] = useState<ReorderLinkItem[] | null>(null);
   const [uploadFormUrl, setUploadFormUrl] = useState<string | null>('#');
+  const [initialTestMode, setInitialTestMode] = useState<boolean>(false);
 
   const dropdownRef = useRef<HTMLDetailsElement | null>(null);
   const currentTabRef = useRef<TabName>('report');
-  const chartsUrlRef = useRef<string>(FALLBACK_CHARTS_URL);
-  const sheetPageUrlRef = useRef<string>(FALLBACK_SHEET_URL);
-  const reorderPageUrlRef = useRef<string>(FALLBACK_REORDER_URL);
-  const testPageUrlRef = useRef<string>(FALLBACK_TEST_PAGE_URL);
   const retryTimerRef = useRef<number | null>(null);
 
   const closeDropdown = useCallback(() => {
@@ -91,20 +93,6 @@ export default function App() {
       currentTabRef.current = tabName;
       setCurrentTab(tabName);
       setActiveView(tabName);
-
-      if (tabName === 'charts' && chartsUrlRef.current) {
-        setChartsFrameSrc((prev) => (prev ? prev : chartsUrlRef.current));
-      }
-      if (tabName === 'sheet' && sheetPageUrlRef.current) {
-        setSheetFrameSrc((prev) => (prev ? prev : sheetPageUrlRef.current));
-      }
-      if (tabName === 'reorder' && reorderPageUrlRef.current) {
-        setReorderFrameSrc((prev) => (prev ? prev : reorderPageUrlRef.current));
-      }
-      if (tabName === 'test' && testPageUrlRef.current) {
-        setTestFrameSrc((prev) => (prev ? prev : testPageUrlRef.current));
-      }
-
       closeDropdown();
       window.scrollTo(0, 0);
     },
@@ -134,6 +122,7 @@ export default function App() {
 
         const p = data.portalData;
         if (p.poolName) {
+          setPoolName(p.poolName);
           setPoolSubtitle(p.poolName + ' \u00b7 ' + formatPoolGallons(p.volumeGallons) + ' gal');
         }
 
@@ -150,32 +139,11 @@ export default function App() {
         );
         setHasLoadedReport(true);
 
-        const resolvedChartsUrl = toSafeHttpUrl(p.chartsPageUrl) || FALLBACK_CHARTS_URL;
-        chartsUrlRef.current = resolvedChartsUrl;
-        if (currentTabRef.current === 'charts') {
-          setChartsFrameSrc(resolvedChartsUrl);
-        }
-
-        const resolvedSheetUrl = toSafeHttpUrl(p.sheetPageUrl) || FALLBACK_SHEET_URL;
-        sheetPageUrlRef.current = resolvedSheetUrl;
-        if (currentTabRef.current === 'sheet') {
-          setSheetFrameSrc(resolvedSheetUrl);
-        }
-
-        const safeUploadUrl = toSafeHttpUrl(p.uploadFormUrl);
-        setUploadFormUrl(safeUploadUrl);
-
-        const resolvedReorderUrl = toSafeHttpUrl(p.reorderPageUrl) || FALLBACK_REORDER_URL;
-        reorderPageUrlRef.current = resolvedReorderUrl;
-        if (currentTabRef.current === 'reorder') {
-          setReorderFrameSrc(resolvedReorderUrl);
-        }
-
-        const safeTestPageUrl = toSafeHttpUrl(p.testPageUrl) || FALLBACK_TEST_PAGE_URL;
-        testPageUrlRef.current = safeTestPageUrl;
-        if (currentTabRef.current === 'test') {
-          setTestFrameSrc(safeTestPageUrl);
-        }
+        setChartRows(data.chartRows ?? null);
+        setSheetUrl(toSafeHttpUrl(p.sheetUrl));
+        setUploadFormUrl(toSafeHttpUrl(p.uploadFormUrl));
+        setReorderLinks(normalizeReorderLinks(data.reorder_links ?? data.reorderLinks));
+        setInitialTestMode(Boolean(p.testMode));
 
         showTab(currentTabRef.current);
       } catch (err) {
@@ -348,45 +316,25 @@ export default function App() {
           id="view-charts"
           className={`cw-view${activeView === 'charts' ? ' active' : ''}`}
         >
-          <div className="cw-gas-frame-wrap">
-            <iframe
-              id="cw-charts-frame"
-              title="Pool Chemistry Charts"
-              className="cw-gas-frame"
-              loading="lazy"
-              src={chartsFrameSrc || undefined}
-            />
-          </div>
+          <ChartsSection chartRows={chartRows} poolName={poolName} />
         </section>
 
         <section
           id="view-test"
           className={`cw-view${activeView === 'test' ? ' active' : ''}`}
         >
-          <div className="cw-gas-frame-wrap">
-            <iframe
-              id="cw-test-frame"
-              title="ClearWater Test Page"
-              className="cw-gas-frame"
-              loading="lazy"
-              src={testFrameSrc || undefined}
-            />
-          </div>
+          <TestPageSection
+            poolName={poolName}
+            initialTestMode={initialTestMode}
+            isActive={activeView === 'test'}
+          />
         </section>
 
         <section
           id="view-sheet"
           className={`cw-view${activeView === 'sheet' ? ' active' : ''}`}
         >
-          <div className="cw-gas-frame-wrap">
-            <iframe
-              id="cw-sheet-frame"
-              title="WaterGuru Cloud Log (Read-Only)"
-              className="cw-gas-frame"
-              loading="lazy"
-              src={sheetFrameSrc || undefined}
-            />
-          </div>
+          <LoggerSheetSection points={chartRows?.points ?? []} sheetUrl={sheetUrl} />
         </section>
 
         <section
@@ -553,15 +501,11 @@ export default function App() {
           id="view-reorder"
           className={`cw-view${activeView === 'reorder' ? ' active' : ''}`}
         >
-          <div className="cw-gas-frame-wrap">
-            <iframe
-              id="cw-reorder-frame"
-              title="Quick Reorder Links"
-              className="cw-gas-frame"
-              loading="lazy"
-              src={reorderFrameSrc || undefined}
-            />
-          </div>
+          <QuickReorderSection
+            links={reorderLinks}
+            isActive={activeView === 'reorder'}
+            onLinksChange={setReorderLinks}
+          />
         </section>
       </main>
     </>
