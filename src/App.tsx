@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChartsSection, type ChartRowsPayload } from './components/ChartsSection';
+import { HelpSection } from './components/HelpSection';
 import { LoggerSheetSection } from './components/LoggerSheetSection';
 import { QuickReorderSection } from './components/QuickReorderSection';
 import { TestPageSection } from './components/TestPageSection';
@@ -18,7 +19,8 @@ type TabName =
   | 'equipment'
   | 'sheet'
   | 'reorder'
-  | 'test';
+  | 'test'
+  | 'help';
 
 interface PortalData {
   poolName?: string;
@@ -300,6 +302,14 @@ export default function App() {
             >
               Test Page
             </button>
+            <button
+              type="button"
+              id="tab-help"
+              className={`cw-nav-btn${currentTab === 'help' ? ' active' : ''}`}
+              onClick={() => showTab('help')}
+            >
+              Help
+            </button>
           </nav>
         </div>
       </header>
@@ -506,6 +516,13 @@ export default function App() {
             isActive={activeView === 'reorder'}
             onLinksChange={setReorderLinks}
           />
+        </section>
+
+        <section
+          id="view-help"
+          className={`cw-view${activeView === 'help' ? ' active' : ''}`}
+        >
+          <HelpSection onNavigateTab={(tab) => showTab(tab)} />
         </section>
       </main>
     </>
