@@ -1,5 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChartsSection, type ChartRowsPayload } from './components/ChartsSection';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ChartsSection,
+  type ChartPoint,
+  type ChartRowsPayload,
+} from './components/ChartsSection';
 import { HelpSection } from './components/HelpSection';
 import { LoggerSheetSection } from './components/LoggerSheetSection';
 import { QuickReorderSection } from './components/QuickReorderSection';
@@ -62,6 +75,44 @@ function formatPoolGallons(rawVolume: string | number | undefined): string {
   return Number.isFinite(num) ? num.toLocaleString('en-US') : String(rawVolume);
 }
 
+function computeSeasonStats(points: ChartPoint[] | undefined): {
+  latestTempF: number | null;
+  consecutiveSummerDays: number | null;
+} {
+  if (!points || points.length === 0) {
+    return { latestTempF: null, consecutiveSummerDays: null };
+  }
+
+  const byDay = new Map<string, { ts: number; tempF: number }>();
+  for (const pt of points) {
+    if (typeof pt.tempF !== 'number' || !Number.isFinite(pt.tempF)) continue;
+    const key = pt.shortDate || String(pt.ts);
+    const existing = byDay.get(key);
+    if (!existing || pt.ts > existing.ts) {
+      byDay.set(key, { ts: pt.ts, tempF: pt.tempF });
+    }
+  }
+
+  const daily = Array.from(byDay.values()).sort((a, b) => b.ts - a.ts);
+  if (daily.length === 0) {
+    return { latestTempF: null, consecutiveSummerDays: null };
+  }
+
+  let consecutiveSummerDays = 0;
+  for (const day of daily) {
+    if (day.tempF >= 80) {
+      consecutiveSummerDays += 1;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    latestTempF: daily[0].tempF,
+    consecutiveSummerDays,
+  };
+}
+
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabName>('report');
   const [activeView, setActiveView] = useState<TabName | null>(null);
@@ -97,8 +148,38 @@ export default function App() {
   }, []);
 
   const dropdownRef = useRef<HTMLDetailsElement | null>(null);
+  const reportContainerRef = useRef<HTMLDivElement | null>(null);
   const currentTabRef = useRef<TabName>('report');
   const retryTimerRef = useRef<number | null>(null);
+  const [legendToggleSlot, setLegendToggleSlot] = useState<HTMLElement | null>(null);
+
+  const reportMarkup = useMemo(() => ({ __html: reportHtml }), [reportHtml]);
+
+  useLayoutEffect(() => {
+    const slot = reportContainerRef.current?.querySelector<HTMLElement>('#cw-legend-toggle-slot') ?? null;
+    setLegendToggleSlot(slot);
+  }, [reportHtml, hasLoadedReport]);
+
+  const handleReportClick = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+
+    const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
+    if (instrBtn) {
+      const card = instrBtn.closest('.cw-dosing-card');
+      if (!card) return;
+      const isOpen = card.classList.toggle('cw-instructions-open');
+      instrBtn.setAttribute('aria-expanded', String(isOpen));
+      return;
+    }
+
+    const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
+    if (!btn) return;
+    const card = btn.closest('.cw-chem-card, .cw-safeguard-card');
+    if (!card) return;
+    const isOpen = card.classList.toggle('cw-info-open');
+    btn.setAttribute('aria-expanded', String(isOpen));
+    btn.setAttribute('title', isOpen ? 'Hide info' : 'More info');
+  }, []);
 
   const closeDropdown = useCallback(() => {
     const dropdown = dropdownRef.current;
@@ -149,12 +230,14 @@ export default function App() {
           (p.latestReportName || 'Latest Report') +
             (p.latestReportDate ? ' \u00b7 ' + p.latestReportDate : '')
         );
+        const seasonStats = computeSeasonStats(data.chartRows?.points);
         setReportHtml(
           p.latestReportHtml
             ? tagInactiveCardBars(
                 scaleReportTo13440Gallons(
                   stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
-                )
+                ),
+                seasonStats
               )
             : ''
         );
@@ -370,33 +453,30 @@ export default function App() {
           id="view-report"
           className={`cw-view${activeView === 'report' ? ' active' : ''}`}
         >
-          <div className="cw-status-bar">
-            <span id="cw-report-meta">{reportMeta}</span>
-            <div className="cw-status-actions">
-              <label className="cw-report-toggle" htmlFor="cw-show-all-card-details">
-                <input
-                  id="cw-show-all-card-details"
-                  type="checkbox"
-                  checked={showAllCardDetails}
-                  onChange={(e) => handleToggleShowAllCardDetails(e.target.checked)}
-                />
-                <span>Show all card details</span>
-              </label>
-              <button
-                type="button"
-                className="cw-refresh-btn"
-                onClick={() => loadPortalData(0)}
-              >
-                Refresh Data
-              </button>
-            </div>
-          </div>
           {hasLoadedReport && reportHtml ? (
-            <div
-              id="cw-report-container"
-              className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}`}
-              dangerouslySetInnerHTML={{ __html: reportHtml }}
-            />
+            <>
+              <div
+                ref={reportContainerRef}
+                id="cw-report-container"
+                className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}`}
+                onClick={handleReportClick}
+                dangerouslySetInnerHTML={reportMarkup}
+              />
+              {legendToggleSlot
+                ? createPortal(
+                    <button
+                      id="cw-show-all-card-details"
+                      type="button"
+                      className={`cw-paused-toggle-btn${showAllCardDetails ? ' active' : ''}`}
+                      aria-pressed={showAllCardDetails}
+                      onClick={() => handleToggleShowAllCardDetails(!showAllCardDetails)}
+                    >
+                      Show Paused
+                    </button>,
+                    legendToggleSlot
+                  )
+                : null}
+            </>
           ) : (
             <div id="cw-report-container" className="cw-report-wrap">
               {hasLoadedReport ? (
@@ -406,6 +486,35 @@ export default function App() {
               ) : null}
             </div>
           )}
+          <div className="cw-report-footer">
+            {reportMeta ? (
+              <span className="cw-report-footer-meta" id="cw-report-meta">
+                {reportMeta}
+              </span>
+            ) : (
+              <span />
+            )}
+            <div className="cw-status-actions">
+              {!legendToggleSlot && hasLoadedReport && reportHtml ? (
+                <button
+                  id="cw-show-all-card-details"
+                  type="button"
+                  className={`cw-paused-toggle-btn${showAllCardDetails ? ' active' : ''}`}
+                  aria-pressed={showAllCardDetails}
+                  onClick={() => handleToggleShowAllCardDetails(!showAllCardDetails)}
+                >
+                  Show Paused
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="cw-refresh-btn"
+                onClick={() => loadPortalData(0)}
+              >
+                Refresh Data
+              </button>
+            </div>
+          </div>
         </section>
 
         <section

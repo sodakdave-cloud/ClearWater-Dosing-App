@@ -181,12 +181,12 @@ body {
 }
 
 .cw-status-bar {
-  max-width: 760px;
-  margin: 0 auto 1rem;
+  max-width: 1200px;
+  margin: 0 auto 0.85rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.65rem;
   font-size: 0.85rem;
   color: var(--muted);
@@ -269,11 +269,333 @@ body {
 
 .cw-report-wrap {
   max-width: 1200px;
-  margin: 0 auto 1.25rem;
+  margin: 0 auto 0.75rem;
 }
 
-.cw-report-wrap.cw-hide-inactive-bars .cw-inactive-card-bar {
+.cw-report-footer {
+  max-width: 1200px;
+  margin: 0.75rem auto 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cw-report-footer-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.cw-report-wrap.cw-hide-inactive-bars .cw-inactive-card {
   display: none !important;
+}
+
+.cw-legend-bar {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+}
+
+.cw-legend-toggle-slot {
+  display: inline-flex;
+  align-items: center;
+  padding-left: 12px;
+  border-left: 1px solid #cbd5e1;
+}
+
+.cw-paused-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-paused-toggle-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.cw-paused-toggle-btn:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+.cw-paused-toggle-btn.active {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.cw-chem-card .cw-live-reading {
+  display: inline-block !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin-right: 12px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.cw-chem-card .cw-ideal-target {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  opacity: 0.85;
+}
+
+.cw-card-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cw-card-bar-track {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cw-chem-card .cw-card-note {
+  display: none;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cw-chem-card.cw-info-open .cw-card-note {
+  display: block;
+}
+
+.cw-card-info-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-card-info-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.cw-card-info-btn:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+.cw-chem-card.cw-info-open .cw-card-info-btn {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.cw-dosing-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  margin-top: 6px !important;
+}
+
+.cw-dosing-amount {
+  display: inline-block;
+  padding: 4px 10px;
+  background: #f0f9ff;
+  border-radius: 6px;
+  color: #0369a1 !important;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.cw-dosing-actions {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cw-instructions-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-instructions-btn::before {
+  content: "i";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 10px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cw-instructions-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.cw-instructions-btn:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+.cw-dosing-card.cw-instructions-open .cw-instructions-btn {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.cw-dosing-card .cw-dosing-instructions {
+  display: none;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cw-dosing-card.cw-instructions-open .cw-dosing-instructions {
+  display: block;
+}
+
+.cw-safeguard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cw-safeguard-title {
+  font-weight: 700;
+}
+
+.cw-safeguard-card .cw-safeguard-note {
+  display: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #fecaca;
+}
+
+.cw-safeguard-card.cw-info-open .cw-safeguard-note {
+  display: block;
+}
+
+.cw-safeguard-card.cw-info-open .cw-card-info-btn {
+  background: #991b1b;
+  border-color: #991b1b;
+  color: #ffffff;
+}
+
+.cw-season-card {
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cw-season-winter {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #075985;
+}
+
+.cw-season-winter .cw-safeguard-note {
+  border-top-color: #bae6fd;
+}
+
+.cw-season-winter.cw-info-open .cw-card-info-btn {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.cw-season-summer {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.cw-season-summer .cw-safeguard-note {
+  border-top-color: #fde68a;
+}
+
+.cw-season-summer.cw-info-open .cw-card-info-btn {
+  background: #b45309;
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+.cw-season-inactive {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #64748b;
+}
+
+.cw-season-inactive .cw-safeguard-note {
+  border-top-color: #e2e8f0;
+  color: #475569;
+}
+
+.cw-season-inactive.cw-info-open .cw-card-info-btn {
+  background: #475569;
+  border-color: #475569;
+  color: #ffffff;
 }
 
 .cw-report-wrap > div {

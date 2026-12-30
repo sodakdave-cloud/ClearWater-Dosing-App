@@ -44,6 +44,12 @@ export function sanitizeSheetHtml(html: string): string {
   });
 }
 
+const SUSPICIOUS_BAD_READING_SENTENCE_RE =
+  /WaterGuru\s+may\s+have\s+reported\s+a\s+bad\s+reading\s*\(e\.g\.,\s*due\s+to\s+low\s+flow\)\.\s*/gi;
+const UNIFORM_DEPTH_CARD_RE = /^UNIFORM-DEPTH\s+APPLICATION\s*:/i;
+const DUPLICATE_SUSPICIOUS_READING_CARD_RE =
+  /^SUSPICIOUS\s+READING\s*[—–-]\s*VERIFY\s+BEFORE\s+DOSING\s*:/i;
+
 export function stripChemistryRangesSection(sanitizedHtml: string): string {
   if (typeof DOMParser === 'undefined') {
     return sanitizedHtml;
@@ -58,6 +64,25 @@ export function stripChemistryRangesSection(sanitizedHtml: string): string {
       const parent = el.parentElement;
       if (parent && parent !== doc.body && parent.firstElementChild === el) {
         parent.remove();
+      } else {
+        el.remove();
+      }
+      continue;
+    }
+
+    if (
+      !el.querySelector('div, table, ul, ol') &&
+      (UNIFORM_DEPTH_CARD_RE.test(text) || DUPLICATE_SUSPICIOUS_READING_CARD_RE.test(text))
+    ) {
+      el.remove();
+      continue;
+    }
+
+    if (el.children.length === 0 && SUSPICIOUS_BAD_READING_SENTENCE_RE.test(el.textContent || '')) {
+      SUSPICIOUS_BAD_READING_SENTENCE_RE.lastIndex = 0;
+      const updated = (el.textContent || '').replace(SUSPICIOUS_BAD_READING_SENTENCE_RE, '').trim();
+      if (updated) {
+        el.textContent = updated;
       } else {
         el.remove();
       }
@@ -186,11 +211,19 @@ function isOutOfSeasonOrPausedCard(headerEl: Element, barEls: Element[]): boolea
   return false;
 }
 
+export interface ReportTagOptions {
+  latestTempF?: number | null;
+  consecutiveSummerDays?: number | null;
+}
+
 /**
- * Tags the range-bar elements inside out-of-season and paused chemistry cards
- * with `cw-inactive-card-bar` so the Latest Report view can toggle them cleanly via CSS.
+ * Tags chemistry range cards, legend mount slot, More info toggles, dosing instructions,
+ * safeguard cards, and the active Season card inside the sanitized Latest Report HTML.
  */
-export function tagInactiveCardBars(sanitizedHtml: string): string {
+export function tagInactiveCardBars(
+  sanitizedHtml: string,
+  options?: ReportTagOptions
+): string {
   if (typeof DOMParser === 'undefined' || !sanitizedHtml) {
     return sanitizedHtml;
   }
@@ -212,6 +245,23 @@ export function tagInactiveCardBars(sanitizedHtml: string): string {
     (child) => child.tagName.toUpperCase() === 'DIV' && child.children.length >= 2
   );
 
+  // Locate the chemistry legend bar ("Ideal / Watch / Buffer / Action Needed / Current Reading")
+  // and append a mount slot right after "Current Reading" for the React toggle button portal.
+  const legendBar = candidateCards.find((el) => {
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    return /ideal/i.test(text) && /current\s+reading/i.test(text) && !el.querySelector('table');
+  });
+
+  if (legendBar && !legendBar.querySelector('#cw-legend-toggle-slot')) {
+    legendBar.classList.add('cw-legend-bar');
+    const slot = doc.createElement('span');
+    slot.id = 'cw-legend-toggle-slot';
+    slot.className = 'cw-legend-toggle-slot';
+    legendBar.appendChild(slot);
+  }
+
+  let reportTempF: number | null = null;
+
   for (const card of candidateCards) {
     const children = Array.from(card.children);
     const headerEl = children[0];
@@ -220,9 +270,314 @@ export function tagInactiveCardBars(sanitizedHtml: string): string {
     const barEls = children.slice(1).filter((child) => isBarElement(child));
     if (barEls.length === 0) continue;
 
+    card.classList.add('cw-chem-card');
+
     if (isOutOfSeasonOrPausedCard(headerEl, barEls)) {
-      for (const barEl of barEls) {
-        barEl.classList.add('cw-inactive-card-bar');
+      card.classList.add('cw-inactive-card');
+    }
+
+    const titleCell = headerEl.querySelector('td') ?? headerEl;
+    for (const node of Array.from(titleCell.childNodes)) {
+      if (node.nodeType === 3 && node.nodeValue) {
+        node.nodeValue = node.nodeValue
+          .replace(
+            /Free\s+Chlorine\s*[—–-]?\s*Winter(?:\s*\/\s*Cool)?\s*\(\s*(<\s*65°F)\s*\)/gi,
+            'Free Chlorine Winter $1'
+          )
+          .replace(/Free\s+Chlorine\s*[—–-]\s*Winter(?:\s*\/\s*Cool)?/gi, 'Free Chlorine Winter')
+          .replace(
+            /Free\s+Chlorine\s*[—–-]?\s*Summer(?:\s+Peak\s+Heat)?\s*\(\s*(≥\s*80°F)\s*\)/gi,
+            'Free Chlorine Summer $1'
+          )
+          .replace(/Free\s+Chlorine\s*[—–-]\s*Summer(?:\s+Peak\s+Heat)?/gi, 'Free Chlorine Summer')
+          .replace(
+            /Total\s+Alkalinity\s*\(\s*(?:Raw\s+)?WaterGuru\s+Reading\s*\)/gi,
+            'Total Alkalinity (WaterGuru Raw)'
+          );
+      }
+    }
+
+    const titleText = (titleCell.textContent || '').replace(/\s+/g, ' ').trim();
+    const headerSpans = Array.from(headerEl.querySelectorAll('span'));
+    let liveSpan: HTMLSpanElement | null = null;
+    let idealSpan: HTMLSpanElement | null = null;
+
+    for (const span of headerSpans) {
+      const spanText = (span.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/\bLive\b/i.test(spanText)) {
+        span.classList.add('cw-live-reading');
+        liveSpan = span;
+        if (/water\s+temperature/i.test(titleText)) {
+          const tempMatch = spanText.match(/(-?\d+(?:\.\d+)?)\s*°\s*F/i);
+          if (tempMatch) {
+            reportTempF = Math.round(Number(tempMatch[1]));
+          }
+        }
+      } else if (spanText.length > 0) {
+        span.classList.add('cw-ideal-target');
+        idealSpan = span;
+      }
+    }
+
+    const noteEls = children
+      .slice(1)
+      .filter((child) => !barEls.includes(child) && (child.textContent || '').trim().length > 0);
+
+    if (idealSpan && /pH\s+Balance/i.test(titleText)) {
+      const idealText = (idealSpan.textContent || '').replace(/\bAcceptable\b/gi, 'Target');
+      idealSpan.textContent = idealText;
+    }
+
+    if (liveSpan && idealSpan) {
+      const liveText = (liveSpan.textContent || '').replace(/\s+/g, ' ').trim();
+      const targetTagMatch = liveText.match(/\s*\(\s*(Summer|Winter)\s+target\s*\)/i);
+      if (targetTagMatch) {
+        const seasonWord = targetTagMatch[1].toLowerCase();
+        const combinedNoteText = noteEls
+          .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+          .join(' ');
+        const topOffMatch = combinedNoteText.match(/Top\s+off\s+to\s+([\d.]+(?:\s*[–-]\s*[\d.]+)?\s*ppm)/i);
+        const targetDose = topOffMatch
+          ? topOffMatch[1].replace(/\s*([–-])\s*/g, '$1')
+          : seasonWord === 'summer'
+            ? '4.5 ppm'
+            : '2.5–3.0 ppm';
+        const formattedTag = `(${targetDose} Target)`;
+
+        liveSpan.textContent = liveText.replace(targetTagMatch[0], '').trim();
+        const idealText = (idealSpan.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!idealText.toLowerCase().includes(formattedTag.toLowerCase())) {
+          idealSpan.textContent = `${idealText} ${formattedTag}`;
+        }
+      }
+    }
+
+    if (noteEls.length > 0) {
+      for (const noteEl of noteEls) {
+        noteEl.classList.add('cw-card-note');
+      }
+
+      const primaryBarEl = barEls[0];
+      if (primaryBarEl && !card.querySelector('.cw-card-info-btn')) {
+        let barRowEl: Element;
+        if (primaryBarEl.tagName.toUpperCase() === 'DIV') {
+          barRowEl = primaryBarEl;
+          barRowEl.classList.add('cw-card-bar-row');
+          const track = doc.createElement('div');
+          track.className = 'cw-card-bar-track';
+          while (barRowEl.firstChild) {
+            track.appendChild(barRowEl.firstChild);
+          }
+          barRowEl.appendChild(track);
+        } else {
+          barRowEl = doc.createElement('div');
+          barRowEl.className = 'cw-card-bar-row';
+          const track = doc.createElement('div');
+          track.className = 'cw-card-bar-track';
+          primaryBarEl.parentNode?.insertBefore(barRowEl, primaryBarEl);
+          track.appendChild(primaryBarEl);
+          barRowEl.appendChild(track);
+        }
+
+        const infoBtn = doc.createElement('button');
+        infoBtn.type = 'button';
+        infoBtn.className = 'cw-card-info-btn';
+        infoBtn.setAttribute('aria-expanded', 'false');
+        infoBtn.setAttribute('aria-label', 'More info');
+        infoBtn.setAttribute('title', 'More info');
+        infoBtn.textContent = 'i';
+        barRowEl.appendChild(infoBtn);
+      }
+    }
+  }
+
+  // Tuck dosing step instructions (e.g. "Pre-dilute muriatic acid...") behind an Instructions button
+  const STEP_HEADER_RE = /^Step\s+\d+\s*[·•-]/i;
+  const allDivs = Array.from(doc.body.querySelectorAll('div'));
+  for (const div of allDivs) {
+    if (div.children.length < 3 || div.querySelector('table')) continue;
+    const stepHeader = div.children[0];
+    const stepHeaderText = (stepHeader.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!STEP_HEADER_RE.test(stepHeaderText)) continue;
+
+    const instructionEls = Array.from(div.children)
+      .slice(2)
+      .filter((child) => (child.textContent || '').trim().length > 0);
+    if (instructionEls.length === 0) continue;
+
+    div.classList.add('cw-dosing-card');
+
+    const doseLine = div.children[1];
+    const amountSpan = doseLine?.querySelector('span');
+    if (doseLine && amountSpan) {
+      doseLine.classList.add('cw-dosing-headline');
+      amountSpan.classList.add('cw-dosing-amount');
+      const prevNode = amountSpan.previousSibling;
+      if (prevNode && prevNode.nodeType === 3 && prevNode.nodeValue) {
+        prevNode.nodeValue = prevNode.nodeValue.replace(/\s*[—–-]\s*$/, '');
+      }
+    }
+
+    for (const instrEl of instructionEls) {
+      instrEl.classList.add('cw-dosing-instructions');
+    }
+
+    if (!div.querySelector('.cw-instructions-btn')) {
+      const actionsRow = doc.createElement('div');
+      actionsRow.className = 'cw-dosing-actions';
+
+      const instrBtn = doc.createElement('button');
+      instrBtn.type = 'button';
+      instrBtn.className = 'cw-instructions-btn';
+      instrBtn.setAttribute('aria-expanded', 'false');
+      instrBtn.textContent = 'Instructions';
+      actionsRow.appendChild(instrBtn);
+
+      div.insertBefore(actionsRow, instructionEls[0]);
+    }
+  }
+
+  // Tuck Cold-Water CYA & CH Safeguard detail text behind a More info icon
+  const COLD_WATER_SAFEGUARD_RE = /^(COLD-WATER\s+(?:CYA|CH)\s+SAFEGUARD\s+ACTIVE)\s*:\s*([\s\S]+)$/i;
+  let firstSafeguardCard: Element | null = null;
+  for (const div of allDivs) {
+    if (div.children.length > 0 || div.classList.contains('cw-safeguard-card')) continue;
+    const rawText = (div.textContent || '').replace(/\s+/g, ' ').trim();
+    const match = rawText.match(COLD_WATER_SAFEGUARD_RE);
+    if (!match) continue;
+
+    const [, titleText, detailText] = match;
+    div.classList.add('cw-safeguard-card');
+    div.textContent = '';
+
+    const headerRow = doc.createElement('div');
+    headerRow.className = 'cw-safeguard-header';
+
+    const titleSpan = doc.createElement('span');
+    titleSpan.className = 'cw-safeguard-title';
+    titleSpan.textContent = titleText;
+    headerRow.appendChild(titleSpan);
+
+    const infoBtn = doc.createElement('button');
+    infoBtn.type = 'button';
+    infoBtn.className = 'cw-card-info-btn';
+    infoBtn.setAttribute('aria-expanded', 'false');
+    infoBtn.setAttribute('aria-label', 'More info');
+    infoBtn.setAttribute('title', 'More info');
+    infoBtn.textContent = 'i';
+    headerRow.appendChild(infoBtn);
+
+    const noteDiv = doc.createElement('div');
+    noteDiv.className = 'cw-safeguard-note';
+    noteDiv.textContent = detailText;
+
+    div.appendChild(headerRow);
+    div.appendChild(noteDiv);
+
+    if (!firstSafeguardCard) {
+      firstSafeguardCard = div;
+    }
+  }
+
+  // Insert an active Season card explaining why the current season mode is triggered
+  if (!doc.body.querySelector('.cw-season-card')) {
+    const bodyText = (doc.body.textContent || '').replace(/\s+/g, ' ');
+    const isSummer =
+      /Recommended\s+Dosing\s+Plan\s*\(\s*Summer\b/i.test(bodyText) ||
+      /\bSummer\s+Season\b/i.test(bodyText);
+    const isWinter =
+      !isSummer &&
+      (/Recommended\s+Dosing\s+Plan\s*\(\s*Winter\b/i.test(bodyText) ||
+        /\bWinter\s+Season\b/i.test(bodyText));
+
+    if (isSummer || isWinter) {
+      const effectiveTempF =
+        reportTempF ??
+        (typeof options?.latestTempF === 'number' && Number.isFinite(options.latestTempF)
+          ? Math.round(options.latestTempF)
+          : null);
+      const summerDays =
+        typeof options?.consecutiveSummerDays === 'number' &&
+        Number.isFinite(options.consecutiveSummerDays)
+          ? Math.min(4, Math.max(0, Math.round(options.consecutiveSummerDays)))
+          : null;
+
+      const buildSeasonCard = (
+        title: string,
+        detail: string,
+        extraClasses: string
+      ): HTMLDivElement => {
+        const cardEl = doc.createElement('div');
+        cardEl.className = `cw-safeguard-card cw-season-card ${extraClasses}`;
+
+        const rowEl = doc.createElement('div');
+        rowEl.className = 'cw-safeguard-header';
+
+        const titleEl = doc.createElement('span');
+        titleEl.className = 'cw-safeguard-title';
+        titleEl.textContent = title;
+        rowEl.appendChild(titleEl);
+
+        const btnEl = doc.createElement('button');
+        btnEl.type = 'button';
+        btnEl.className = 'cw-card-info-btn';
+        btnEl.setAttribute('aria-expanded', 'false');
+        btnEl.setAttribute('aria-label', 'More info');
+        btnEl.setAttribute('title', 'More info');
+        btnEl.textContent = 'i';
+        rowEl.appendChild(btnEl);
+
+        const noteEl = doc.createElement('div');
+        noteEl.className = 'cw-safeguard-note';
+        noteEl.textContent = detail;
+
+        cardEl.appendChild(rowEl);
+        cardEl.appendChild(noteEl);
+        return cardEl;
+      };
+
+      const tempPart = effectiveTempF !== null ? ` (${effectiveTempF}°F)` : '';
+      const daysPart =
+        summerDays !== null ? ` (${summerDays}/4 consecutive days ≥ 80°F)` : '';
+      const coldGuardPart =
+        effectiveTempF !== null && effectiveTempF < 65
+          ? ' and below the 65°F Cold Guard threshold'
+          : '';
+
+      const activeSeasonCard = isSummer
+        ? buildSeasonCard(
+            'SUMMER SEASON ACTIVE',
+            `Water temperature${tempPart} has held ≥ 80°F for 4 consecutive days. Summer Free Chlorine targets (2.5 – 4.5 ppm, dose after sunset) and Summer CYA targets (40 – 45 ppm) are active to counter high Las Vegas UV burn-off.`,
+            'cw-season-summer'
+          )
+        : buildSeasonCard(
+            'WINTER SEASON ACTIVE',
+            `Water temperature${tempPart} is below the 80°F summer threshold${daysPart}${coldGuardPart}. Winter Free Chlorine targets (1.2 – 3.0 ppm) remain active until water holds ≥ 80°F for 4 consecutive days.`,
+            'cw-season-winter'
+          );
+
+      const inactiveSeasonCard = isSummer
+        ? buildSeasonCard(
+            'WINTER SEASON INACTIVE',
+            `Inactive while Summer Season is active${tempPart}. Reactivates automatically once water cools below the summer threshold, returning Free Chlorine targets to 1.2 – 3.0 ppm and engaging Cold-Water CYA & CH safeguards below 65°F.`,
+            'cw-season-inactive cw-inactive-card'
+          )
+        : buildSeasonCard(
+            'SUMMER SEASON INACTIVE',
+            `Inactive while water temperature${tempPart} remains below 80°F${daysPart}. Activates automatically once water holds ≥ 80°F for 4 consecutive days, switching Free Chlorine targets to 2.5 – 4.5 ppm (dose after sunset) and CYA to 40 – 45 ppm.`,
+            'cw-season-inactive cw-inactive-card'
+          );
+
+      if (firstSafeguardCard && firstSafeguardCard.parentNode) {
+        firstSafeguardCard.parentNode.insertBefore(activeSeasonCard, firstSafeguardCard);
+        firstSafeguardCard.parentNode.insertBefore(inactiveSeasonCard, firstSafeguardCard);
+      } else if (searchRoot !== doc.body && searchRoot.parentNode) {
+        const nextNode = searchRoot.nextSibling;
+        searchRoot.parentNode.insertBefore(activeSeasonCard, nextNode);
+        searchRoot.parentNode.insertBefore(inactiveSeasonCard, nextNode);
+      } else {
+        doc.body.appendChild(activeSeasonCard);
+        doc.body.appendChild(inactiveSeasonCard);
       }
     }
   }
