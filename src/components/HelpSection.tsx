@@ -5,6 +5,7 @@ import {
   getDesignDocUrl,
   type DesignDocMeta,
 } from './DesignDocViewer';
+import { PrintButton } from './PrintButton';
 
 export type HelpTargetTab =
   | 'report'
@@ -310,6 +311,9 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
             Backyard Pool &middot; 13,440 gal &middot; Portal guide, chemistry targets, editing
             controls, and troubleshooting
           </p>
+        </div>
+        <div className="cw-header-actions">
+          <PrintButton variant="light" label="Print" />
         </div>
       </div>
 

@@ -860,10 +860,67 @@ body.cw-reorder-editing .cw-reorder-item:active {
   box-shadow: inset 0 -3px 0 0 #0284c7;
 }
 
+.cw-reorder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .cw-reorder-label {
   font-size: 0.92rem;
   font-weight: 600;
   color: var(--text);
+}
+
+.cw-reorder-print-url {
+  display: none;
+}
+
+.cw-print-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cw-print-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.cw-print-btn-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.cw-print-btn-light:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.cw-print-header,
+.cw-print-only {
+  display: none;
 }
 
 .cw-reorder-actions {
@@ -1733,6 +1790,11 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
 }
 
 .cw-help-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   background: #0f172a;
   color: #ffffff;
   padding: 20px 24px;
@@ -2206,5 +2268,278 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   .cw-nav-btn {
     font-size: 12px;
     padding: 6px 10px;
+  }
+}
+
+@page {
+  margin: 0.5in;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .cw-topbar,
+  .cw-print-btn,
+  .cw-print-btn-light,
+  .cw-refresh-btn,
+  .cw-paused-toggle-btn,
+  .cw-legend-toggle-slot,
+  .cw-card-info-btn,
+  .cw-instructions-btn,
+  .cw-dosing-actions,
+  .cw-status-actions,
+  .cw-sheet-open-btn,
+  .cw-charts-toolbar,
+  .cw-chart-readout-hint,
+  .cw-help-toolbar,
+  .cw-help-inline-link,
+  .cw-doc-viewer-bar,
+  .cw-doc-link-row,
+  .cw-edit-only,
+  .cw-edit-form-card,
+  .cw-status-banner,
+  .cw-modal-backdrop,
+  .cw-reorder-actions,
+  #cw-loading,
+  #cw-error {
+    display: none !important;
+  }
+
+  .cw-main {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .cw-print-header {
+    display: flex !important;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #cbd5e1;
+    font-size: 8.5pt;
+    color: #475569;
+  }
+
+  .cw-print-header strong {
+    color: #0f172a;
+  }
+
+  .cw-print-only {
+    display: block !important;
+  }
+
+  .cw-view {
+    display: none !important;
+  }
+
+  .cw-view.active {
+    display: block !important;
+  }
+
+  .cw-card,
+  .cw-report-wrap,
+  .cw-report-footer,
+  .cw-sheet-wrap,
+  .cw-help-wrap {
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
+  .cw-card {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .cw-card h1 {
+    font-size: 14pt !important;
+    margin-bottom: 4px !important;
+  }
+
+  .cw-card p {
+    font-size: 9pt !important;
+    margin-bottom: 8px !important;
+  }
+
+  /* Latest Report print polish */
+  .cw-dosing-card .cw-dosing-instructions {
+    display: block !important;
+  }
+
+  .cw-chem-card,
+  .cw-dosing-card,
+  .cw-safeguard-card,
+  .cw-season-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cw-report-footer {
+    margin-top: 8px !important;
+    padding-top: 6px;
+    border-top: 1px solid #e2e8f0;
+  }
+
+  /* Comparison & Equipment tables */
+  .cw-table-wrap {
+    overflow: visible !important;
+  }
+
+  .cw-table {
+    font-size: 8.5pt !important;
+    width: 100% !important;
+  }
+
+  .cw-table thead {
+    display: table-header-group;
+  }
+
+  .cw-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cw-table th,
+  .cw-table td {
+    padding: 5px 6px !important;
+  }
+
+  .cw-comparison-table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  .cw-comp-note {
+    font-size: 7.5pt !important;
+    margin-top: 4px !important;
+    line-height: 1.35 !important;
+  }
+
+  .cw-fc-bar-legend {
+    font-size: 7pt !important;
+  }
+
+  /* Logger Sheet & Charts headers/panels */
+  .cw-sheet-wrap .header,
+  .cw-help-header {
+    border-radius: 6px 6px 0 0 !important;
+    padding: 10px 14px !important;
+  }
+
+  .cw-sheet-wrap .header h1,
+  .cw-help-header h1 {
+    font-size: 13pt !important;
+  }
+
+  .cw-sheet-wrap .header p,
+  .cw-help-header p {
+    font-size: 8.5pt !important;
+  }
+
+  .cw-sheet-wrap .panel {
+    overflow: visible !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .cw-sheet-wrap .table-wrap {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .cw-sheet-wrap table {
+    font-size: 7.5pt !important;
+    width: 100% !important;
+  }
+
+  .cw-sheet-wrap thead {
+    display: table-header-group;
+  }
+
+  .cw-sheet-wrap thead th {
+    position: static !important;
+    padding: 5px 4px !important;
+    font-size: 7pt !important;
+    white-space: normal !important;
+  }
+
+  .cw-sheet-wrap tbody td {
+    padding: 4px !important;
+    max-width: none !important;
+  }
+
+  .cw-sheet-wrap tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cw-sheet-wrap .nowrap {
+    white-space: normal !important;
+  }
+
+  /* Pool Health Charts 2-up print layout */
+  .cw-charts-print-summary {
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: #334155;
+    padding: 8px 12px 2px;
+  }
+
+  .cw-charts-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+    padding: 8px 10px 10px !important;
+  }
+
+  .cw-chart-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
+    padding: 8px 10px !important;
+  }
+
+  /* Quick Reorder print layout with readable URLs */
+  .cw-reorder-group {
+    margin-top: 10px !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cw-reorder-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding: 6px 10px !important;
+    margin-bottom: 5px !important;
+    background: #ffffff !important;
+  }
+
+  .cw-reorder-print-url {
+    display: block !important;
+    font-size: 7.5pt;
+    color: #0369a1;
+    word-break: break-all;
+  }
+
+  /* Help & Design Docs print polish */
+  .cw-help-panel {
+    border: none !important;
+    padding: 12px 0 0 !important;
+  }
+
+  .cw-help-guide-item,
+  .cw-faq-item,
+  .cw-doc-prose pre,
+  .cw-doc-prose table {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

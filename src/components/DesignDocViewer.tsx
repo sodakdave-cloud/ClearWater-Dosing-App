@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { toSafeHttpUrl } from '../utils/sanitize';
+import { PrintButton } from './PrintButton';
 
 export interface DesignDocMeta {
   id: string;
@@ -384,6 +385,7 @@ export function DesignDocViewer({ doc, onClose, onSelectDoc }: DesignDocViewerPr
           >
             Raw .md &#8599;
           </a>
+          <PrintButton label="Print Doc" />
         </div>
       </div>
 

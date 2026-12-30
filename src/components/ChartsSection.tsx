@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PrintButton } from './PrintButton';
 
 export interface ChartPoint {
   ts: number;
@@ -582,10 +583,19 @@ export function ChartsSection({ chartRows, poolName }: ChartsSectionProps) {
           <h1>Pool Health Charts</h1>
           <p>{poolName} &middot; Interactive time-series charts rendered from your WaterGuru log</p>
         </div>
-        <span className="readonly-pill">Interactive SVG + Target Bands</span>
+        <div className="cw-header-actions">
+          <span className="readonly-pill">Interactive SVG + Target Bands</span>
+          <PrintButton variant="light" label="Print Charts" />
+        </div>
       </div>
 
       <div className="panel cw-charts-panel">
+        <div className="cw-print-only cw-charts-print-summary">
+          Window: {WINDOW_OPTIONS.find((o) => o.days === selectedDays)?.label ?? 'All'} &middot; FC
+          Band: {selectedFcMode.charAt(0).toUpperCase() + selectedFcMode.slice(1)} &middot;{' '}
+          {filteredPoints.length} reading{filteredPoints.length === 1 ? '' : 's'}
+          {latestShortDate ? ` \u00b7 Latest: ${latestShortDate}` : ''}
+        </div>
         <div className="cw-charts-toolbar">
           <div className="cw-toolbar-group" role="group" aria-label="Time range">
             <span className="cw-toolbar-label">Window</span>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { toSafeHttpUrl } from '../utils/sanitize';
 import type { ChartPoint } from './ChartsSection';
+import { PrintButton } from './PrintButton';
 
 interface LoggerSheetSectionProps {
   points: ChartPoint[];
@@ -46,6 +47,7 @@ export function LoggerSheetSection({ points, sheetUrl }: LoggerSheetSectionProps
               Open Full Sheet &#8599;
             </a>
           )}
+          <PrintButton variant="light" label="Print Log" />
         </div>
       </div>
 

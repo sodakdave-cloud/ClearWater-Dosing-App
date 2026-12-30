@@ -15,6 +15,7 @@ import {
 } from './components/ChartsSection';
 import { HelpSection } from './components/HelpSection';
 import { LoggerSheetSection } from './components/LoggerSheetSection';
+import { PrintButton } from './components/PrintButton';
 import { QuickReorderSection } from './components/QuickReorderSection';
 import { TestPageSection } from './components/TestPageSection';
 import { normalizeReorderLinks, type ReorderLinkItem } from './services/reorderApi';
@@ -478,6 +479,35 @@ export default function App() {
   }, [loadPortalData]);
 
   const isSubmenuActive = SUBMENU_TABS.includes(currentTab);
+  const printViewTitles: Record<TabName, string> = {
+    report: 'Latest Report',
+    charts: 'Pool Health Charts',
+    comparison: 'Pool Care Comparison',
+    equipment: 'Equipment Schedule',
+    sheet: 'WaterGuru Cloud Log',
+    reorder: 'Quick Reorder Links',
+    test: 'Test & Diagnostics',
+    help: 'Help & Reference',
+  };
+  const formatPrintTimestamp = () =>
+    new Date().toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  const [printTimestamp, setPrintTimestamp] = useState<string>(formatPrintTimestamp);
+
+  useEffect(() => {
+    const handleBeforePrint = () => {
+      setPrintTimestamp(formatPrintTimestamp());
+    };
+    window.addEventListener('beforeprint', handleBeforePrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+    };
+  }, []);
 
   return (
     <>
@@ -597,6 +627,14 @@ export default function App() {
       </header>
 
       <main className="cw-main">
+        <div className="cw-print-header" aria-hidden="true">
+          <div className="cw-print-header-left">
+            <strong>ClearWater Dosing</strong> &middot; {poolSubtitle}
+          </div>
+          <div className="cw-print-header-right">
+            {printViewTitles[currentTab]} &middot; Printed {printTimestamp}
+          </div>
+        </div>
         <div id="cw-loading" className={`cw-loading${isLoading ? '' : ' cw-hidden'}`}>
           Loading latest pool chemistry &amp; dosing report...
         </div>
@@ -693,6 +731,7 @@ export default function App() {
               >
                 Refresh Data
               </button>
+              <PrintButton label="Print Report" />
             </div>
           </div>
         </section>
@@ -702,12 +741,19 @@ export default function App() {
           className={`cw-view${activeView === 'comparison' ? ' active' : ''}`}
         >
           <div className="cw-card">
-            <h1>Pool Care Comparison (Las Vegas, 13,440 gal)</h1>
-            <p>
-              How your automated ClearWater setup (Ozone + UV, 50 ppm Borates, and WaterGuru SENSE
-              S2) compares against a standard DIY pool without those upgrades and a typical Las
-              Vegas weekly pool cleaning service.
-            </p>
+            <div className="cw-card-header-row">
+              <div>
+                <h1>Pool Care Comparison (Las Vegas, 13,440 gal)</h1>
+                <p>
+                  How your automated ClearWater setup (Ozone + UV, 50 ppm Borates, and WaterGuru
+                  SENSE S2) compares against a standard DIY pool without those upgrades and a
+                  typical Las Vegas weekly pool cleaning service.
+                </p>
+              </div>
+              <div className="cw-header-actions">
+                <PrintButton label="Print Comparison" />
+              </div>
+            </div>
             <div className="cw-table-wrap">
               <table className="cw-table cw-comparison-table">
                 <thead>
@@ -1236,11 +1282,18 @@ export default function App() {
           className={`cw-view${activeView === 'equipment' ? ' active' : ''}`}
         >
           <div className="cw-card">
-            <h1>Pool Equipment &amp; Maintenance Reference</h1>
-            <p>
-              13,440-gallon uniform-depth outdoor plaster pool with spa-to-pool spillover (Las
-              Vegas, NV).
-            </p>
+            <div className="cw-card-header-row">
+              <div>
+                <h1>Pool Equipment &amp; Maintenance Reference</h1>
+                <p>
+                  13,440-gallon uniform-depth outdoor plaster pool with spa-to-pool spillover (Las
+                  Vegas, NV).
+                </p>
+              </div>
+              <div className="cw-header-actions">
+                <PrintButton label="Print Schedule" />
+              </div>
+            </div>
             <div className="cw-table-wrap">
               <table className="cw-table">
                 <thead>

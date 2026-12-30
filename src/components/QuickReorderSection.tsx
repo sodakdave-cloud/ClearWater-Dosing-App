@@ -7,6 +7,7 @@ import {
 } from '../services/reorderApi';
 import { toSafeHttpUrl } from '../utils/sanitize';
 import { ConfirmModal, PasscodeModal } from './PortalModals';
+import { PrintButton } from './PrintButton';
 
 interface QuickReorderSectionProps {
   links: ReorderLinkItem[] | null;
@@ -361,6 +362,7 @@ export function QuickReorderSection({
           >
             {isEditing ? 'Done Editing' : 'Edit Links'}
           </button>
+          <PrintButton label="Print List" />
         </div>
       </div>
 
@@ -500,7 +502,10 @@ export function QuickReorderSection({
                       setDropTarget(null);
                     }}
                   >
-                    <span className="cw-reorder-label">{item.label}</span>
+                    <div className="cw-reorder-main">
+                      <span className="cw-reorder-label">{item.label}</span>
+                      {safeUrl && <span className="cw-reorder-print-url">{safeUrl}</span>}
+                    </div>
                     <div className="cw-reorder-actions">
                       <button
                         type="button"
