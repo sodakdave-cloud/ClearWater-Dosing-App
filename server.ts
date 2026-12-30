@@ -7,7 +7,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SHEET_PAGE_URL =
-  'https://script.google.com/macros/s/AKfycbyDEWwtB4FDJBLBJKbYCnmCYQrdGpUlEF6J9TOo12cy2eDrGjEYGVmyS3DaDTrgWg15/exec?page=sheet&env=staging';
+  'https://script.google.com/macros/s/AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U/exec?page=sheet&env=staging';
 
 function extractSheetMainHtml(rawGasHtml: string): string | null {
   const initMatch = rawGasHtml.match(/goog\.script\.init\("([\s\S]*?)"\s*,/);

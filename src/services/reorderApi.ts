@@ -17,7 +17,7 @@ interface GasApiResponse {
 }
 
 const GAS_HOST = 'script.google.com';
-const CW_STAGING_ID = 'AKfycbyDEWwtB4FDJBLBJKbYCnmCYQrdGpUlEF6J9TOo12cy2eDrGjEYGVmyS3DaDTrgWg15';
+const CW_STAGING_ID = 'AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U';
 const GAS_EXEC_URL = `https://${GAS_HOST}/macros/s/${CW_STAGING_ID}/exec`;
 
 export function normalizeReorderLinks(raw: unknown): ReorderLinkItem[] {

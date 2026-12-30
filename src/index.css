@@ -187,9 +187,43 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.65rem;
   font-size: 0.85rem;
   color: var(--muted);
+}
+
+.cw-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.cw-report-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cw-report-toggle:hover {
+  background: #f8fafc;
+}
+
+.cw-report-toggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
 }
 
 .cw-refresh-btn {
@@ -236,6 +270,10 @@ body {
 .cw-report-wrap {
   max-width: 1200px;
   margin: 0 auto 1.25rem;
+}
+
+.cw-report-wrap.cw-hide-inactive-bars .cw-inactive-card-bar {
+  display: none !important;
 }
 
 .cw-report-wrap > div {

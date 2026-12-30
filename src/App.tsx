@@ -9,6 +9,7 @@ import {
   sanitizeReportHtml,
   scaleReportTo13440Gallons,
   stripChemistryRangesSection,
+  tagInactiveCardBars,
   toSafeHttpUrl,
 } from './utils/sanitize';
 
@@ -47,7 +48,7 @@ interface PortalResponse {
 }
 
 const GAS_HOST = 'script.google.com';
-const CW_STAGING_ID = 'AKfycbyDEWwtB4FDJBLBJKbYCnmCYQrdGpUlEF6J9TOo12cy2eDrGjEYGVmyS3DaDTrgWg15';
+const CW_STAGING_ID = 'AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U';
 const API_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?format=json&env=staging';
 
 const SUBMENU_TABS: TabName[] = ['comparison', 'equipment', 'sheet', 'reorder'];
@@ -78,6 +79,22 @@ export default function App() {
   const [reorderLinks, setReorderLinks] = useState<ReorderLinkItem[] | null>(null);
   const [uploadFormUrl, setUploadFormUrl] = useState<string | null>('#');
   const [initialTestMode, setInitialTestMode] = useState<boolean>(false);
+  const [showAllCardDetails, setShowAllCardDetails] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('cw_show_all_card_details') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleShowAllCardDetails = useCallback((checked: boolean) => {
+    setShowAllCardDetails(checked);
+    try {
+      window.localStorage.setItem('cw_show_all_card_details', String(checked));
+    } catch {
+      // Ignore storage failures in restricted browsing modes
+    }
+  }, []);
 
   const dropdownRef = useRef<HTMLDetailsElement | null>(null);
   const currentTabRef = useRef<TabName>('report');
@@ -134,8 +151,10 @@ export default function App() {
         );
         setReportHtml(
           p.latestReportHtml
-            ? scaleReportTo13440Gallons(
-                stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
+            ? tagInactiveCardBars(
+                scaleReportTo13440Gallons(
+                  stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
+                )
               )
             : ''
         );
@@ -353,18 +372,29 @@ export default function App() {
         >
           <div className="cw-status-bar">
             <span id="cw-report-meta">{reportMeta}</span>
-            <button
-              type="button"
-              className="cw-refresh-btn"
-              onClick={() => loadPortalData(0)}
-            >
-              Refresh Data
-            </button>
+            <div className="cw-status-actions">
+              <label className="cw-report-toggle" htmlFor="cw-show-all-card-details">
+                <input
+                  id="cw-show-all-card-details"
+                  type="checkbox"
+                  checked={showAllCardDetails}
+                  onChange={(e) => handleToggleShowAllCardDetails(e.target.checked)}
+                />
+                <span>Show all card details</span>
+              </label>
+              <button
+                type="button"
+                className="cw-refresh-btn"
+                onClick={() => loadPortalData(0)}
+              >
+                Refresh Data
+              </button>
+            </div>
           </div>
           {hasLoadedReport && reportHtml ? (
             <div
               id="cw-report-container"
-              className="cw-report-wrap"
+              className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}`}
               dangerouslySetInnerHTML={{ __html: reportHtml }}
             />
           ) : (

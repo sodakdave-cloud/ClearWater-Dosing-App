@@ -5,7 +5,7 @@
 All frontend reads and authenticated actions target the staging Google Apps Script Web App deployment:
 
 ```
-https://script.google.com/macros/s/AKfycbyDEWwtB4FDJBLBJKbYCnmCYQrdGpUlEF6J9TOo12cy2eDrGjEYGVmyS3DaDTrgWg15/exec
+https://script.google.com/macros/s/AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U/exec
 ```
 
 All requests use `GET` with query parameters (`env=staging`, `redirect: "follow"`, `cache: "no-store"`), returning JSON via `ContentService.MimeType.JSON`.
