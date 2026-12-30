@@ -520,9 +520,48 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                 <div className="cw-help-section-head">
                   <h2 id="help-sec-docs">05. Project Design Documentation</h2>
                   <p>
-                    Technical specifications for the frontend architecture, Google Apps Script JSON
-                    API, 13,440-gallon pool chemistry model, and GitHub Pages deployment pipeline.
+                    ClearWater Dosing technical specs plus live hub architecture fetched directly
+                    from <code>sodakdave.com/DESIGN.md</code> as the single source of truth.
                   </p>
+                </div>
+
+                <div className="cw-hub-pointer-row">
+                  <span>Parent Hub Links:</span>
+                  <a
+                    href="https://sodakdave.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cw-help-ext-link"
+                  >
+                    sodakdave.com &#8599;
+                  </a>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://sodakdave.com/#projects"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cw-help-ext-link"
+                  >
+                    Projects &#8599;
+                  </a>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://sodakdave.com/#ideas"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cw-help-ext-link"
+                  >
+                    Ideas &#8599;
+                  </a>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://sodakdave.com/#tasks"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cw-help-ext-link"
+                  >
+                    Tasks &#8599;
+                  </a>
                 </div>
 
                 <div className="cw-help-guide-grid">
@@ -540,15 +579,15 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                             window.scrollTo(0, 0);
                           }}
                         >
-                          Read Document &rarr;
+                          {doc.externalUrl ? 'Read Live Doc \u2192' : 'Read Document \u2192'}
                         </button>
                         <a
-                          href={getDesignDocUrl(doc.file)}
+                          href={getDesignDocUrl(doc)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="cw-doc-raw-link"
                         >
-                          {doc.file} &#8599;
+                          {doc.externalUrl ? 'sodakdave.com/DESIGN.md' : doc.file} &#8599;
                         </a>
                       </div>
                     </div>

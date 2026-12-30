@@ -2,8 +2,9 @@
 
 ## 1. Repository & Hosting Topology
 
+- **Parent Hub:** `https://sodakdave.com` (`sodakdave-cloud/Sodakdave-site`, GitHub Pages)
 - **Frontend Repository:** `ClearWater-Dosing-App` (Vite + React + TypeScript)
-- **Production URL:** `https://sodakdave.com/ClearWater-Dosing-App/` (GitHub Pages custom domain subfolder)
+- **Canonical Production URL:** `https://sodakdave-cloud.github.io/ClearWater-Dosing-App/` (linked directly from `https://sodakdave.com/#projects`; `sodakdave.com/ClearWater-Dosing/` remains only as a legacy route)
 - **Backend Service:** Google Apps Script Web App (`script.google.com/macros/s/.../exec`)
 
 ## 2. Vite Subfolder Base Path

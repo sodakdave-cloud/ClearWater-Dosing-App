@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-ClearWater Dosing is a static-first React + TypeScript Single Page Application (SPA) built with Vite and deployed to GitHub Pages under `https://sodakdave.com/ClearWater-Dosing-App/`. It pairs with a Google Apps Script (GAS) Web App backend that aggregates WaterGuru Cloud chemistry readings, computes dosing recommendations for a 13,440-gallon backyard pool, serves historical chart data, and executes owner-restricted diagnostics.
+ClearWater Dosing is a static-first React + TypeScript Single Page Application (SPA) built with Vite and deployed to its canonical GitHub Pages home at `https://sodakdave-cloud.github.io/ClearWater-Dosing-App/`, linked directly from the parent hub at `https://sodakdave.com/#projects` (`sodakdave.com/ClearWater-Dosing/` remains only as a legacy route). It pairs with a Google Apps Script (GAS) Web App backend that aggregates WaterGuru Cloud chemistry readings, computes dosing recommendations for a 13,440-gallon backyard pool, serves historical chart data, and executes owner-restricted diagnostics.
 
 ## 2. High-Level Architecture
 

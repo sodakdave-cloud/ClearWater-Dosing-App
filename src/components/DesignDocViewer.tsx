@@ -1,9 +1,12 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { toSafeHttpUrl } from '../utils/sanitize';
 
 export interface DesignDocMeta {
   id: string;
   title: string;
+  shortTitle: string;
   file: string;
+  externalUrl?: string;
   scope: string;
   summary: string;
   keywords: string;
@@ -11,8 +14,21 @@ export interface DesignDocMeta {
 
 export const DESIGN_DOCS: DesignDocMeta[] = [
   {
+    id: 'sodakdave-hub-design',
+    title: 'Parent Hub Architecture & Shared Conventions',
+    shortTitle: 'sodakdave.com (Live)',
+    file: 'DESIGN.md',
+    externalUrl: 'https://sodakdave.com/DESIGN.md',
+    scope: 'Live from sodakdave.com · Single Source of Truth',
+    summary:
+      'Fetched live from https://sodakdave.com/DESIGN.md (no-store) for parent hub architecture, shared edit/reorder conventions, visual palette, and cross-site patterns.',
+    keywords:
+      'sodakdave hub ecosystem design.md canonical github pages ideas tasks palette conventions live remote',
+  },
+  {
     id: 'architecture',
     title: 'System Architecture & Frontend Design',
+    shortTitle: 'Architecture',
     file: 'architecture.md',
     scope: 'Frontend · UI · Security',
     summary:
@@ -22,41 +38,50 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
   {
     id: 'gas-api-contract',
     title: 'Google Apps Script API Contract',
+    shortTitle: 'GAS API',
     file: 'gas-api-contract.md',
     scope: 'Backend · JSON · Auth',
     summary:
       'Exact ?format=json payload schema and ?action= endpoint specs for verifyTestPageAccess, runTest, getReorderLinks, saveReorderLinks, and optional test-card sync.',
-    keywords: 'api contract gas google apps script json actions verifyTestPageAccess runTest saveReorderLinks',
+    keywords:
+      'api contract gas google apps script json actions verifyTestPageAccess runTest saveReorderLinks',
   },
   {
     id: 'pool-chemistry-spec',
     title: 'Pool Chemistry & Equipment Specification',
+    shortTitle: 'Chemistry & Gear',
     file: 'pool-chemistry-spec.md',
     scope: '13,440 gal · Hardware · Safety',
     summary:
       '13,440-gallon Las Vegas pool profile, Winter/Summer targets, Carbonate Alkalinity vs raw TA, volume scaling safeguard, equipment schedule, and dosing safety protocol.',
-    keywords: 'chemistry 13440 gallons targets lsi borates jandy waterguru equipment dosing safety',
+    keywords:
+      'chemistry 13440 gallons targets lsi borates jandy waterguru equipment dosing safety',
   },
   {
     id: 'deployment-guide',
     title: 'Build & Deployment Guide',
+    shortTitle: 'Deployment',
     file: 'deployment-guide.md',
     scope: 'GitHub Pages · CI/CD · GAS',
     summary:
       'Vite subfolder base path (/ClearWater-Dosing-App/), GitHub Actions static workflow, Apps Script deployment versioning, Script Properties passcode, and release checklist.',
-    keywords: 'deploy deployment github pages vite base path static yml actions versioning script properties',
+    keywords:
+      'deploy deployment github pages vite base path static yml actions versioning script properties',
   },
 ];
 
-export function getDesignDocUrl(file: string): string {
+export function getDesignDocUrl(doc: DesignDocMeta): string {
+  if (doc.externalUrl) {
+    return doc.externalUrl;
+  }
   const base = import.meta.env.BASE_URL || '/';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-  return `${normalizedBase}docs/${file}`;
+  return `${normalizedBase}docs/${doc.file}`;
 }
 
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const pattern = /(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`)/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let keyIdx = 0;
@@ -66,7 +91,27 @@ function renderInline(text: string): ReactNode[] {
       tokens.push(<Fragment key={keyIdx++}>{text.slice(lastIdx, match.index)}</Fragment>);
     }
     const raw = match[0];
-    if (raw.startsWith('**') && raw.endsWith('**')) {
+    if (raw.startsWith('[') && raw.includes('](') && raw.endsWith(')')) {
+      const splitIdx = raw.indexOf('](');
+      const label = raw.slice(1, splitIdx);
+      const rawHref = raw.slice(splitIdx + 2, -1).trim();
+      const safeHref = toSafeHttpUrl(rawHref);
+      if (safeHref) {
+        tokens.push(
+          <a
+            key={keyIdx++}
+            href={safeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="cw-help-ext-link"
+          >
+            {label}
+          </a>
+        );
+      } else {
+        tokens.push(<Fragment key={keyIdx++}>{label}</Fragment>);
+      }
+    } else if (raw.startsWith('**') && raw.endsWith('**')) {
       tokens.push(<strong key={keyIdx++}>{raw.slice(2, -2)}</strong>);
     } else if (raw.startsWith('`') && raw.endsWith('`')) {
       tokens.push(<code key={keyIdx++}>{raw.slice(1, -1)}</code>);
@@ -104,6 +149,13 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
       continue;
     }
 
+    // Horizontal rule
+    if (/^([-*_])\1{2,}$/.test(trimmed)) {
+      blocks.push(<hr key={blockKey++} className="cw-doc-hr" />);
+      i++;
+      continue;
+    }
+
     // Fenced code block
     if (trimmed.startsWith('```')) {
       const codeLines: string[] = [];
@@ -117,6 +169,21 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
         <pre key={blockKey++} className="cw-doc-code">
           <code>{codeLines.join('\n')}</code>
         </pre>
+      );
+      continue;
+    }
+
+    // Blockquote
+    if (trimmed.startsWith('>')) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      blocks.push(
+        <blockquote key={blockKey++} className="cw-doc-quote">
+          {renderInline(quoteLines.join(' '))}
+        </blockquote>
       );
       continue;
     }
@@ -145,7 +212,7 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
       /^\|[\s:-]+\|/.test(lines[i + 1].trim())
     ) {
       const headers = parseTableRow(trimmed);
-      i += 2; // Skip header and separator row
+      i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
         rows.push(parseTableRow(lines[i]));
@@ -212,7 +279,7 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
       continue;
     }
 
-    // Paragraph (join contiguous plain lines)
+    // Paragraph
     const paraLines: string[] = [trimmed];
     i++;
     while (
@@ -221,6 +288,8 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
       !lines[i].trim().startsWith('#') &&
       !lines[i].trim().startsWith('```') &&
       !lines[i].trim().startsWith('|') &&
+      !lines[i].trim().startsWith('>') &&
+      !/^([-*_])\1{2,}$/.test(lines[i].trim()) &&
       !/^[-*]\s+/.test(lines[i].trim()) &&
       !/^\d+\.\s+/.test(lines[i].trim())
     ) {
@@ -243,8 +312,13 @@ export function DesignDocViewer({ doc, onClose, onSelectDoc }: DesignDocViewerPr
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [reloadTick, setReloadTick] = useState<number>(0);
 
-  const rawUrl = getDesignDocUrl(doc.file);
+  const rawUrl = getDesignDocUrl(doc);
+
+  const triggerReload = useCallback(() => {
+    setReloadTick((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -252,13 +326,18 @@ export function DesignDocViewer({ doc, onClose, onSelectDoc }: DesignDocViewerPr
     setError(null);
     setContent(null);
 
-    fetch(rawUrl, { cache: 'no-store' })
+    fetch(rawUrl, { cache: 'no-store', redirect: 'follow' })
       .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         return res.text();
       })
       .then((text) => {
         if (!active) return;
+        if (text.trim().toLowerCase().startsWith('<!doctype html') || text.trim().startsWith('<html')) {
+          throw new Error('Received HTML page instead of Markdown');
+        }
         setContent(text);
         setLoading(false);
       })
@@ -271,7 +350,7 @@ export function DesignDocViewer({ doc, onClose, onSelectDoc }: DesignDocViewerPr
     return () => {
       active = false;
     };
-  }, [rawUrl]);
+  }, [rawUrl, reloadTick]);
 
   return (
     <div className="cw-doc-viewer">
@@ -288,25 +367,39 @@ export function DesignDocViewer({ doc, onClose, onSelectDoc }: DesignDocViewerPr
               className={`cw-seg-btn${item.id === doc.id ? ' active' : ''}`}
               onClick={() => onSelectDoc(item)}
             >
-              {item.title.split('—')[0].replace('Google Apps Script ', 'GAS ').replace('System ', '').replace('Build & ', '')}
+              {item.shortTitle}
             </button>
           ))}
         </div>
 
-        <a
-          href={rawUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="cw-refresh-btn"
-        >
-          Raw .md &#8599;
-        </a>
+        <div className="cw-header-actions">
+          <button type="button" className="cw-refresh-btn" onClick={triggerReload}>
+            Reload
+          </button>
+          <a
+            href={rawUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="cw-refresh-btn"
+          >
+            Raw .md &#8599;
+          </a>
+        </div>
       </div>
 
-      {loading && <div className="cw-doc-state">Loading {doc.file}...</div>}
+      {doc.externalUrl && (
+        <div className="cw-doc-source-note">
+          Live source: <code>{doc.externalUrl}</code> (fetched with <code>cache: &apos;no-store&apos;</code>)
+        </div>
+      )}
+
+      {loading && <div className="cw-doc-state">Loading {doc.externalUrl || doc.file}...</div>}
       {error && (
         <div className="cw-status-banner error" role="alert">
-          Unable to load {doc.file} ({error}).
+          Unable to load {doc.externalUrl || doc.file} ({error}).
+          {doc.externalUrl
+            ? ' Once DESIGN.md is published to sodakdave.com, click Reload to view it here.'
+            : ''}
         </div>
       )}
       {!loading && !error && content !== null && (
