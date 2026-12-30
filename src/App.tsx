@@ -113,6 +113,186 @@ function computeSeasonStats(points: ChartPoint[] | undefined): {
   };
 }
 
+interface RangeBarBand {
+  label: string;
+  min: number;
+  max: number;
+  color: string;
+  rangeText: string;
+  secondaryLabel?: string;
+  secondaryRangeText?: string;
+}
+
+interface ComparisonRangeBarProps {
+  minScale?: number;
+  maxScale: number;
+  ticks: number[];
+  formatTick: (value: number, isLast: boolean) => string;
+  formatSecondaryTick?: (value: number, isLast: boolean) => string;
+  ariaLabel: string;
+  bands: RangeBarBand[];
+  swingRange?: { min: number; max: number; color: string };
+  minTracks?: number;
+}
+
+function ComparisonRangeBar({
+  minScale = 0,
+  maxScale,
+  ticks,
+  formatTick,
+  formatSecondaryTick,
+  ariaLabel,
+  bands,
+  swingRange,
+  minTracks = 1,
+}: ComparisonRangeBarProps) {
+  const padX = 8;
+  const trackW = 224;
+  const span = Math.max(0.0001, maxScale - minScale);
+  const toX = (val: number) =>
+    padX + (Math.max(0, Math.min(span, val - minScale)) / span) * trackW;
+  const singleTrack = Boolean(swingRange);
+  const trackH = 10;
+  const rowGap = 6;
+  const topPad = 4;
+  const actualTracks = singleTrack ? 1 : bands.length;
+  const tracksCount = Math.max(minTracks, actualTracks);
+  const tracksBottom = topPad + tracksCount * trackH + Math.max(0, tracksCount - 1) * rowGap;
+  const singleTrackY =
+    topPad + ((tracksCount - 1) * (trackH + rowGap)) / 2;
+  const svgHeight = tracksBottom + (formatSecondaryTick ? 29 : 18);
+
+  return (
+    <div className="cw-fc-bar-wrap">
+      <svg
+        className="cw-fc-bar-svg"
+        viewBox={`0 0 240 ${svgHeight}`}
+        role="img"
+        aria-label={ariaLabel}
+      >
+        {ticks.map((tick, idx) => {
+          const x = toX(tick);
+          const isFirst = idx === 0;
+          const isLast = idx === ticks.length - 1;
+          return (
+            <g key={tick}>
+              <line
+                x1={x}
+                y1={topPad - 2}
+                x2={x}
+                y2={tracksBottom + 3}
+                stroke="#cbd5e1"
+                strokeWidth="1"
+                strokeDasharray={isFirst || isLast ? undefined : '2 2'}
+              />
+              <text
+                x={x}
+                y={tracksBottom + 14}
+                textAnchor={isFirst ? 'start' : isLast ? 'end' : 'middle'}
+                fontSize="9"
+                fill="#64748b"
+                fontWeight="600"
+              >
+                {formatTick(tick, isLast)}
+              </text>
+              {formatSecondaryTick ? (
+                <text
+                  x={x}
+                  y={tracksBottom + 25}
+                  textAnchor={isFirst ? 'start' : isLast ? 'end' : 'middle'}
+                  fontSize="8.5"
+                  fill="#94a3b8"
+                  fontWeight="600"
+                >
+                  {formatSecondaryTick(tick, isLast)}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+
+        {singleTrack ? (
+          <g>
+            <rect
+              x={padX}
+              y={singleTrackY}
+              width={trackW}
+              height={trackH}
+              rx={5}
+              fill="#e2e8f0"
+            />
+            {swingRange ? (
+              <rect
+                x={toX(swingRange.min)}
+                y={singleTrackY}
+                width={Math.max(3, toX(swingRange.max) - toX(swingRange.min))}
+                height={trackH}
+                rx={5}
+                fill={swingRange.color}
+              />
+            ) : null}
+            {bands.map((band) => (
+              <rect
+                key={band.label}
+                x={toX(band.min)}
+                y={singleTrackY}
+                width={Math.max(3, toX(band.max) - toX(band.min))}
+                height={trackH}
+                rx={5}
+                fill={band.color}
+              />
+            ))}
+          </g>
+        ) : (
+          bands.map((band, idx) => {
+            const y =
+              actualTracks === 1 && tracksCount > 1
+                ? singleTrackY
+                : topPad + idx * (trackH + rowGap);
+            return (
+              <g key={band.label}>
+                <rect x={padX} y={y} width={trackW} height={trackH} rx={5} fill="#e2e8f0" />
+                <rect
+                  x={toX(band.min)}
+                  y={y}
+                  width={Math.max(3, toX(band.max) - toX(band.min))}
+                  height={trackH}
+                  rx={5}
+                  fill={band.color}
+                />
+              </g>
+            );
+          })
+        )}
+      </svg>
+      <div className="cw-fc-bar-legend">
+        {bands.map((band) => (
+          <span key={band.label} className="cw-fc-bar-legend-item">
+            <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true">
+              <rect width="9" height="9" rx="2" fill={band.color} />
+            </svg>
+            <span>
+              <strong>{band.label}:</strong> {band.rangeText}
+            </span>
+          </span>
+        ))}
+        {bands.map((band) =>
+          band.secondaryLabel && band.secondaryRangeText ? (
+            <span key={`${band.label}-secondary`} className="cw-fc-bar-legend-item">
+              <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true">
+                <rect width="9" height="9" rx="2" fill={band.color} opacity="0.45" />
+              </svg>
+              <span>
+                <strong>{band.secondaryLabel}:</strong> {band.secondaryRangeText}
+              </span>
+            </span>
+          ) : null
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabName>('report');
   const [activeView, setActiveView] = useState<TabName | null>(null);
@@ -522,55 +702,528 @@ export default function App() {
           className={`cw-view${activeView === 'comparison' ? ' active' : ''}`}
         >
           <div className="cw-card">
-            <h1>Pool vs. Spa Chemistry Profile</h1>
+            <h1>Pool Care Comparison (Las Vegas, 13,440 gal)</h1>
             <p>
-              Quick comparison of sanitation and water balance targets across your pool and spa
-              systems.
+              How your automated ClearWater setup (Ozone + UV, 50 ppm Borates, and WaterGuru SENSE
+              S2) compares against a standard DIY pool without those upgrades and a typical Las
+              Vegas weekly pool cleaning service.
             </p>
             <div className="cw-table-wrap">
-              <table className="cw-table">
+              <table className="cw-table cw-comparison-table">
                 <thead>
                   <tr>
-                    <th>Attribute</th>
-                    <th>Backyard Pool (Las Vegas)</th>
-                    <th>Hot Tub / Spa</th>
+                    <th>Category</th>
+                    <th className="cw-col-highlight">
+                      Your Backyard Pool
+                      <div className="cw-col-sub">Ozone/UV &middot; Borates &middot; WaterGuru</div>
+                    </th>
+                    <th>
+                      Standard DIY Pool
+                      <div className="cw-col-sub">No Ozone/UV, Borates, or WaterGuru</div>
+                    </th>
+                    <th>
+                      Las Vegas Pool Service
+                      <div className="cw-col-sub">Weekly Route Cleaning</div>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <td>
-                      <strong>Volume</strong>
+                      <strong>Sanitation System</strong>
                     </td>
-                    <td>13,440 gallons (Uniform Depth)</td>
-                    <td>225 gallons</td>
+                    <td className="cw-col-highlight">
+                      12.5% Hasachlor Liquid Chlorine + Jandy JAOPX200 Ozone &amp; UV (AOP)
+                    </td>
+                    <td>
+                      Liquid chlorine or stabilized trichlor tabs only (no secondary oxidation)
+                    </td>
+                    <td>
+                      Weekly trichlor tabs in floater/feeder + bulk liquid shock on service day
+                    </td>
                   </tr>
                   <tr>
                     <td>
-                      <strong>Primary Sanitizer</strong>
+                      <strong>Free Chlorine Targets</strong>
+                      <div className="cw-col-sub">Shared 0&ndash;12 ppm scale</div>
                     </td>
-                    <td>12.5% Hasachlor Liquid Chlorine + Jandy Ozone/UV</td>
-                    <td>FROG Serene Floating Bromine System</td>
+                    <td className="cw-col-highlight">
+                      <ComparisonRangeBar
+                        maxScale={12}
+                        ticks={[0, 3, 6, 9, 12]}
+                        minTracks={2}
+                        formatTick={(v, isLast) => (isLast ? `${v} ppm` : String(v))}
+                        ariaLabel="Your Backyard Pool Free Chlorine range on 0 to 12 ppm scale"
+                        bands={[
+                          {
+                            label: 'Winter',
+                            min: 1.2,
+                            max: 3.0,
+                            color: '#38bdf8',
+                            rangeText: '1.2–3.0 ppm',
+                          },
+                          {
+                            label: 'Summer',
+                            min: 2.5,
+                            max: 4.5,
+                            color: '#0369a1',
+                            rangeText: '2.5–4.5 ppm',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Summer: 2.5&ndash;4.5 ppm (4.5 ppm after sunset) &middot; Winter:
+                        1.2&ndash;3.0 ppm
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={12}
+                        ticks={[0, 3, 6, 9, 12]}
+                        minTracks={2}
+                        formatTick={(v, isLast) => (isLast ? `${v} ppm` : String(v))}
+                        ariaLabel="Standard DIY Pool Free Chlorine range on 0 to 12 ppm scale"
+                        bands={[
+                          {
+                            label: 'Winter',
+                            min: 3.0,
+                            max: 5.0,
+                            color: '#64748b',
+                            rangeText: '3.0–5.0 ppm',
+                          },
+                          {
+                            label: 'Summer',
+                            min: 5.0,
+                            max: 8.0,
+                            color: '#d97706',
+                            rangeText: '5.0–8.0+ ppm',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Summer: 5.0&ndash;8.0+ ppm (7.5%+ of CYA) &middot; Winter: 3.0&ndash;5.0
+                        ppm
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={12}
+                        ticks={[0, 3, 6, 9, 12]}
+                        minTracks={2}
+                        formatTick={(v, isLast) => (isLast ? `${v} ppm` : String(v))}
+                        ariaLabel="Las Vegas Pool Service Free Chlorine swing on 0 to 12 ppm scale"
+                        swingRange={{ min: 1.0, max: 12.0, color: '#fecaca' }}
+                        bands={[
+                          {
+                            label: 'Day 6 Drop',
+                            min: 0.0,
+                            max: 1.5,
+                            color: '#f59e0b',
+                            rangeText: '<1.5 ppm',
+                          },
+                          {
+                            label: 'Route Spike',
+                            min: 8.0,
+                            max: 12.0,
+                            color: '#dc2626',
+                            rangeText: '8–12+ ppm',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Weekly boom-and-bust swings (8&ndash;12+ ppm on route day, dropping
+                        &lt;1.5 ppm by Day 6)
+                      </div>
+                    </td>
                   </tr>
                   <tr>
                     <td>
-                      <strong>pH Target</strong>
+                      <strong>pH Stability &amp; Buffer</strong>
+                      <div className="cw-col-sub">Shared 6.8&ndash;8.4 pH scale</div>
                     </td>
-                    <td>7.5&ndash;7.7 (31.45% Muriatic Acid)</td>
-                    <td>7.4&ndash;7.6 (Dry Acid / pH Decrease)</td>
+                    <td className="cw-col-highlight">
+                      <ComparisonRangeBar
+                        minScale={6.8}
+                        maxScale={8.4}
+                        ticks={[6.8, 7.2, 7.6, 8.0, 8.4]}
+                        formatTick={(v) => v.toFixed(1)}
+                        ariaLabel="Your Backyard Pool pH range on 6.8 to 8.4 scale"
+                        bands={[
+                          {
+                            label: 'Locked Band',
+                            min: 7.5,
+                            max: 7.7,
+                            color: '#0369a1',
+                            rangeText: '7.5–7.7',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        50 ppm Borate buffer locks pH steady at 7.5&ndash;7.7; fewer muriatic acid
+                        doses
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        minScale={6.8}
+                        maxScale={8.4}
+                        ticks={[6.8, 7.2, 7.6, 8.0, 8.4]}
+                        formatTick={(v) => v.toFixed(1)}
+                        ariaLabel="Standard DIY Pool pH drift range on 6.8 to 8.4 scale"
+                        bands={[
+                          {
+                            label: 'Typical Drift',
+                            min: 7.4,
+                            max: 8.2,
+                            color: '#d97706',
+                            rangeText: '7.4–8.2+',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        No borate buffer; hard Las Vegas fill water &amp; spillover aeration push
+                        pH above 8.0 quickly
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        minScale={6.8}
+                        maxScale={8.4}
+                        ticks={[6.8, 7.2, 7.6, 8.0, 8.4]}
+                        formatTick={(v) => v.toFixed(1)}
+                        ariaLabel="Las Vegas Pool Service weekly pH swing on 6.8 to 8.4 scale"
+                        swingRange={{ min: 7.0, max: 8.2, color: '#fecaca' }}
+                        bands={[
+                          {
+                            label: 'Acid Dump',
+                            min: 7.0,
+                            max: 7.2,
+                            color: '#f59e0b',
+                            rangeText: '~7.0–7.2',
+                          },
+                          {
+                            label: 'Pre-Visit Creep',
+                            min: 7.9,
+                            max: 8.2,
+                            color: '#dc2626',
+                            rangeText: '7.9–8.2+',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Weekly acid &ldquo;slug dosing&rdquo; swings pH from ~7.0 to 8.0+ between
+                        route stops
+                      </div>
+                    </td>
                   </tr>
                   <tr>
                     <td>
-                      <strong>Borate Buffer</strong>
+                      <strong>CYA (Stabilizer) &amp; Drain Cycle</strong>
+                      <div className="cw-col-sub">Shared 0&ndash;150 ppm scale</div>
                     </td>
-                    <td>50 ppm (Granular Boric Acid)</td>
-                    <td>50 ppm (Hot Tub Borate Powder)</td>
+                    <td className="cw-col-highlight">
+                      <ComparisonRangeBar
+                        maxScale={150}
+                        ticks={[0, 30, 60, 90, 120, 150]}
+                        minTracks={2}
+                        formatTick={(v, isLast) => (isLast ? `${v} ppm` : String(v))}
+                        ariaLabel="Your Backyard Pool CYA range on 0 to 150 ppm scale"
+                        bands={[
+                          {
+                            label: 'Controlled',
+                            min: 30,
+                            max: 45,
+                            color: '#0369a1',
+                            rangeText: '30–45 ppm',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Held at 30&ndash;45 ppm using unstabilized liquid chlorine; drains only for
+                        natural CH rise (every 3&ndash;5+ yrs)
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={150}
+                        ticks={[0, 30, 60, 90, 120, 150]}
+                        minTracks={2}
+                        formatTick={(v, isLast) => (isLast ? `${v} ppm` : String(v))}
+                        ariaLabel="Standard DIY Pool CYA range on 0 to 150 ppm scale"
+                        bands={[
+                          {
+                            label: 'Liquid',
+                            min: 30,
+                            max: 50,
+                            color: '#64748b',
+                            rangeText: '30–50 ppm',
+                          },
+                          {
+                            label: 'Trichlor Tabs',
+                            min: 60,
+                            max: 110,
+                            color: '#d97706',
+                            rangeText: '60–110+ ppm',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Controlled with liquid chlorine, or climbs past 100+ ppm if relying on
+                        trichlor pucks
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={150}
+                        ticks={[0, 30, 60, 90, 120, 150]}
+                        minTracks={2}
+                        formatTick={(v, isLast) => (isLast ? `${v} ppm` : String(v))}
+                        ariaLabel="Las Vegas Pool Service CYA buildup on 0 to 150 ppm scale"
+                        swingRange={{ min: 50, max: 150, color: '#fecaca' }}
+                        bands={[
+                          {
+                            label: 'Over-Stabilized',
+                            min: 100,
+                            max: 150,
+                            color: '#dc2626',
+                            rangeText: '100–150+ ppm',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        Trichlor tabs push CYA to 100&ndash;150+ ppm within 12&ndash;18 months,
+                        forcing frequent partial or full drains
+                      </div>
+                    </td>
                   </tr>
                   <tr>
                     <td>
-                      <strong>Monitoring</strong>
+                      <strong>Testing &amp; Monitoring</strong>
                     </td>
-                    <td>WaterGuru SENSE S2 (C5+ Cassette)</td>
-                    <td>WaterGuru SENSE S3 Solar</td>
+                    <td className="cw-col-highlight">
+                      Automated daily WaterGuru SENSE S2 + cloud dosing reports, cold-water
+                      safeguards, &amp; low-flow alerts
+                    </td>
+                    <td>
+                      Manual Taylor drop kit or strips 2&ndash;3&times;/week; easy to miss sudden
+                      UV burn-off or flow issues
+                    </td>
+                    <td>
+                      Quick dip/reagent check once per week; chemistry or equipment issues can sit
+                      unnoticed up to 7 days
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Water Feel &amp; Swim Comfort</strong>
+                    </td>
+                    <td className="cw-col-highlight">
+                      Silky-soft borate water, low chlorine odor, UV breaks down chloramines
+                      (minimal eye/skin irritation)
+                    </td>
+                    <td>
+                      Standard water feel; higher required chlorine floor and lingering chloramines
+                    </td>
+                    <td>
+                      Harsh chlorine spikes right after service day with noticeable chloramine
+                      odor
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Algae &amp; Desert UV Defense</strong>
+                    </td>
+                    <td className="cw-col-highlight">
+                      Multi-barrier: AOP oxidizes organics + borates inhibit algae + precise
+                      post-sunset dosing
+                    </td>
+                    <td>
+                      100% dependent on holding high FC; one missed 110&deg;F summer day can trigger
+                      an algae bloom
+                    </td>
+                    <td>
+                      Relies on heavy weekly shock plus extra algicides &amp; phosphate removers
+                      (often billed separately)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Plaster &amp; LSI Protection</strong>
+                    </td>
+                    <td className="cw-col-highlight">
+                      Daily LSI tracking (&minus;0.30 to +0.30) using true Carbonate Alkalinity
+                      (adjusted for borates &amp; CYA)
+                    </td>
+                    <td>
+                      Periodic manual LSI math; easy to misread raw TA or miss winter corrosive
+                      dips
+                    </td>
+                    <td>
+                      Rarely adjusts TA for CYA or tracks LSI; higher risk of calcium scale on
+                      waterline tile &amp; plaster
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Typical Annual Cost</strong>
+                      <div className="cw-col-sub">Shared $0&ndash;$2,600/yr scale</div>
+                    </td>
+                    <td className="cw-col-highlight">
+                      <ComparisonRangeBar
+                        maxScale={2600}
+                        ticks={[0, 650, 1300, 1950, 2600]}
+                        formatTick={(v) =>
+                          v === 0 ? '$0' : v >= 1000 ? `$${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : `$${v}`
+                        }
+                        ariaLabel="Your Backyard Pool annual cost on $0 to $2,600 scale"
+                        bands={[
+                          {
+                            label: 'Annual Spend',
+                            min: 450,
+                            max: 650,
+                            color: '#0369a1',
+                            rangeText: '$450–$650/yr',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        ~$450&ndash;$650/yr (bulk liquid chlorine, muriatic acid, WaterGuru C5+
+                        cassettes; UV lamps every ~2 yrs)
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={2600}
+                        ticks={[0, 650, 1300, 1950, 2600]}
+                        formatTick={(v) =>
+                          v === 0 ? '$0' : v >= 1000 ? `$${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : `$${v}`
+                        }
+                        ariaLabel="Standard DIY Pool annual cost on $0 to $2,600 scale"
+                        bands={[
+                          {
+                            label: 'Annual Spend',
+                            min: 550,
+                            max: 850,
+                            color: '#d97706',
+                            rangeText: '$550–$850/yr',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        ~$550&ndash;$850/yr (higher chlorine &amp; acid consumption, test reagents,
+                        occasional shock/algicide)
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={2600}
+                        ticks={[0, 650, 1300, 1950, 2600]}
+                        formatTick={(v) =>
+                          v === 0 ? '$0' : v >= 1000 ? `$${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : `$${v}`
+                        }
+                        ariaLabel="Las Vegas Pool Service annual cost on $0 to $2,600 scale"
+                        bands={[
+                          {
+                            label: 'Annual Spend',
+                            min: 1800,
+                            max: 2600,
+                            color: '#dc2626',
+                            rangeText: '$1,800–$2,600+/yr',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        ~$1,800&ndash;$2,600+/yr ($140&ndash;$195/mo route fee plus filter
+                        cleanings, spring chems, &amp; drain fees)
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Owner Time &amp; Effort</strong>
+                      <div className="cw-col-sub">Shared 0&ndash;45 min/wk &middot; 0&ndash;39 hrs/yr</div>
+                    </td>
+                    <td className="cw-col-highlight">
+                      <ComparisonRangeBar
+                        maxScale={45}
+                        ticks={[0, 15, 30, 45]}
+                        formatTick={(v, isLast) => (isLast ? `${v} min/wk` : String(v))}
+                        formatSecondaryTick={(v, isLast) => {
+                          const hrs = Math.round((v * 52) / 60);
+                          return isLast ? `${hrs} hrs/yr` : String(hrs);
+                        }}
+                        ariaLabel="Your Backyard Pool owner effort on 0 to 45 minutes per week and 0 to 39 hours per year scale"
+                        bands={[
+                          {
+                            label: 'Weekly',
+                            min: 5,
+                            max: 10,
+                            color: '#0369a1',
+                            rangeText: '5–10 min/wk',
+                            secondaryLabel: 'Yearly',
+                            secondaryRangeText: '~4–9 hrs/yr',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        ~5&ndash;10 min/week (~4&ndash;9 hrs/yr) &mdash; follow exact ClearWater
+                        dosing steps + light skimming/brushing
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={45}
+                        ticks={[0, 15, 30, 45]}
+                        formatTick={(v, isLast) => (isLast ? `${v} min/wk` : String(v))}
+                        formatSecondaryTick={(v, isLast) => {
+                          const hrs = Math.round((v * 52) / 60);
+                          return isLast ? `${hrs} hrs/yr` : String(hrs);
+                        }}
+                        ariaLabel="Standard DIY Pool owner effort on 0 to 45 minutes per week and 0 to 39 hours per year scale"
+                        bands={[
+                          {
+                            label: 'Weekly',
+                            min: 30,
+                            max: 45,
+                            color: '#d97706',
+                            rangeText: '30–45 min/wk',
+                            secondaryLabel: 'Yearly',
+                            secondaryRangeText: '26–39 hrs/yr',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        ~30&ndash;45 min/week (26&ndash;39 hrs/yr) &mdash; manual testing, dose
+                        math, frequent chlorine &amp; acid adjustments
+                      </div>
+                    </td>
+                    <td>
+                      <ComparisonRangeBar
+                        maxScale={45}
+                        ticks={[0, 15, 30, 45]}
+                        formatTick={(v, isLast) => (isLast ? `${v} min/wk` : String(v))}
+                        formatSecondaryTick={(v, isLast) => {
+                          const hrs = Math.round((v * 52) / 60);
+                          return isLast ? `${hrs} hrs/yr` : String(hrs);
+                        }}
+                        ariaLabel="Las Vegas Pool Service owner oversight on 0 to 45 minutes per week and 0 to 39 hours per year scale"
+                        bands={[
+                          {
+                            label: 'Weekly',
+                            min: 0,
+                            max: 10,
+                            color: '#64748b',
+                            rangeText: '0–10 min/wk',
+                            secondaryLabel: 'Yearly',
+                            secondaryRangeText: '0–9 hrs/yr',
+                          },
+                        ]}
+                      />
+                      <div className="cw-comp-note">
+                        ~0&ndash;10 min/week (0&ndash;9 hrs/yr) &mdash; minimal brushing, plus
+                        auditing service quality &amp; add-on chemical invoices
+                      </div>
+                    </td>
                   </tr>
                 </tbody>
               </table>

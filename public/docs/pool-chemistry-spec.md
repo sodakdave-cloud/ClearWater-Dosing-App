@@ -5,21 +5,21 @@
 - **Location:** Las Vegas, NV (high UV exposure, hard municipal fill water, seasonal temperature swings)
 - **Geometry:** Uniform-depth outdoor plaster pool with spa-to-pool spillover
 - **Calibrated Volume:** **13,440 gallons** (updated from legacy 13,000-gallon estimate)
-- **Hot Tub / Spa Comparison Volume:** 225 gallons (FROG Serene Floating Bromine System + WaterGuru SENSE S3 Solar)
+- **Pool Comparison Benchmarks:** Compared in-app against a standard DIY pool (no Ozone/UV, Borates, or WaterGuru) and a standard Las Vegas weekly pool cleaning service
 
 ## 2. Target Chemistry Ranges
 
-| Parameter | Acceptable / Target Range | Ideal | Primary Chemical / Control |
+| Parameter | Target Range | Ideal | Primary Chemical / Control |
 | --- | --- | --- | --- |
-| Free Chlorine (Winter) | 1.0–3.0 ppm | 2.0 ppm | 12.5% Hasachlor Liquid Chlorine + Jandy AOP |
-| Free Chlorine (Summer) | 2.5–4.5 ppm | 3.5 ppm | 12.5% Hasachlor Liquid Chlorine + Jandy AOP |
-| pH | 7.2–7.7 | 7.5–7.7 | 31.45% Muriatic Acid |
+| Free Chlorine (Winter < 65°F) | 1.0–3.0 ppm | 1.2–3.0 ppm (top off to 2.5–3.0 ppm) | 12.5% Hasachlor Liquid Chlorine + Jandy AOP |
+| Free Chlorine (Summer ≥ 80°F) | 2.5–4.5 ppm | 3.5 ppm (4.5 ppm top-off after sunset) | 12.5% Hasachlor Liquid Chlorine + Jandy AOP |
+| pH | 7.2–7.7 (Target) | 7.5–7.7 | 31.45% Muriatic Acid |
 | Carbonate Alkalinity | 70–100 ppm | 80 ppm | Baking Soda (up) / Muriatic Acid (down) |
 | Calcium Hardness (CH) | 240–300 ppm | 270 ppm | Calcium Chloride / Partial Drain |
-| Cyanuric Acid (CYA) | 30–50 ppm | 40 ppm | Stabilizer / Dilution |
+| Cyanuric Acid (CYA) | 30–50 ppm | ~30 ppm Winter · 40–45 ppm Summer | Stabilizer / Dilution |
 | Langelier Saturation Index (LSI) | -0.30 to +0.30 | 0.00 | Balanced via pH, Temp, CH, Carb Alk |
 | Borate Buffer | 50 ppm | 50 ppm | Granular Boric Acid |
-| Water Temperature Thresholds | Cold Guard < 65°F · Summer ≥ 80°F | — | Drives seasonal FC band selection |
+| Water Temperature Thresholds | Cold Guard < 65°F · Summer ≥ 80°F (4 consecutive days) | — | Drives seasonal FC targets & cold-water safeguards |
 | Skimmer Flow | > 2 (normal) | 8–15 | Align Clean Mode with WaterGuru test window |
 
 ## 3. Carbonate Alkalinity Adjustment

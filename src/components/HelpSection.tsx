@@ -60,10 +60,11 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'report',
     title: 'Latest Report',
     summary:
-      'Displays the most recent WaterGuru Cloud chemistry reading with calculated dosing recommendations scaled for your 13,440-gallon backyard pool. Use Refresh Data to pull the newest reading on demand.',
+      'Displays the most recent WaterGuru Cloud reading and highlighted dosing steps for your 13,440-gallon pool. Use Show Paused in the legend bar to toggle out-of-season/paused cards and the inactive Season card, tap any circular i icon or Instructions button for guidance details, and use Refresh Data in the bottom footer to pull the newest reading on demand.',
     actionLabel: 'Open Latest Report',
     targetTab: 'report',
-    keywords: 'latest report dosing refresh waterguru reading 13440 gallons',
+    keywords:
+      'latest report dosing refresh waterguru reading 13440 gallons show paused instructions season safeguard info',
   },
   {
     id: 'charts',
@@ -96,10 +97,11 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'reference',
     title: 'Pool Comparison & Equipment Schedule',
     summary:
-      'Side-by-side pool vs. spa sanitation targets and a full maintenance reference for your WaterGuru SENSE S2, Jandy AOP Ozone/UV, CL460 filter, heater, AquaLink automation, and pump.',
-    actionLabel: 'Open Equipment Schedule',
-    targetTab: 'equipment',
-    keywords: 'equipment schedule pool comparison spa jandy pump filter heater ozone uv',
+      '3-way Las Vegas comparison of your Backyard Pool (Ozone/UV, 50 ppm Borates, WaterGuru SENSE S2) against a standard DIY pool and a weekly Las Vegas pool cleaning service, plus full equipment maintenance specs for your Jandy AOP, CL460 filter, heater, AquaLink, and pump.',
+    actionLabel: 'Open Pool Comparison',
+    targetTab: 'comparison',
+    keywords:
+      'equipment schedule pool comparison standard diy las vegas pool service jandy pump filter heater ozone uv borates waterguru',
   },
   {
     id: 'test',
@@ -115,13 +117,14 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
 const CHEMISTRY_ROWS: ChemistryRow[] = [
   {
     parameter: 'Free Chlorine (FC)',
-    target: '1.0–3.0 ppm (Winter) / 2.5–4.5 ppm (Summer)',
+    target: '1.2–3.0 ppm (Winter) / 2.5–4.5 ppm (Summer)',
     adjustment: '12.5% Hasachlor Liquid Chlorine',
-    notes: 'Supported by Jandy Ozone + UV AOP system; season switches automatically at 80°F.',
+    notes:
+      'Supported by Jandy Ozone + UV AOP system; switches to Summer targets (4.5 ppm top-off after sunset) after 4 consecutive days ≥ 80°F.',
   },
   {
     parameter: 'pH Balance',
-    target: '7.2–7.7 acceptable (7.5–7.7 ideal)',
+    target: '7.2–7.7 Target (7.5–7.7 ideal)',
     adjustment: '31.45% Muriatic Acid',
     notes: 'Add slowly in front of a deep-end return with pump running; never mix with chlorine.',
   },
@@ -219,7 +222,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'troubleshooting',
     question: 'How do I pull a brand-new reading right away?',
     answer:
-      'Click Refresh Data on the Latest Report view to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, unlock the Test Page and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
+      'Click Refresh Data in the bottom footer of the Latest Report view to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, unlock the Test Page and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
     actionLabel: 'Go to Latest Report',
     targetTab: 'report',
   },

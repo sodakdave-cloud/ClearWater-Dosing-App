@@ -19,9 +19,9 @@ The sticky top navigation bar (`#0f172a`) provides single-click switching across
 
 | Navigation Control | View ID | Purpose |
 | --- | --- | --- |
-| Latest Report | `view-report` | Renders sanitized latest dosing report HTML with 13,440-gal volume scaling and Refresh Data control |
+| Latest Report | `view-report` | Renders sanitized report HTML with highlighted dosing callouts, collapsible `Instructions` and `i` (More info) toggles, `Show Paused` legend button (via React `createPortal`), active/inactive Season cards, and bottom footer with filename/timestamp + `Refresh Data` |
 | Charts | `view-charts` | Native interactive SVG time-series charts (`ChartsSection`) with 30D–365D/All windows and FC seasonal bands |
-| Reports & Reference ▾ | `view-comparison`, `view-equipment`, `view-sheet`, `view-reorder` | Dropdown grouping Pool Comparison, Equipment Schedule, native read-only Logger Sheet, and Quick Reorder |
+| Reports & Reference ▾ | `view-comparison`, `view-equipment`, `view-sheet`, `view-reorder` | Dropdown grouping 3-way Pool Care Comparison (Your Setup vs. Standard DIY Pool vs. Las Vegas Pool Service), Equipment Schedule, native read-only Logger Sheet, and Quick Reorder |
 | Upload Screenshot ↗ | External link | Opens the Google Form screenshot submission flow in a new tab |
 | Test Page | `view-test` | Native owner-locked Test & Diagnostics Runner (`TestPageSection`) with Test Mode toggle and editable test cards |
 | Help | `view-help` | Searchable help guide, chemistry reference table, troubleshooting FAQ, and Design Docs reader |
