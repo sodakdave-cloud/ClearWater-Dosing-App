@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import {
   isAuthFailureError,
   isForbiddenAdminError,
@@ -10,6 +11,7 @@ import {
 } from '../services/reorderApi';
 import { isAdminSession, type EditorSession } from '../utils/editorSession';
 import { AuthSignInForm, ConfirmModal } from './PortalModals';
+import { ReportSimulatorCard, type SimulatedReportResult } from './ReportSimulatorCard';
 
 interface TestPageSectionProps {
   poolName: string;
@@ -19,6 +21,14 @@ interface TestPageSectionProps {
   onUnlockSession: (session: EditorSession) => void;
   onLockSession: () => void;
   onNavigateToReport?: () => void;
+  onSendSandboxToReport?: (summary: {
+    modeLabel: string;
+    result: SimulatedReportResult;
+  }) => void;
+  onOpenSandboxEmail?: (summary: {
+    modeLabel: string;
+    result: SimulatedReportResult;
+  }) => void;
 }
 
 const LEGACY_LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
@@ -247,6 +257,8 @@ export function TestPageSection({
   onUnlockSession,
   onLockSession,
   onNavigateToReport,
+  onSendSandboxToReport,
+  onOpenSandboxEmail,
 }: TestPageSectionProps) {
   const unlocked = isAdminSession(editorSession);
   const isSignedInNonAdmin = Boolean(editorSession && !unlocked);
@@ -259,6 +271,7 @@ export function TestPageSection({
   const [outputLog, setOutputLog] = useState(
     'Select any test button below to execute it on the server and view the result.'
   );
+  const [isTerminalExpanded, setIsTerminalExpanded] = useState(false);
 
   // Test cards state + Edit mode (Edit Projects pattern)
   const [cards, setCards] = useState<TestCardItem[]>(() => loadCachedCards());
@@ -881,10 +894,67 @@ export function TestPageSection({
           <div className="cw-output-box">
             <div className="cw-output-header">
               <strong className="cw-output-title">{outputTitle}</strong>
-              <span className={`cw-status-pill cw-status-${runStatus}`}>{statusLabel}</span>
+              <div className="cw-output-header-right">
+                <span className={`cw-status-pill cw-status-${runStatus}`}>{statusLabel}</span>
+                <button
+                  type="button"
+                  className="cw-output-expand-btn"
+                  aria-expanded={isTerminalExpanded}
+                  aria-label={
+                    isTerminalExpanded ? 'Collapse terminal output' : 'Expand terminal output'
+                  }
+                  title={
+                    isTerminalExpanded
+                      ? 'Collapse terminal to 2 lines'
+                      : 'Expand to view entire terminal output'
+                  }
+                  onClick={() => setIsTerminalExpanded((prev) => !prev)}
+                >
+                  {isTerminalExpanded ? (
+                    <Minimize2 size={14} aria-hidden="true" />
+                  ) : (
+                    <Maximize2 size={14} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
-            <pre className="cw-output-log">{outputLog}</pre>
+            <pre className={`cw-output-log${isTerminalExpanded ? ' expanded' : ''}`}>
+              {outputLog}
+            </pre>
           </div>
+
+          <ReportSimulatorCard
+            poolName={poolName}
+            onSendToLatestReport={onSendSandboxToReport}
+            onOpenSendEmail={onOpenSandboxEmail}
+            onSimulatedResult={({ modeLabel, result }) => {
+              setOutputTitle(`simulateWaterGuruReport() — ${modeLabel} (Dry-Run)`);
+              setRunStatus('ok');
+              setOutputLog(
+                JSON.stringify(
+                  {
+                    sandbox: true,
+                    writesToLogOrCharts: false,
+                    generatedAt: result.generatedAtLabel,
+                    status: result.overallStatus,
+                    headline: result.overallHeadline,
+                    activeSeason: result.activeSeason,
+                    coldGuardActive: result.coldGuardActive,
+                    lowFlowDetected: result.lowFlowDetected,
+                    values: result.parsedValues,
+                    recommendedSteps: result.steps.map((s) => ({
+                      step: s.stepNumber,
+                      chemical: s.chemical,
+                      amount: s.amount,
+                      paused: Boolean(s.pausedBySafeguard),
+                    })),
+                  },
+                  null,
+                  2
+                )
+              );
+            }}
+          />
 
           {groupedCards.map((group) => (
             <div key={group.title}>

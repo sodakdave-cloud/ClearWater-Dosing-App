@@ -467,6 +467,7 @@ export interface DoseCompletionRecord {
   amount: string;
   completedAtISO: string;
   completedBy?: string;
+  comment?: string;
   loggedAtISO?: string;
 }
 
@@ -475,6 +476,7 @@ export interface DoseCompletionStepInput {
   chemical: string;
   amount: string;
   completedAtISO: string | null;
+  comment?: string;
 }
 
 export function normalizeDoseCompletions(raw: unknown): DoseCompletionRecord[] {
@@ -501,6 +503,9 @@ export function normalizeDoseCompletions(raw: unknown): DoseCompletionRecord[] {
       const completedBy = String(
         item.completedBy ?? item.Completed_By ?? item.completed_by ?? item.editor ?? ''
       ).trim();
+      const comment = String(
+        item.comment ?? item.Comment ?? item.notes ?? item.Notes ?? ''
+      ).trim();
       const loggedAtISO = String(
         item.loggedAtISO ?? item.Logged_At_ISO ?? item.logged_at_iso ?? ''
       ).trim();
@@ -512,6 +517,7 @@ export function normalizeDoseCompletions(raw: unknown): DoseCompletionRecord[] {
         amount,
         completedAtISO,
         ...(completedBy ? { completedBy } : {}),
+        ...(comment ? { comment } : {}),
         ...(loggedAtISO ? { loggedAtISO } : {}),
       };
     })
@@ -787,3 +793,167 @@ export async function logEquipmentReplacementAction(params: {
     history: Array.isArray(rawHistory) ? normalizeEquipmentHistory(rawHistory) : null,
   };
 }
+
+export function normalizeHiddenLogRowKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    let key = '';
+    if (typeof item === 'string' || typeof item === 'number') {
+      key = String(item).trim();
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>;
+      key = String(obj.rowKey ?? obj.Row_Key ?? obj.ts ?? obj.key ?? '').trim();
+    }
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      out.push(key);
+    }
+  }
+  return out;
+}
+
+export async function toggleHideLogRowAction(params: {
+  auth: AuthCredential;
+  rowKey: string;
+  rowLabel: string;
+  hidden: boolean;
+}): Promise<
+  | {
+      ok: true;
+      editor?: string;
+      role?: EditorRole;
+      hiddenLogRows: string[] | null;
+    }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const res = await callGasAction('toggleHideLogRow', {
+    ...buildAuthParams(params.auth),
+    rowKey: params.rowKey.trim(),
+    rowLabel: params.rowLabel.trim().slice(0, 80),
+    hidden: params.hidden ? '1' : '0',
+  });
+
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+
+  const rawHidden =
+    (res.data as { hiddenLogRows?: unknown; hiddenRows?: unknown }).hiddenLogRows ??
+    (res.data as { hiddenRows?: unknown }).hiddenRows;
+  const editor = typeof res.data.editor === 'string' ? res.data.editor.trim() : undefined;
+  const role =
+    typeof res.data.role === 'string' ? normalizeEditorRole(res.data.role) : undefined;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
+    hiddenLogRows: Array.isArray(rawHidden) ? normalizeHiddenLogRowKeys(rawHidden) : null,
+  };
+}
+
+export interface SandboxEmailPayload {
+  poolName: string;
+  modeLabel: string;
+  generatedAt: string;
+  overallStatus: 'balanced' | 'action_required' | 'suspicious';
+  overallHeadline: string;
+  overallSummary: string;
+  activeSeason: string;
+  coldGuardActive: boolean;
+  lowFlowDetected: boolean;
+  suspiciousTriggered: boolean;
+  values: {
+    fc: number;
+    ph: number;
+    ta: number;
+    carbAlk: number;
+    ch: number;
+    cya: number;
+    tempF: number;
+    flow: number;
+    borates: number;
+    tds: number;
+    lsi: number;
+  };
+  steps: {
+    stepNumber: number;
+    category: string;
+    chemical: string;
+    amount: string;
+    reason: string;
+    instructions: string;
+  }[];
+  safeguards: string[];
+}
+
+export async function sendSandboxReportEmailAction(params: {
+  auth: AuthCredential;
+  to: string;
+  subject: string;
+  note?: string;
+  payload: SandboxEmailPayload;
+}): Promise<
+  | {
+      ok: true;
+      editor?: string;
+      role?: EditorRole;
+      sentTo?: string;
+      subject?: string;
+      remainingQuota?: number;
+    }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const reqParams: Record<string, string> = {
+    ...buildAuthParams(params.auth),
+    subject: params.subject.trim().slice(0, 160),
+    payload: JSON.stringify(params.payload),
+  };
+  if (params.to.trim()) {
+    reqParams.to = params.to.trim().slice(0, 200);
+  }
+  if (params.note?.trim()) {
+    reqParams.note = params.note.trim().slice(0, 240);
+  }
+
+  const res = await callGasAction('sendSandboxReportEmail', reqParams);
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+
+  const data = res.data as {
+    editor?: unknown;
+    role?: unknown;
+    sentTo?: unknown;
+    to?: unknown;
+    subject?: unknown;
+    remainingQuota?: unknown;
+  };
+  const editor = typeof data.editor === 'string' ? data.editor.trim() : undefined;
+  const role = typeof data.role === 'string' ? normalizeEditorRole(data.role) : undefined;
+  const sentTo =
+    typeof data.sentTo === 'string'
+      ? data.sentTo.trim()
+      : typeof data.to === 'string'
+        ? data.to.trim()
+        : undefined;
+  const subject = typeof data.subject === 'string' ? data.subject.trim() : undefined;
+  const remainingQuota =
+    typeof data.remainingQuota === 'number' && Number.isFinite(data.remainingQuota)
+      ? data.remainingQuota
+      : undefined;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
+    ...(sentTo ? { sentTo } : {}),
+    ...(subject ? { subject } : {}),
+    ...(remainingQuota !== undefined ? { remainingQuota } : {}),
+  };
+}
+

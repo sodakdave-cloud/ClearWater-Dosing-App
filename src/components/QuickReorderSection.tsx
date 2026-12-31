@@ -15,6 +15,7 @@ import { PrintButton } from './PrintButton';
 interface QuickReorderSectionProps {
   links: ReorderLinkItem[] | null;
   isActive: boolean;
+  isSandbox?: boolean;
   onLinksChange: (nextLinks: ReorderLinkItem[]) => void;
   editorSession: EditorSession | null;
   onUnlockSession: (session: EditorSession) => void;
@@ -24,6 +25,7 @@ interface QuickReorderSectionProps {
 export function QuickReorderSection({
   links,
   isActive,
+  isSandbox = false,
   onLinksChange,
   editorSession,
   onUnlockSession,
@@ -216,6 +218,16 @@ export function QuickReorderSection({
           )
         : [...items, { id: `link-${Date.now()}`, category, label, url: safeUrl }];
 
+      if (isSandbox) {
+        onLinksChange(nextList);
+        resetForm();
+        setStatusMsg({
+          text: 'Sandbox mode: updated in memory only — not saved to history.',
+          isError: false,
+        });
+        return;
+      }
+
       setIsSubmitting(true);
       setStatusMsg({ text: updating ? 'Updating...' : 'Saving...', isError: false });
 
@@ -237,6 +249,7 @@ export function QuickReorderSection({
       editingItemId,
       getAdminCredential,
       handleApiError,
+      isSandbox,
       isSubmitting,
       items,
       labelInput,
@@ -256,6 +269,18 @@ export function QuickReorderSection({
 
       const nextList = items.filter((existing) => existing.id !== item.id);
 
+      if (isSandbox) {
+        onLinksChange(nextList);
+        if (editingItemId === item.id) {
+          resetForm();
+        }
+        setStatusMsg({
+          text: 'Sandbox mode: deleted in memory only — not saved to history.',
+          isError: false,
+        });
+        return;
+      }
+
       setStatusMsg({ text: 'Deleting...', isError: false });
       const result = await saveReorderLinksAction(nextList, auth);
       if (!result.ok) {
@@ -273,6 +298,7 @@ export function QuickReorderSection({
       editingItemId,
       getAdminCredential,
       handleApiError,
+      isSandbox,
       items,
       onLinksChange,
       resetForm,
@@ -300,6 +326,14 @@ export function QuickReorderSection({
       // Optimistic local reorder
       onLinksChange(next);
 
+      if (isSandbox) {
+        setStatusMsg({
+          text: 'Sandbox mode: reordered in memory only — not saved to history.',
+          isError: false,
+        });
+        return;
+      }
+
       const auth = await getAdminCredential();
       if (!auth) {
         onLinksChange(previous);
@@ -318,7 +352,7 @@ export function QuickReorderSection({
       onLinksChange(result.links);
       setStatusMsg({ text: 'Order saved.', isError: false });
     },
-    [getAdminCredential, handleApiError, items, onLinksChange]
+    [getAdminCredential, handleApiError, isSandbox, items, onLinksChange]
   );
 
   const groupedItems = useMemo(() => {

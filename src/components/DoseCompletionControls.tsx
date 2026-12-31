@@ -58,7 +58,7 @@ interface StepCompletionControlProps {
   isUnlocked: boolean;
   isBusy: boolean;
   onRequestUnlock: () => Promise<boolean>;
-  onSave: (step: ParsedDosingStep, completedAtISO: string) => Promise<boolean>;
+  onSave: (step: ParsedDosingStep, completedAtISO: string, comment: string) => Promise<boolean>;
   onUndo: (step: ParsedDosingStep) => Promise<boolean>;
 }
 
@@ -73,6 +73,7 @@ export function StepCompletionControl({
 }: StepCompletionControlProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [dateTimeVal, setDateTimeVal] = useState<string>('');
+  const [commentVal, setCommentVal] = useState<string>('');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const openForm = async () => {
@@ -86,6 +87,7 @@ export function StepCompletionControl({
         ? toPacificDateTimeLocalValue(completion.completedAtISO)
         : toPacificDateTimeLocalValue(new Date())
     );
+    setCommentVal(completion?.comment || '');
     setIsEditing(true);
   };
 
@@ -103,7 +105,7 @@ export function StepCompletionControl({
       return;
     }
     setLocalError(null);
-    const saved = await onSave(step, iso);
+    const saved = await onSave(step, iso, commentVal.trim());
     if (saved) {
       setIsEditing(false);
     }
@@ -124,6 +126,17 @@ export function StepCompletionControl({
             onChange={(e) => setDateTimeVal(e.target.value)}
             disabled={isBusy}
             required
+          />
+          <input
+            id={`cw-dose-comment-${step.stepNumber}`}
+            type="text"
+            className="cw-dose-comment-input"
+            aria-label="Completion comment (optional)"
+            placeholder="Comment (optional, e.g. split dose, pump on high)"
+            value={commentVal}
+            onChange={(e) => setCommentVal(e.target.value)}
+            maxLength={200}
+            disabled={isBusy}
           />
           <button type="submit" className="cw-dose-save-btn" disabled={isBusy}>
             {isBusy ? 'Saving...' : 'Save'}
@@ -148,44 +161,51 @@ export function StepCompletionControl({
 
   if (completion) {
     return (
-      <div className="cw-dose-completed-bar">
-        <span className="cw-dose-completed-badge">
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <span>
-            Completed &middot; {formatPoolTimestamp(completion.completedAtISO)}
-            {completion.completedBy ? ` \u00b7 by ${completion.completedBy}` : ''}
+      <div className="cw-dose-completed-wrap">
+        <div className="cw-dose-completed-bar">
+          <span className="cw-dose-completed-badge">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>
+              Completed &middot; {formatPoolTimestamp(completion.completedAtISO)}
+              {completion.completedBy ? ` \u00b7 by ${completion.completedBy}` : ''}
+            </span>
           </span>
-        </span>
-        <div className="cw-dose-completed-actions">
-          <button
-            type="button"
-            className="cw-dose-link-btn"
-            disabled={isBusy}
-            onClick={() => void openForm()}
-          >
-            Edit Time
-          </button>
-          <button
-            type="button"
-            className="cw-dose-link-btn cw-dose-undo-btn"
-            disabled={isBusy}
-            onClick={() => void onUndo(step)}
-          >
-            Undo
-          </button>
+          <div className="cw-dose-completed-actions">
+            <button
+              type="button"
+              className="cw-dose-link-btn"
+              disabled={isBusy}
+              onClick={() => void openForm()}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className="cw-dose-link-btn cw-dose-undo-btn"
+              disabled={isBusy}
+              onClick={() => void onUndo(step)}
+            >
+              Undo
+            </button>
+          </div>
         </div>
+        {completion.comment && (
+          <div className="cw-dose-completed-comment">
+            <strong>Comment:</strong> {completion.comment}
+          </div>
+        )}
       </div>
     );
   }
@@ -261,7 +281,7 @@ interface MarkAllCompleteFormProps {
   initialValue: string;
   isBusy: boolean;
   statusMessage?: { text: string; isError: boolean } | null;
-  onSaveAll: (completedAtISO: string) => Promise<boolean>;
+  onSaveAll: (completedAtISO: string, comment: string) => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -274,6 +294,7 @@ export function MarkAllCompleteForm({
   onCancel,
 }: MarkAllCompleteFormProps) {
   const [dateTimeVal, setDateTimeVal] = useState<string>(initialValue);
+  const [commentVal, setCommentVal] = useState<string>('');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -285,7 +306,7 @@ export function MarkAllCompleteForm({
       return;
     }
     setLocalError(null);
-    await onSaveAll(iso);
+    await onSaveAll(iso, commentVal.trim());
   };
 
   return (
@@ -302,6 +323,17 @@ export function MarkAllCompleteForm({
           onChange={(e) => setDateTimeVal(e.target.value)}
           disabled={isBusy}
           required
+        />
+        <input
+          id="cw-dose-comment-all"
+          type="text"
+          className="cw-dose-comment-input"
+          aria-label="Comment for all steps (optional)"
+          placeholder="Comment (optional)"
+          value={commentVal}
+          onChange={(e) => setCommentVal(e.target.value)}
+          maxLength={200}
+          disabled={isBusy}
         />
         <button type="submit" className="cw-dose-save-btn" disabled={isBusy}>
           {isBusy ? 'Saving...' : 'Save All'}

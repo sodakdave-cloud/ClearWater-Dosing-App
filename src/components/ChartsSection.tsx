@@ -18,6 +18,8 @@ export interface ChartPoint {
   flow?: number | null;
   lowFlow?: boolean;
   suspicious?: boolean;
+  hidden?: boolean;
+  isSandbox?: boolean;
 }
 
 export interface ChartTargets {

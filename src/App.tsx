@@ -22,22 +22,31 @@ import {
 } from './components/DoseCompletionControls';
 import { EquipmentRosterSection } from './components/EquipmentRosterSection';
 import { HelpSection } from './components/HelpSection';
-import { LoggerSheetSection } from './components/LoggerSheetSection';
+import { getLogRowKey, LoggerSheetSection } from './components/LoggerSheetSection';
 import { PasscodeModal } from './components/PortalModals';
 import { PrintButton } from './components/PrintButton';
 import { QuickReorderSection } from './components/QuickReorderSection';
+import {
+  SimulatedReportPreview,
+  type SimulatedReportResult,
+} from './components/ReportSimulatorCard';
+import { SandboxEmailModal } from './components/SandboxEmailModal';
 import { SeasonalMaintenanceSection } from './components/SeasonalMaintenanceSection';
 import { TestPageSection } from './components/TestPageSection';
 import {
   isAuthFailureError,
+  isForbiddenAdminError,
   logEquipmentReplacementAction,
   markDoseCompleteAction,
   markMaintenanceCompleteAction,
   normalizeDoseCompletions,
   normalizeEquipmentHistory,
+  normalizeHiddenLogRowKeys,
   normalizeMaintenanceCompletions,
   normalizeReorderLinks,
   revokeSessionTokenAction,
+  sendSandboxReportEmailAction,
+  toggleHideLogRowAction,
   verifyPasscodeAction,
   verifySessionTokenAction,
   type DoseCompletionRecord,
@@ -45,6 +54,7 @@ import {
   type EquipmentHistoryRecord,
   type MaintenanceCompletionRecord,
   type ReorderLinkItem,
+  type SandboxEmailPayload,
 } from './services/reorderApi';
 import {
   sanitizeReportHtml,
@@ -64,6 +74,7 @@ import {
 } from './utils/editorSession';
 import {
   formatPoolDayKey,
+  formatPoolShortDate,
   formatPoolTimestamp,
   parseTimestampMs,
   toPacificDateTimeLocalValue,
@@ -98,6 +109,7 @@ interface PortalData {
   doseCompletions?: unknown;
   maintenanceCompletions?: unknown;
   equipmentHistory?: unknown;
+  hiddenLogRows?: unknown;
 }
 
 interface PortalResponse {
@@ -111,11 +123,13 @@ interface PortalResponse {
   doseCompletions?: unknown;
   maintenanceCompletions?: unknown;
   equipmentHistory?: unknown;
+  hiddenLogRows?: unknown;
 }
 
 const DOSE_COMPLETIONS_STORAGE_KEY = 'cw_dose_completions_v1';
 const MAINT_COMPLETIONS_STORAGE_KEY = 'cw_maintenance_completions_v1';
 const EQUIP_HISTORY_STORAGE_KEY = 'cw_equipment_history_v1';
+const HIDDEN_LOG_ROWS_STORAGE_KEY = 'cw_hidden_log_rows_v1';
 const MIXING_WINDOW_MS = 4 * 60 * 60 * 1000;
 const REPORT_MATCH_TOLERANCE_MS = 5 * 60 * 1000;
 
@@ -168,6 +182,24 @@ function loadCachedEquipmentHistory(): EquipmentHistoryRecord[] {
 function saveCachedEquipmentHistory(records: EquipmentHistoryRecord[]): void {
   try {
     window.localStorage.setItem(EQUIP_HISTORY_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
+}
+
+function loadCachedHiddenLogRows(): string[] {
+  try {
+    const raw = window.localStorage.getItem(HIDDEN_LOG_ROWS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeHiddenLogRowKeys(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedHiddenLogRows(keys: string[]): void {
+  try {
+    window.localStorage.setItem(HIDDEN_LOG_ROWS_STORAGE_KEY, JSON.stringify(keys));
   } catch {
     // Ignore storage errors in restricted browsing modes
   }
@@ -229,6 +261,7 @@ function applyStepCompletionUpdates(
       amount: u.amount,
       completedAtISO: u.completedAtISO,
       ...(completedBy ? { completedBy } : {}),
+      ...(u.comment?.trim() ? { comment: u.comment.trim() } : {}),
       loggedAtISO,
     }));
   return [...kept, ...additions];
@@ -538,6 +571,38 @@ export default function App() {
     text: string;
     isError: boolean;
   } | null>(null);
+  // Hidden WaterGuru Log rows (Admin-controlled, excluded from Charts)
+  const [hiddenLogRowKeys, setHiddenLogRowKeys] = useState<string[]>(() =>
+    loadCachedHiddenLogRows()
+  );
+  const [isSavingHiddenRow, setIsSavingHiddenRow] = useState<boolean>(false);
+  const [logStatusMsg, setLogStatusMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  // Sandbox dry-run state (in-memory only — applies across all pages, never saved to history)
+  const [sandboxReport, setSandboxReport] = useState<{
+    modeLabel: string;
+    createdMs: number;
+    reportTimestampISO: string;
+    result: SimulatedReportResult;
+  } | null>(null);
+  const [sandboxDoseCompletions, setSandboxDoseCompletions] = useState<DoseCompletionRecord[]>([]);
+  const [sandboxHiddenLogRowKeys, setSandboxHiddenLogRowKeys] = useState<string[]>([]);
+  const [sandboxMaintenanceCompletions, setSandboxMaintenanceCompletions] = useState<
+    MaintenanceCompletionRecord[]
+  >([]);
+  const [sandboxEquipmentHistory, setSandboxEquipmentHistory] = useState<EquipmentHistoryRecord[]>(
+    []
+  );
+  const [sandboxReorderLinks, setSandboxReorderLinks] = useState<ReorderLinkItem[] | null>(null);
+  const [sandboxEmailTarget, setSandboxEmailTarget] = useState<{
+    modeLabel: string;
+    result: SimulatedReportResult;
+  } | null>(null);
+  const [isSendingSandboxEmail, setIsSendingSandboxEmail] = useState<boolean>(false);
+  const [sandboxEmailStatus, setSandboxEmailStatus] = useState<{
+    text: string;
+    isError: boolean;
+    notDeployed?: boolean;
+  } | null>(null);
   const [currentReportTimestamp, setCurrentReportTimestamp] = useState<string>('');
   const [latestReadingMs, setLatestReadingMs] = useState<number | null>(null);
   const [isSavingDose, setIsSavingDose] = useState<boolean>(false);
@@ -763,13 +828,14 @@ export default function App() {
   );
 
   const handleSaveSingleStep = useCallback(
-    async (step: ParsedDosingStep, completedAtISO: string): Promise<boolean> => {
+    async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
       return submitDoseCompletionUpdates([
         {
           stepNumber: step.stepNumber,
           chemical: step.chemical,
           amount: step.amount,
           completedAtISO,
+          ...(comment.trim() ? { comment: comment.trim() } : {}),
         },
       ]);
     },
@@ -791,12 +857,14 @@ export default function App() {
   );
 
   const handleSaveAllSteps = useCallback(
-    async (completedAtISO: string): Promise<boolean> => {
+    async (completedAtISO: string, comment: string): Promise<boolean> => {
+      const cleanedComment = comment.trim();
       const updates: DoseCompletionStepInput[] = stepSlots.map((slot) => ({
         stepNumber: slot.stepNumber,
         chemical: slot.chemical,
         amount: slot.amount,
         completedAtISO,
+        ...(cleanedComment ? { comment: cleanedComment } : {}),
       }));
       const ok = await submitDoseCompletionUpdates(updates);
       if (ok) {
@@ -821,7 +889,7 @@ export default function App() {
         return false;
       }
 
-      const previous = maintenanceCompletions;
+      const previous = sandboxReport ? sandboxMaintenanceCompletions : maintenanceCompletions;
       const kept = previous.filter(
         (rec) => !(rec.year === params.year && rec.taskId === params.taskId)
       );
@@ -841,6 +909,15 @@ export default function App() {
             },
           ]
         : kept;
+
+      if (sandboxReport) {
+        setSandboxMaintenanceCompletions(optimistic);
+        setMaintenanceStatusMsg({
+          text: 'Sandbox mode: updated in memory only — not saved to history.',
+          isError: false,
+        });
+        return true;
+      }
 
       setMaintenanceCompletions(optimistic);
       saveCachedMaintenanceCompletions(optimistic);
@@ -895,7 +972,14 @@ export default function App() {
       });
       return false;
     },
-    [ensureEditorSession, handleLockSession, handleUnlockSession, maintenanceCompletions]
+    [
+      ensureEditorSession,
+      handleLockSession,
+      handleUnlockSession,
+      maintenanceCompletions,
+      sandboxMaintenanceCompletions,
+      sandboxReport,
+    ]
   );
 
   const handleSaveMaintenanceTask = useCallback(
@@ -933,7 +1017,7 @@ export default function App() {
         return false;
       }
 
-      const previous = equipmentHistory;
+      const previous = sandboxReport ? sandboxEquipmentHistory : equipmentHistory;
       const kept = previous.filter((rec) => rec.id !== params.id);
       const loggedAtISO = toPacificISOString(new Date()) ?? new Date().toISOString();
       const cleanedReplacedBy = (params.replacedBy ?? '').trim() || session.editor;
@@ -955,6 +1039,15 @@ export default function App() {
               loggedAtISO,
             },
           ];
+
+      if (sandboxReport) {
+        setSandboxEquipmentHistory(optimistic);
+        setEquipmentStatusMsg({
+          text: 'Sandbox mode: updated in memory only — not saved to history.',
+          isError: false,
+        });
+        return true;
+      }
 
       setEquipmentHistory(optimistic);
       saveCachedEquipmentHistory(optimistic);
@@ -1012,7 +1105,14 @@ export default function App() {
       });
       return false;
     },
-    [ensureEditorSession, equipmentHistory, handleLockSession, handleUnlockSession]
+    [
+      ensureEditorSession,
+      equipmentHistory,
+      handleLockSession,
+      handleUnlockSession,
+      sandboxEquipmentHistory,
+      sandboxReport,
+    ]
   );
 
   const handleSaveEquipmentReplacement = useCallback(
@@ -1044,6 +1144,353 @@ export default function App() {
       }),
     [submitEquipmentReplacement]
   );
+
+  const handleToggleHideLogRow = useCallback(
+    async (row: ChartPoint, hide: boolean): Promise<boolean> => {
+      if (!editorSession || !isAdminSession(editorSession)) {
+        setLogStatusMsg({
+          text: 'Admin access (Dave or Tim) is required to hide or unhide WaterGuru Log rows.',
+          isError: true,
+        });
+        return false;
+      }
+
+      const rowKey = getLogRowKey(row);
+      const rowLabel = formatPoolTimestamp(row.ts, row.label);
+      const previous = sandboxReport ? sandboxHiddenLogRowKeys : hiddenLogRowKeys;
+      const optimistic = hide
+        ? Array.from(new Set([...previous, rowKey]))
+        : previous.filter((k) => k !== rowKey);
+
+      if (sandboxReport) {
+        setSandboxHiddenLogRowKeys(optimistic);
+        setLogStatusMsg({
+          text: `Sandbox mode: ${hide ? 'hid' : 'restored'} reading (${rowLabel}) in memory only — not saved to history.`,
+          isError: false,
+        });
+        return true;
+      }
+
+      setHiddenLogRowKeys(optimistic);
+      saveCachedHiddenLogRows(optimistic);
+      setIsSavingHiddenRow(true);
+      setLogStatusMsg(null);
+
+      const res = await toggleHideLogRowAction({
+        auth: { token: editorSession.token, passcode: editorSession.passcode },
+        rowKey,
+        rowLabel,
+        hidden: hide,
+      });
+
+      setIsSavingHiddenRow(false);
+
+      if (res.ok) {
+        if (
+          (res.editor && res.editor !== editorSession.editor) ||
+          (res.role && res.role !== editorSession.role)
+        ) {
+          handleUnlockSession({
+            ...editorSession,
+            editor: res.editor || editorSession.editor,
+            role: res.role || editorSession.role,
+          });
+        }
+        const authoritative = res.hiddenLogRows ?? optimistic;
+        setHiddenLogRowKeys(authoritative);
+        saveCachedHiddenLogRows(authoritative);
+        setLogStatusMsg({
+          text: hide
+            ? `Hid reading (${rowLabel}) from WaterGuru Log and Charts.`
+            : `Restored reading (${rowLabel}) to WaterGuru Log and Charts.`,
+          isError: false,
+        });
+        return true;
+      }
+
+      if (res.notDeployed) {
+        setLogStatusMsg({
+          text: `${hide ? 'Hidden' : 'Restored'} in this browser (${editorSession.editor}) — deploy toggleHideLogRow in Apps Script to sync across devices.`,
+          isError: false,
+        });
+        return true;
+      }
+
+      if (isForbiddenAdminError(res.error)) {
+        setHiddenLogRowKeys(previous);
+        saveCachedHiddenLogRows(previous);
+        setLogStatusMsg({ text: res.error, isError: true });
+        return false;
+      }
+
+      if (isAuthFailureError(res.error)) {
+        handleLockSession();
+      }
+      setHiddenLogRowKeys(previous);
+      saveCachedHiddenLogRows(previous);
+      setLogStatusMsg({
+        text: res.error || 'Unable to update hidden status for that log row.',
+        isError: true,
+      });
+      return false;
+    },
+    [
+      editorSession,
+      handleLockSession,
+      handleUnlockSession,
+      hiddenLogRowKeys,
+      sandboxHiddenLogRowKeys,
+      sandboxReport,
+    ]
+  );
+
+  const sandboxChartPoint = useMemo<ChartPoint | null>(() => {
+    if (!sandboxReport) return null;
+    const v = sandboxReport.result.parsedValues;
+    return {
+      ts: sandboxReport.createdMs,
+      label: sandboxReport.result.generatedAtLabel,
+      shortDate: formatPoolShortDate(sandboxReport.createdMs),
+      season: sandboxReport.result.activeSeason,
+      fc: v.fc,
+      ph: v.ph,
+      ta: v.ta,
+      carbAlk: v.carbAlk,
+      ch: v.ch,
+      cya: v.cya,
+      tempF: v.tempF,
+      lsi: v.lsi,
+      flow: v.flow,
+      lowFlow: sandboxReport.result.lowFlowDetected,
+      suspicious: sandboxReport.result.suspiciousTriggered,
+      isSandbox: true,
+    };
+  }, [sandboxReport]);
+
+  const effectiveHiddenLogRowKeys = sandboxReport ? sandboxHiddenLogRowKeys : hiddenLogRowKeys;
+
+  const effectiveLogPoints = useMemo<ChartPoint[]>(() => {
+    const basePoints = chartRows?.points ?? [];
+    if (!sandboxChartPoint) return basePoints;
+    return [...basePoints, sandboxChartPoint];
+  }, [chartRows?.points, sandboxChartPoint]);
+
+  const effectiveDoseCompletions = useMemo<DoseCompletionRecord[]>(() => {
+    if (!sandboxReport) return doseCompletions;
+    return [...doseCompletions, ...sandboxDoseCompletions];
+  }, [doseCompletions, sandboxDoseCompletions, sandboxReport]);
+
+  const sandboxCompletionsByStep = useMemo<Record<number, DoseCompletionRecord>>(() => {
+    const map: Record<number, DoseCompletionRecord> = {};
+    for (const rec of sandboxDoseCompletions) {
+      map[rec.stepNumber] = rec;
+    }
+    return map;
+  }, [sandboxDoseCompletions]);
+
+  const handleSandboxSaveSingleStep = useCallback(
+    async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
+      if (!sandboxReport) return false;
+      const editorName = editorSession?.editor || 'Sandbox';
+      setSandboxDoseCompletions((prev) =>
+        applyStepCompletionUpdates(
+          prev,
+          sandboxReport.reportTimestampISO,
+          [
+            {
+              stepNumber: step.stepNumber,
+              chemical: step.chemical,
+              amount: step.amount,
+              completedAtISO,
+              ...(comment.trim() ? { comment: comment.trim() } : {}),
+            },
+          ],
+          editorName
+        )
+      );
+      return true;
+    },
+    [editorSession?.editor, sandboxReport]
+  );
+
+  const handleSandboxUndoSingleStep = useCallback(
+    async (step: ParsedDosingStep): Promise<boolean> => {
+      if (!sandboxReport) return false;
+      setSandboxDoseCompletions((prev) =>
+        applyStepCompletionUpdates(
+          prev,
+          sandboxReport.reportTimestampISO,
+          [
+            {
+              stepNumber: step.stepNumber,
+              chemical: step.chemical,
+              amount: step.amount,
+              completedAtISO: null,
+            },
+          ],
+          editorSession?.editor || 'Sandbox'
+        )
+      );
+      return true;
+    },
+    [editorSession?.editor, sandboxReport]
+  );
+
+  const handleSandboxSaveAllSteps = useCallback(
+    async (
+      steps: ParsedDosingStep[],
+      completedAtISO: string,
+      comment: string
+    ): Promise<boolean> => {
+      if (!sandboxReport) return false;
+      const cleanedComment = comment.trim();
+      const editorName = editorSession?.editor || 'Sandbox';
+      setSandboxDoseCompletions((prev) =>
+        applyStepCompletionUpdates(
+          prev,
+          sandboxReport.reportTimestampISO,
+          steps.map((step) => ({
+            stepNumber: step.stepNumber,
+            chemical: step.chemical,
+            amount: step.amount,
+            completedAtISO,
+            ...(cleanedComment ? { comment: cleanedComment } : {}),
+          })),
+          editorName
+        )
+      );
+      return true;
+    },
+    [editorSession?.editor, sandboxReport]
+  );
+
+  const handleEnterSandbox = useCallback(
+    (summary: { modeLabel: string; result: SimulatedReportResult }) => {
+      const createdMs = Date.now();
+      const reportTimestampISO =
+        toPacificISOString(createdMs) ?? new Date(createdMs).toISOString();
+      setSandboxReport({
+        modeLabel: summary.modeLabel,
+        createdMs,
+        reportTimestampISO,
+        result: summary.result,
+      });
+      setSandboxDoseCompletions([]);
+      setSandboxHiddenLogRowKeys([...hiddenLogRowKeys]);
+      setSandboxMaintenanceCompletions([...maintenanceCompletions]);
+      setSandboxEquipmentHistory([...equipmentHistory]);
+      setSandboxReorderLinks(reorderLinks ? reorderLinks.map((item) => ({ ...item })) : null);
+      setLogStatusMsg(null);
+      setMaintenanceStatusMsg(null);
+      setEquipmentStatusMsg(null);
+    },
+    [equipmentHistory, hiddenLogRowKeys, maintenanceCompletions, reorderLinks]
+  );
+
+  const handleExitSandbox = useCallback(() => {
+    setSandboxReport(null);
+    setSandboxDoseCompletions([]);
+    setSandboxHiddenLogRowKeys([]);
+    setSandboxMaintenanceCompletions([]);
+    setSandboxEquipmentHistory([]);
+    setSandboxReorderLinks(null);
+    setLogStatusMsg(null);
+    setMaintenanceStatusMsg(null);
+    setEquipmentStatusMsg(null);
+  }, []);
+
+  const handleOpenSandboxEmail = useCallback(
+    (summary: { modeLabel: string; result: SimulatedReportResult }) => {
+      setSandboxEmailStatus(null);
+      setSandboxEmailTarget(summary);
+    },
+    []
+  );
+
+  const handleSendSandboxEmail = useCallback(
+    async (params: {
+      to: string;
+      subject: string;
+      note: string;
+      payload: SandboxEmailPayload;
+    }): Promise<boolean> => {
+      if (!editorSession || !isAdminSession(editorSession)) {
+        setSandboxEmailStatus({
+          text: 'Admin access (Dave or Tim) is required to send sandbox emails via Apps Script.',
+          isError: true,
+        });
+        return false;
+      }
+
+      setIsSendingSandboxEmail(true);
+      setSandboxEmailStatus(null);
+
+      const res = await sendSandboxReportEmailAction({
+        auth: { token: editorSession.token, passcode: editorSession.passcode },
+        to: params.to,
+        subject: params.subject,
+        note: params.note,
+        payload: params.payload,
+      });
+
+      setIsSendingSandboxEmail(false);
+
+      if (res.ok) {
+        if (
+          (res.editor && res.editor !== editorSession.editor) ||
+          (res.role && res.role !== editorSession.role)
+        ) {
+          handleUnlockSession({
+            ...editorSession,
+            editor: res.editor || editorSession.editor,
+            role: res.role || editorSession.role,
+          });
+        }
+        const targetText = res.sentTo ? ` to ${res.sentTo}` : '';
+        const quotaText =
+          typeof res.remainingQuota === 'number'
+            ? ` (${res.remainingQuota} daily email quota remaining)`
+            : '';
+        setSandboxEmailStatus({
+          text: `Sandbox email sent${targetText}${quotaText}. Live log & charts were not modified.`,
+          isError: false,
+        });
+        return true;
+      }
+
+      if (res.notDeployed) {
+        setSandboxEmailStatus({
+          text: 'Apps Script action "sendSandboxReportEmail" is not deployed yet. Add it from Help → Design Docs → GAS API, or use "Open in Mail App" / "Copy Text" below.',
+          isError: false,
+          notDeployed: true,
+        });
+        return false;
+      }
+
+      if (isAuthFailureError(res.error)) {
+        handleLockSession();
+      }
+      setSandboxEmailStatus({
+        text: res.error || 'Unable to send sandbox email.',
+        isError: true,
+      });
+      return false;
+    },
+    [editorSession, handleLockSession, handleUnlockSession]
+  );
+
+  const visibleChartRows = useMemo<ChartRowsPayload | null>(() => {
+    if (!chartRows && !sandboxChartPoint) return null;
+    const hiddenSet = new Set(effectiveHiddenLogRowKeys);
+    const filteredPoints = effectiveLogPoints.filter(
+      (pt) => !pt.hidden && !hiddenSet.has(getLogRowKey(pt))
+    );
+    return {
+      ...(chartRows ?? { hasSheet: true, windowDays: 365 }),
+      hasSheet: true,
+      points: filteredPoints,
+    };
+  }, [chartRows, effectiveHiddenLogRowKeys, effectiveLogPoints, sandboxChartPoint]);
 
   const mixingWindowInfo = useMemo(() => {
     if (doseCompletions.length === 0) return null;
@@ -1201,9 +1648,18 @@ export default function App() {
         } else {
           setEquipmentHistory(loadCachedEquipmentHistory());
         }
+        const rawBackendHidden = data.hiddenLogRows ?? p.hiddenLogRows;
+        if (Array.isArray(rawBackendHidden)) {
+          const normalizedHidden = normalizeHiddenLogRowKeys(rawBackendHidden);
+          setHiddenLogRowKeys(normalizedHidden);
+          saveCachedHiddenLogRows(normalizedHidden);
+        } else {
+          setHiddenLogRowKeys(loadCachedHiddenLogRows());
+        }
         setDoseStatusMsg(null);
         setMaintenanceStatusMsg(null);
         setEquipmentStatusMsg(null);
+        setLogStatusMsg(null);
         setIsMarkAllOpen(false);
 
         setChartRows(data.chartRows ?? null);
@@ -1308,6 +1764,7 @@ export default function App() {
               onClick={() => showTab('report')}
             >
               Latest Report
+              {sandboxReport && <span className="cw-sandbox-tab-pill">Sandbox</span>}
             </button>
             <details className="cw-dropdown" id="cw-ref-dropdown" ref={dropdownRef}>
               <summary
@@ -1460,11 +1917,66 @@ export default function App() {
           {errorMsg}
         </div>
 
+        {sandboxReport && (
+          <div
+            className={`cw-sandbox-report-strip${currentTab === 'report' ? ' cw-sandbox-report-strip-narrow' : ''}`}
+            role="status"
+          >
+            <div>
+              <span className="cw-sim-sandbox-pill">
+                SANDBOX ACTIVE &middot; {sandboxReport.modeLabel}
+              </span>
+              <p className="cw-sandbox-report-sub">
+                Using sandbox data across all pages (FC{' '}
+                {sandboxReport.result.parsedValues.fc.toFixed(1)}, pH{' '}
+                {sandboxReport.result.parsedValues.ph.toFixed(2)}, Carb Alk{' '}
+                {sandboxReport.result.parsedValues.carbAlk}, CH{' '}
+                {Math.round(sandboxReport.result.parsedValues.ch)}, CYA{' '}
+                {Math.round(sandboxReport.result.parsedValues.cya)},{' '}
+                {Math.round(sandboxReport.result.parsedValues.tempF)}&deg;F, LSI{' '}
+                {sandboxReport.result.parsedValues.lsi >= 0 ? '+' : ''}
+                {sandboxReport.result.parsedValues.lsi.toFixed(2)}). Changes stay in memory only
+                and are never saved to history.
+              </p>
+            </div>
+            <div className="cw-header-actions cw-sandbox-report-actions">
+              <button
+                type="button"
+                className="cw-refresh-btn"
+                onClick={() =>
+                  handleOpenSandboxEmail({
+                    modeLabel: sandboxReport.modeLabel,
+                    result: sandboxReport.result,
+                  })
+                }
+              >
+                Send Email
+              </button>
+              {currentTab !== 'test' && (
+                <button
+                  type="button"
+                  className="cw-refresh-btn"
+                  onClick={() => showTab('test')}
+                >
+                  Edit in Test Page
+                </button>
+              )}
+              <button
+                type="button"
+                className="cw-btn-primary"
+                onClick={handleExitSandbox}
+              >
+                Exit Sandbox &rarr; Live Data
+              </button>
+            </div>
+          </div>
+        )}
+
         <section
           id="view-charts"
           className={`cw-view${activeView === 'charts' ? ' active' : ''}`}
         >
-          <ChartsSection chartRows={chartRows} poolName={poolName} />
+          <ChartsSection chartRows={visibleChartRows} poolName={poolName} />
         </section>
 
         <section
@@ -1479,6 +1991,12 @@ export default function App() {
             onUnlockSession={handleUnlockSession}
             onLockSession={handleLockSession}
             onNavigateToReport={() => showTab('report')}
+            onSendSandboxToReport={(summary) => {
+              handleEnterSandbox(summary);
+              showTab('report');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenSandboxEmail={handleOpenSandboxEmail}
           />
         </section>
 
@@ -1487,9 +2005,14 @@ export default function App() {
           className={`cw-view${activeView === 'sheet' ? ' active' : ''}`}
         >
           <LoggerSheetSection
-            points={chartRows?.points ?? []}
+            points={effectiveLogPoints}
             sheetUrl={sheetUrl}
-            completions={doseCompletions}
+            completions={effectiveDoseCompletions}
+            hiddenRowKeys={effectiveHiddenLogRowKeys}
+            isAdmin={isAdminSession(editorSession)}
+            isBusy={isSavingHiddenRow}
+            statusMessage={logStatusMsg}
+            onToggleHideRow={handleToggleHideLogRow}
           />
         </section>
 
@@ -1497,23 +2020,65 @@ export default function App() {
           id="view-report"
           className={`cw-view${activeView === 'report' ? ' active' : ''}`}
         >
-          {doseStatusMsg && (
-            <div
-              role="status"
-              className={`cw-status-banner cw-dose-top-status${doseStatusMsg.isError ? ' error' : ''}`}
-            >
-              {doseStatusMsg.text}
-            </div>
-          )}
-          {hasLoadedReport && reportHtml ? (
+          {sandboxReport && (
             <>
-              <div
-                ref={reportContainerRef}
-                id="cw-report-container"
-                className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}`}
-                onClick={handleReportClick}
-                dangerouslySetInnerHTML={reportMarkup}
+              <SimulatedReportPreview
+                key={sandboxReport.reportTimestampISO}
+                report={sandboxReport.result}
+                poolName={poolName}
+                enableSandboxCompletion
+                editorName={editorSession?.editor || 'Sandbox'}
+                showAllCardDetails={showAllCardDetails}
+                onToggleShowAllCardDetails={handleToggleShowAllCardDetails}
+                controlledCompletions={sandboxCompletionsByStep}
+                onSaveSingle={handleSandboxSaveSingleStep}
+                onUndoSingle={handleSandboxUndoSingleStep}
+                onSaveAll={handleSandboxSaveAllSteps}
               />
+              <div className="cw-report-footer">
+                <span className="cw-report-footer-meta">
+                  Sandbox Dry-Run &middot; {sandboxReport.modeLabel} &middot;{' '}
+                  {sandboxReport.result.generatedAtLabel}
+                </span>
+                <div className="cw-status-actions cw-sandbox-report-actions">
+                  <button
+                    type="button"
+                    className="cw-refresh-btn"
+                    onClick={() => showTab('test')}
+                  >
+                    Edit in Test Page
+                  </button>
+                  <button
+                    type="button"
+                    className="cw-refresh-btn"
+                    onClick={handleExitSandbox}
+                  >
+                    Exit Sandbox
+                  </button>
+                  <PrintButton label="Print Report" />
+                </div>
+              </div>
+            </>
+          )}
+
+          <div className={sandboxReport ? 'cw-hidden' : undefined}>
+            {doseStatusMsg && (
+              <div
+                role="status"
+                className={`cw-status-banner cw-dose-top-status${doseStatusMsg.isError ? ' error' : ''}`}
+              >
+                {doseStatusMsg.text}
+              </div>
+            )}
+            {hasLoadedReport && reportHtml ? (
+              <>
+                <div
+                  ref={reportContainerRef}
+                  id="cw-report-container"
+                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}`}
+                  onClick={handleReportClick}
+                  dangerouslySetInnerHTML={reportMarkup}
+                />
               {mixingWindowSlot && mixingWindowInfo
                 ? createPortal(
                     <MixingWindowBanner
@@ -1626,6 +2191,7 @@ export default function App() {
               </button>
               <PrintButton label="Print Report" />
             </div>
+          </div>
           </div>
         </section>
 
@@ -2175,7 +2741,7 @@ export default function App() {
           className={`cw-view${activeView === 'equipment' ? ' active' : ''}`}
         >
           <EquipmentRosterSection
-            history={equipmentHistory}
+            history={sandboxReport ? sandboxEquipmentHistory : equipmentHistory}
             isUnlocked={canMarkDoseComplete(editorSession)}
             currentEditorName={editorSession?.editor}
             isBusy={isSavingEquipment}
@@ -2192,7 +2758,7 @@ export default function App() {
           className={`cw-view${activeView === 'maintenance' ? ' active' : ''}`}
         >
           <SeasonalMaintenanceSection
-            completions={maintenanceCompletions}
+            completions={sandboxReport ? sandboxMaintenanceCompletions : maintenanceCompletions}
             isUnlocked={canMarkDoseComplete(editorSession)}
             isBusy={isSavingMaintenance}
             statusMessage={maintenanceStatusMsg}
@@ -2208,9 +2774,10 @@ export default function App() {
           className={`cw-view${activeView === 'reorder' ? ' active' : ''}`}
         >
           <QuickReorderSection
-            links={reorderLinks}
+            links={sandboxReport ? sandboxReorderLinks : reorderLinks}
             isActive={activeView === 'reorder'}
-            onLinksChange={setReorderLinks}
+            isSandbox={Boolean(sandboxReport)}
+            onLinksChange={sandboxReport ? setSandboxReorderLinks : setReorderLinks}
             editorSession={editorSession}
             onUnlockSession={handleUnlockSession}
             onLockSession={handleLockSession}
@@ -2232,6 +2799,20 @@ export default function App() {
         onVerify={verifyPasscodeAction}
         onSuccess={handleReportPasscodeSuccess}
         onCancel={handleReportPasscodeCancel}
+      />
+
+      <SandboxEmailModal
+        open={Boolean(sandboxEmailTarget)}
+        poolName={poolName}
+        modeLabel={sandboxEmailTarget?.modeLabel || 'Sandbox Dry-Run'}
+        report={sandboxEmailTarget?.result ?? null}
+        isBusy={isSendingSandboxEmail}
+        statusMessage={sandboxEmailStatus}
+        onSend={handleSendSandboxEmail}
+        onClose={() => {
+          setSandboxEmailTarget(null);
+          setSandboxEmailStatus(null);
+        }}
       />
     </>
   );

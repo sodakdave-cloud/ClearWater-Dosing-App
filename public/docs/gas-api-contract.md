@@ -14,7 +14,7 @@ All requests use `GET` with query parameters (`env=staging`, `redirect: "follow"
 
 ### Portal Data Feed (`?format=json&env=staging`)
 
-Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, `maintenanceCompletions`, and `equipmentHistory`).
+Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, `maintenanceCompletions`, `equipmentHistory`, and `hiddenLogRows`).
 
 ## 3. Role-Based Action Endpoints (`?action=...&env=staging`)
 
@@ -29,6 +29,8 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 | `markDoseComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `reportTimestamp`, `steps` (JSON array), `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "completions": [ ... ] }` |
 | `markMaintenanceComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `year`, `taskId`, `season`, `taskTitle`, `completedAtISO` (empty to undo), optional `notes`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "maintenanceCompletions": [ ... ] }` |
 | `logEquipmentReplacement` | `admin` or `dosing` (Dave, Tim, Paul) | `id`, `equipmentId`, `equipmentName`, `partReplaced`, `replacedDate` (`YYYY-MM-DD`), optional `replacedBy`, optional `warrantyExpires` (`YYYY-MM-DD`), optional `notes`, optional `remove=1`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "equipmentHistory": [ ... ] }` |
+| `toggleHideLogRow` | `admin` only (Dave, Tim) | `rowKey` (timestamp ms string), `hidden` (`1` or `0`), optional `rowLabel`, `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "hiddenLogRows": [ "..." ] }` |
+| `sendSandboxReportEmail` | `admin` only (Dave, Tim) | `subject`, `payload` (compact JSON of sandbox chemistry & steps), optional `to` (defaults to `TEST_EMAIL`), optional `note`, `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "sentTo": "...", "subject": "...", "remainingQuota": 98 }` |
 | `verifyTestPageAccess` | `admin` only (Dave, Tim) | `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin" }` |
 | `runTest` | `admin` only (Dave, Tim) | `functionName`, `token` or `passcode` | `{ "ok": true, "result": ..., "completedAt": "...", "testMode": false }` |
 | `getReorderLinks` | Public | none | `{ "ok": true, "links": [ { "category", "label", "url" } ] }` |
@@ -38,10 +40,10 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 
 ### `Dosing_Completions`, `Maintenance_Completions` & `Equipment_History` Sheet Schemas
 
-- **`Dosing_Completions` Tab:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` | `Completed_By` (`"Dave"`, `"Tim"`, or `"Paul"`) | `Logged_At_ISO`
+- **`Dosing_Completions` Tab:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` | `Completed_By` (`"Dave"`, `"Tim"`, or `"Paul"`) | `Comment` | `Logged_At_ISO`
 - **`Maintenance_Completions` Tab:** `Year` | `Task_ID` | `Season` | `Task_Title` | `Completed_At_ISO` | `Completed_By` | `Notes` | `Logged_At_ISO`
 - **`Equipment_History` Tab:** `Entry_ID` | `Equipment_ID` | `Equipment_Name` | `Part_Replaced` | `Replaced_Date` (`YYYY-MM-DD`) | `Replaced_By` | `Warranty_Expires` (`YYYY-MM-DD`) | `Notes` | `Logged_By` | `Logged_At_ISO`
-- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, and `equipmentHistory: getEquipmentHistory_()` at the top level of `?format=json&env=staging` so page reloads reflect all logged dosing, maintenance, and equipment replacements.
+- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, `equipmentHistory: getEquipmentHistory_()`, and `hiddenLogRows: getHiddenLogRowKeys_()` at the top level of `?format=json&env=staging` so page reloads reflect all completions, equipment replacements, and Admin-hidden log rows.
 
 ## 4. First-Sign-In Password Setup, Roles (`admin` vs `dosing`) & Remembered Device Sessions
 
@@ -404,17 +406,21 @@ function handleRevokeSession_(params) {
 function getOrCreateDosingCompletionsSheet_() {
   var ss = getWaterGuruSpreadsheet_(); // your existing logger spreadsheet helper
   var sheet = ss.getSheetByName('Dosing_Completions');
+  var headers = [
+    'Report_Timestamp',
+    'Step_Number',
+    'Chemical_Name',
+    'Dose_Amount',
+    'Completed_At_ISO',
+    'Completed_By',
+    'Comment',
+    'Logged_At_ISO',
+  ];
   if (!sheet) {
     sheet = ss.insertSheet('Dosing_Completions');
-    sheet.appendRow([
-      'Report_Timestamp',
-      'Step_Number',
-      'Chemical_Name',
-      'Dose_Amount',
-      'Completed_At_ISO',
-      'Completed_By',
-      'Logged_At_ISO',
-    ]);
+    sheet.appendRow(headers);
+  } else if (sheet.getLastColumn() < headers.length) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
   }
   return sheet;
 }
@@ -423,7 +429,7 @@ function getDoseCompletions_() {
   var ss = getWaterGuruSpreadsheet_();
   var sheet = ss.getSheetByName('Dosing_Completions');
   if (!sheet || sheet.getLastRow() < 2) return [];
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues();
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues();
   return values
     .map(function (r) {
       return {
@@ -433,7 +439,8 @@ function getDoseCompletions_() {
         amount: String(r[3] || '').trim(),
         completedAtISO: String(r[4] || '').trim(),
         completedBy: String(r[5] || '').trim(),
-        loggedAtISO: String(r[6] || '').trim(),
+        comment: String(r[6] || '').trim(),
+        loggedAtISO: String(r[7] || '').trim(),
       };
     })
     .filter(function (c) {
@@ -457,7 +464,7 @@ function handleMarkDoseComplete_(params) {
   try {
     var sheet = getOrCreateDosingCompletionsSheet_();
     var existing = sheet.getLastRow() >= 2
-      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues()
+      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues()
       : [];
     var loggedAtISO = Utilities.formatDate(new Date(), 'America/Los_Angeles', "yyyy-MM-dd'T'HH:mm:ssXXX");
 
@@ -478,6 +485,7 @@ function handleMarkDoseComplete_(params) {
           String(step.amount || '').trim(),
           completedAtISO,
           caller.editor,
+          String(step.comment || '').trim().slice(0, 200),
           loggedAtISO,
         ];
         if (idx !== -1) existing[idx] = nextRow;
@@ -486,10 +494,10 @@ function handleMarkDoseComplete_(params) {
     });
 
     if (sheet.getLastRow() >= 2) {
-      sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).clearContent();
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).clearContent();
     }
     if (existing.length > 0) {
-      sheet.getRange(2, 1, existing.length, 7).setValues(existing);
+      sheet.getRange(2, 1, existing.length, 8).setValues(existing);
     }
     return {
       ok: true,
@@ -725,5 +733,207 @@ function handleLogEquipmentReplacement_(params) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function getHiddenLogRowKeys_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('HIDDEN_LOG_ROWS');
+  if (!raw) return [];
+  try {
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return [];
+    return Object.keys(parsed).filter(function (k) {
+      return Boolean(String(k || '').trim());
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function handleToggleHideLogRow_(params) {
+  var auth = requireAdminCaller_(params);
+  if (!auth.ok) return auth;
+
+  var rowKey = String(params.rowKey || '').trim().slice(0, 64);
+  var rowLabel = String(params.rowLabel || '').trim().slice(0, 80);
+  var hide = String(params.hidden || '') === '1';
+  if (!rowKey) {
+    return { ok: false, error: 'Missing rowKey.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var raw = props.getProperty('HIDDEN_LOG_ROWS');
+    var map = {};
+    if (raw) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') map = parsed;
+      } catch (e) {}
+    }
+
+    if (hide) {
+      map[rowKey] = {
+        rowKey: rowKey,
+        rowLabel: rowLabel,
+        hiddenBy: auth.caller.editor,
+        hiddenAtISO: Utilities.formatDate(new Date(), 'America/Los_Angeles', "yyyy-MM-dd'T'HH:mm:ssXXX"),
+      };
+    } else {
+      delete map[rowKey];
+    }
+
+    props.setProperty('HIDDEN_LOG_ROWS', JSON.stringify(map));
+    return {
+      ok: true,
+      editor: auth.caller.editor,
+      role: auth.caller.role,
+      hiddenLogRows: Object.keys(map),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function escapeEmailHtml_(raw) {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function handleSendSandboxReportEmail_(params) {
+  var auth = requireAdminCaller_(params);
+  if (!auth.ok) return auth;
+
+  var subject = String(params.subject || '').trim().slice(0, 160);
+  var note = String(params.note || '').trim().slice(0, 240);
+  var rawTo = String(params.to || '').trim().slice(0, 200);
+  var rawPayload = String(params.payload || '').trim();
+
+  if (!rawPayload) {
+    return { ok: false, error: 'Missing sandbox payload.' };
+  }
+
+  var data;
+  try {
+    data = JSON.parse(rawPayload);
+  } catch (e) {
+    return { ok: false, error: 'Invalid sandbox payload JSON.' };
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var defaultRecipient =
+    String(props.getProperty('TEST_EMAIL') || Session.getEffectiveUser().getEmail() || '').trim();
+  var targetTo = rawTo || defaultRecipient;
+
+  if (!targetTo) {
+    return {
+      ok: false,
+      error: 'No recipient email provided and TEST_EMAIL Script Property is not set.',
+    };
+  }
+
+  var emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var recipients = targetTo
+    .split(',')
+    .map(function (addr) { return addr.trim(); })
+    .filter(Boolean);
+  if (recipients.length === 0 || recipients.length > 5) {
+    return { ok: false, error: 'Provide between 1 and 5 valid email addresses.' };
+  }
+  for (var i = 0; i < recipients.length; i++) {
+    if (!emailRe.test(recipients[i])) {
+      return { ok: false, error: 'Invalid email address: ' + recipients[i] };
+    }
+  }
+
+  var poolName = String(data.poolName || 'Backyard Pool').trim();
+  var v = data.values || {};
+  var steps = Array.isArray(data.steps) ? data.steps : [];
+  var safeguards = Array.isArray(data.safeguards) ? data.safeguards : [];
+  var headerBg = data.suspiciousTriggered ? '#991B1B' : '#0369A1';
+  var lsiNum = Number(v.lsi || 0);
+  var lsiStr = (lsiNum >= 0 ? '+' : '') + lsiNum.toFixed(2);
+  var finalSubject =
+    subject || ('[SANDBOX] ClearWater Dosing Report — ' + poolName);
+
+  var stepsHtml = steps.length === 0
+    ? '<div style="border:1px solid #BBF7D0;border-radius:8px;padding:12px 14px;background:#F0FDF4;color:#166534;font-size:13px;font-weight:700;">✓ All Chemistry Balanced — No Chemicals Needed</div>'
+    : steps.map(function (s) {
+        return (
+          '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#FFFFFF;">' +
+          '<div style="font-size:12px;color:#475569;font-weight:600;">Step ' + escapeEmailHtml_(s.stepNumber) + ' · ' + escapeEmailHtml_(s.category) + ' (' + escapeEmailHtml_(s.reason) + ')</div>' +
+          '<div style="font-size:15px;font-weight:700;color:#0F172A;margin-top:4px;">' + escapeEmailHtml_(s.chemical) + ' — <span style="color:#0369A1;">' + escapeEmailHtml_(s.amount) + '</span></div>' +
+          '<div style="font-size:13px;color:#334155;margin-top:6px;line-height:1.5;">' + escapeEmailHtml_(s.instructions) + '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+  var safeguardsHtml = safeguards.map(function (msg) {
+    return '<div style="background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:12px;line-height:1.5;">' + escapeEmailHtml_(msg) + '</div>';
+  }).join('');
+
+  var noteHtml = note
+    ? '<div style="background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;"><strong>Note from ' + escapeEmailHtml_(auth.caller.editor) + ':</strong> ' + escapeEmailHtml_(note) + '</div>'
+    : '';
+
+  var htmlBody =
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:640px;margin:0 auto;color:#0F172A;">' +
+    '<div style="background:' + headerBg + ';color:#FFFFFF;padding:16px 20px;border-radius:10px 10px 0 0;">' +
+    '<div style="font-size:16px;font-weight:700;">ClearWater Dosing Report</div>' +
+    '<div style="margin-top:6px;"><span style="display:inline-block;background:#DBEAFE;color:#1E40AF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;">SANDBOX DRY-RUN</span></div>' +
+    '<div style="font-size:12px;opacity:0.9;margin-top:4px;">' + escapeEmailHtml_(poolName) + ' · 13,440 gal · ' + escapeEmailHtml_(data.activeSeason) + ' Season</div>' +
+    '<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.25);font-size:12px;font-weight:600;">Simulated WaterGuru: ' + escapeEmailHtml_(data.generatedAt) + '</div>' +
+    '</div>' +
+    '<div style="border:1px solid #E2E8F0;border-top:none;padding:18px 20px;border-radius:0 0 10px 10px;background:#F8FAFC;">' +
+    noteHtml +
+    '<div style="font-size:13px;font-weight:700;margin-bottom:8px;">Recommended Dosing Plan (' + escapeEmailHtml_(data.activeSeason) + ')</div>' +
+    stepsHtml +
+    '<div style="margin:14px 0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:12px 14px;font-size:12.5px;line-height:1.6;">' +
+    '<strong>Simulated WaterGuru Readings:</strong><br>' +
+    'FC: ' + escapeEmailHtml_(Number(v.fc || 0).toFixed(1)) + ' ppm · pH: ' + escapeEmailHtml_(Number(v.ph || 0).toFixed(2)) +
+    ' · Raw TA: ' + escapeEmailHtml_(Math.round(Number(v.ta || 0))) + ' ppm (Carb Alk: ' + escapeEmailHtml_(Math.round(Number(v.carbAlk || 0))) + ' ppm)<br>' +
+    'CH: ' + escapeEmailHtml_(Math.round(Number(v.ch || 0))) + ' ppm · CYA: ' + escapeEmailHtml_(Math.round(Number(v.cya || 0))) +
+    ' ppm · Temp: ' + escapeEmailHtml_(Math.round(Number(v.tempF || 0))) + '°F · Flow: ' + escapeEmailHtml_(Number(v.flow || 0).toFixed(1)) + '<br>' +
+    'LSI: ' + escapeEmailHtml_(lsiStr) + ' · Borates: ' + escapeEmailHtml_(Math.round(Number(v.borates || 0))) + ' ppm · TDS: ' + escapeEmailHtml_(Math.round(Number(v.tds || 0))) + ' ppm' +
+    '</div>' +
+    safeguardsHtml +
+    '<div style="font-size:11px;color:#64748B;margin-top:10px;">Sent from ClearWater Sandbox Dry-Run by ' + escapeEmailHtml_(auth.caller.editor) + '. No WaterGuru Log rows or Charts were modified.</div>' +
+    '</div></div>';
+
+  var plainBody =
+    'ClearWater Dosing Report (SANDBOX DRY-RUN)\n' +
+    poolName + ' · 13,440 gal · ' + (data.activeSeason || '') + ' Season\n' +
+    'FC: ' + Number(v.fc || 0).toFixed(1) + ' ppm | pH: ' + Number(v.ph || 0).toFixed(2) +
+    ' | Carb Alk: ' + Math.round(Number(v.carbAlk || 0)) + ' ppm | CH: ' + Math.round(Number(v.ch || 0)) +
+    ' ppm | CYA: ' + Math.round(Number(v.cya || 0)) + ' ppm | Temp: ' + Math.round(Number(v.tempF || 0)) +
+    '°F | LSI: ' + lsiStr + '\n' +
+    (note ? '\nNote: ' + note + '\n' : '') +
+    '\nStatus: ' + (data.overallHeadline || '') + '\n' +
+    (steps.length === 0
+      ? 'No chemicals needed.'
+      : steps.map(function (s) {
+          return 'Step ' + s.stepNumber + ': ' + s.chemical + ' — ' + s.amount + ' (' + s.reason + ')';
+        }).join('\n'));
+
+  MailApp.sendEmail({
+    to: recipients.join(','),
+    subject: finalSubject,
+    body: plainBody,
+    htmlBody: htmlBody,
+  });
+
+  return {
+    ok: true,
+    editor: auth.caller.editor,
+    role: auth.caller.role,
+    sentTo: recipients.join(', '),
+    subject: finalSubject,
+    remainingQuota: MailApp.getRemainingDailyQuota(),
+  };
 }
 ```
