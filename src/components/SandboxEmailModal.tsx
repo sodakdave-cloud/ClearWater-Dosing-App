@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, Mail, Send } from 'lucide-react';
 import type { SandboxEmailPayload } from '../services/reorderApi';
 import type { SimulatedReportResult } from './ReportSimulatorCard';
+import { getDosingWaitGuidance } from '../utils/dosingWait';
 
 interface SandboxEmailModalProps {
   open: boolean;
@@ -94,12 +95,26 @@ function buildPlainTextBody(
   if (report.steps.length === 0) {
     lines.push('All chemistry balanced — no chemicals needed.');
   } else {
-    for (const step of report.steps) {
+    const priorChemicals: string[] = [];
+    for (let i = 0; i < report.steps.length; i += 1) {
+      const step = report.steps[i];
+      if (i > 0) {
+        const prevStep = report.steps[i - 1];
+        const wait = getDosingWaitGuidance(
+          prevStep.chemical,
+          step.chemical,
+          priorChemicals.slice(0, -1)
+        );
+        if (wait) {
+          lines.push(`  ⏱ ${wait.title}: ${wait.detail}`);
+        }
+      }
       lines.push(
         `Step ${step.stepNumber} · ${step.category} (${step.reason})`,
         `  ${step.chemical} — ${step.amount}`,
         `  ${step.instructions}`
       );
+      priorChemicals.push(step.chemical);
     }
   }
 

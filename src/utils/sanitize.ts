@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { formatPoolTimestamp, parseTimestampMs } from './time';
+import { getDosingWaitGuidance } from './dosingWait';
 
 const REMOVED_REPORT_SECTION_HEADING_RE =
   /^(?:target\s*(?:&|and)\s*acceptable\s+chemistry\s+ranges|retest\s+waterguru\s*\(if\s+needed\))$/i;
@@ -543,6 +544,96 @@ export function tagInactiveCardBars(
       completeSlot.setAttribute('data-step-slot', String(stepNumber));
       actionsRow.appendChild(completeSlot);
     }
+  }
+
+  // Insert inter-step wait-time connectors between consecutive chemical dosing cards
+  const dosingCards = Array.from(doc.body.querySelectorAll('.cw-dosing-card'));
+  const priorChemicals: string[] = [];
+  for (let i = 0; i < dosingCards.length; i += 1) {
+    const currentCard = dosingCards[i];
+    const currentChem = currentCard.getAttribute('data-chemical') || '';
+
+    if (i > 0) {
+      const prevCard = dosingCards[i - 1];
+      const prevChem = prevCard.getAttribute('data-chemical') || '';
+      const sameParent =
+        prevCard.parentNode && prevCard.parentNode === currentCard.parentNode;
+
+      if (sameParent) {
+        let alreadyHasWait = false;
+        let sibling: Element | null = prevCard.nextElementSibling;
+        while (sibling && sibling !== currentCard) {
+          if (
+            sibling.classList.contains('cw-dosing-wait-connector') ||
+            /\bwait\b/i.test(sibling.textContent || '')
+          ) {
+            alreadyHasWait = true;
+            break;
+          }
+          sibling = sibling.nextElementSibling;
+        }
+
+        if (!alreadyHasWait) {
+          const wait = getDosingWaitGuidance(
+            prevChem,
+            currentChem,
+            priorChemicals.slice(0, -1)
+          );
+          if (wait) {
+            const connector = doc.createElement('div');
+            connector.className = `cw-dosing-wait-connector cw-wait-${wait.severity}`;
+            connector.setAttribute('role', 'note');
+
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const iconSvg = doc.createElementNS(svgNS, 'svg');
+            iconSvg.setAttribute('class', 'cw-dosing-wait-icon');
+            iconSvg.setAttribute('width', '14');
+            iconSvg.setAttribute('height', '14');
+            iconSvg.setAttribute('viewBox', '0 0 24 24');
+            iconSvg.setAttribute('fill', 'none');
+            iconSvg.setAttribute('stroke', 'currentColor');
+            iconSvg.setAttribute('stroke-width', '2.2');
+            iconSvg.setAttribute('stroke-linecap', 'round');
+            iconSvg.setAttribute('stroke-linejoin', 'round');
+            iconSvg.setAttribute('aria-hidden', 'true');
+
+            const circle = doc.createElementNS(svgNS, 'circle');
+            circle.setAttribute('cx', '12');
+            circle.setAttribute('cy', '12');
+            circle.setAttribute('r', '10');
+            iconSvg.appendChild(circle);
+
+            const polyline = doc.createElementNS(svgNS, 'polyline');
+            polyline.setAttribute('points', '12 6 12 12 16 14');
+            iconSvg.appendChild(polyline);
+
+            const body = doc.createElement('div');
+            body.className = 'cw-dosing-wait-body';
+
+            const titleEl = doc.createElement('strong');
+            titleEl.className = 'cw-dosing-wait-title';
+            titleEl.textContent = wait.title;
+
+            const sep = doc.createTextNode(' · ');
+
+            const detailEl = doc.createElement('span');
+            detailEl.className = 'cw-dosing-wait-detail';
+            detailEl.textContent = wait.detail;
+
+            body.appendChild(titleEl);
+            body.appendChild(sep);
+            body.appendChild(detailEl);
+
+            connector.appendChild(iconSvg);
+            connector.appendChild(body);
+
+            currentCard.parentNode.insertBefore(connector, currentCard);
+          }
+        }
+      }
+    }
+
+    priorChemicals.push(currentChem);
   }
 
   // Tuck Cold-Water CYA & CH Safeguard detail text behind a More info icon

@@ -232,7 +232,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'chemistry',
     question: 'What is the safest order for adding liquid chlorine and muriatic acid?',
     answer:
-      'Always keep the variable-speed pump running when dosing. Pour 12.5% liquid chlorine and 31.45% muriatic acid separately—never mix them or pour them in the same spot—and wait at least 20 to 30 minutes of full circulation between additions. Dilute acid carefully or pour slowly in front of a deep-end return jet.',
+      'Always keep the variable-speed pump running when dosing, and pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first. Add 12.5% liquid chlorine and 31.45% muriatic acid separately—never mix them or pour them in the same spot—wait at least 30 minutes of full circulation between additions, and rinse the bucket thoroughly afterward.',
   },
 ];
 

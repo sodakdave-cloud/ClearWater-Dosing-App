@@ -817,6 +817,54 @@ body {
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+.cw-dosing-wait-connector {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -4px 0 10px !important;
+  padding: 7px 11px !important;
+  border-radius: 8px;
+  border: 1px solid #bae6fd;
+  background: #f0f9ff;
+  color: #075985;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cw-dosing-wait-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.cw-dosing-wait-body {
+  min-width: 0;
+}
+
+.cw-dosing-wait-title {
+  font-weight: 700;
+  color: #0369a1;
+}
+
+.cw-dosing-wait-connector.cw-wait-caution {
+  border-color: #c4b5fd;
+  background: #f5f3ff;
+  color: #5b21b6;
+}
+
+.cw-dosing-wait-connector.cw-wait-caution .cw-dosing-wait-title {
+  color: #6d28d9;
+}
+
+.cw-dosing-wait-connector.cw-wait-critical {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.cw-dosing-wait-connector.cw-wait-critical .cw-dosing-wait-title {
+  color: #b91c1c;
+}
+
 .cw-dosing-step-header {
   display: flex;
   flex-wrap: wrap;
@@ -4682,6 +4730,12 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
     margin-bottom: 10px !important;
   }
 
+  .cw-dosing-wait-connector {
+    margin: -3px 0 8px !important;
+    padding: 6px 10px !important;
+    font-size: 11.5px;
+  }
+
   .cw-chem-card {
     padding: 10px 10px !important;
   }
@@ -4802,6 +4856,7 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
 
   .cw-chem-card,
   .cw-dosing-card,
+  .cw-dosing-wait-connector,
   .cw-safeguard-card,
   .cw-season-card {
     break-inside: avoid;

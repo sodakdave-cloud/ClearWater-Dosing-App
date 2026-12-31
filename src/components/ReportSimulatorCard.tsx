@@ -490,7 +490,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatDryOunces(sodaAshOz),
       reason: `${ph.toFixed(2)} -> 7.5`,
       instructions:
-        'Pre-dissolve completely in a 5-gallon bucket of pool water and broadcast slowly near active wall return jets with the pump running on high.',
+        'Pre-dissolve completely in a 5-gallon bucket of pool water first (always add chemical to water), then pour slowly around the perimeter in front of active wall return jets with the pump running on high. Thoroughly rinse the bucket afterward.',
     });
   }
 
@@ -505,8 +505,8 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatFluidOunces(bleachOz),
       reason: `${fc.toFixed(1)} -> ${fcTargetTopOff.toFixed(1)} ppm · ${activeSeason} target`,
       instructions: addedAcid
-        ? 'Wait at least 30 minutes after Muriatic Acid addition with full pump circulation before pouring liquid chlorine slowly in front of active return jets (best applied after sunset to minimize UV loss).'
-        : 'Pour slowly in front of active return jets with the pump running on high (best applied after sunset to minimize UV loss).',
+        ? 'Wait at least 30 minutes after Muriatic Acid addition with full pump circulation, then pre-dilute liquid chlorine separately in a 5-gallon bucket of pool water first and pour slowly in front of active wall return jets with the pump running on high (best applied after sunset to minimize UV loss). Thoroughly rinse the bucket afterward.'
+        : 'Pre-dilute liquid chlorine separately in a 5-gallon bucket of pool water first, then pour slowly in front of active wall return jets with the pump running on high (best applied after sunset to minimize UV loss). Thoroughly rinse the bucket afterward.',
     });
   }
 
@@ -519,7 +519,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatPounds(bicarbLbs),
       reason: `Carb Alk ${carbAlk} -> 80 ppm`,
       instructions:
-        'Pre-dissolve in a 5-gallon bucket of pool water and pour slowly around the perimeter in front of active return jets with high-speed circulation.',
+        'Pre-dissolve completely in a 5-gallon bucket of pool water first, then pour slowly around the perimeter in front of active wall return jets with high-speed circulation. Thoroughly rinse the bucket afterward.',
     });
   }
 
@@ -532,7 +532,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatPounds(calLbs),
       reason: `${ch.toFixed(0)} -> 270 ppm`,
       instructions:
-        'Pre-dissolve in a 5-gallon bucket of pool water (solution warms as it dissolves). Add slowly in front of return jets, separated from alkalinity/pH chemicals.',
+        'Pre-dissolve completely in a 5-gallon bucket of pool water first (always add calcium chloride to water; solution warms as it dissolves), then pour slowly in front of active wall return jets with the pump running on high, separated from alkalinity/pH chemicals. Thoroughly rinse the bucket afterward.',
     });
   }
 
@@ -545,7 +545,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatFluidOunces(cyaLiquidOz),
       reason: `${cya.toFixed(0)} -> ${cyaTarget} ppm · ${activeSeason} target`,
       instructions:
-        'Shake jug thoroughly, pre-dilute in a 5-gallon bucket of pool water, and pour slowly into the skimmer or in front of return jets during Clean Mode.',
+        'Shake jug thoroughly, pre-dilute separately in a 5-gallon bucket of pool water first, and pour slowly into the skimmer or in front of active wall return jets during Clean Mode. Thoroughly rinse the bucket afterward.',
     });
   }
 
@@ -558,7 +558,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatPounds(boricLbs),
       reason: `${borates.toFixed(0)} -> 50 ppm`,
       instructions:
-        'Broadcast slowly across the pool with the pump running at high speed and brush any settled granules until fully dissolved.',
+        'Pre-dissolve completely in a 5-gallon bucket of pool water first (stirring in batches as needed until fully dissolved), then pour slowly around the perimeter in front of active wall return jets with the pump running at high speed. Thoroughly rinse the bucket afterward.',
     });
   }
 
