@@ -60,10 +60,10 @@ const CATEGORY_TABS: { id: HelpCategory; label: string }[] = [
 const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
   {
     id: 'report',
-    title: 'Latest Report',
+    title: 'Dosing Report',
     summary:
       'Displays the most recent WaterGuru Cloud reading and highlighted dosing steps for your 13,440-gallon pool in Las Vegas local time (PST/PDT). Mark individual steps—or all steps at once—complete with an editable Pacific Time timestamp (passcode-gated), watch for the Post-Dose Mixing Window banner, toggle Show Paused in the legend bar, and tap any circular i icon or Instructions button for guidance details.',
-    actionLabel: 'Open Latest Report',
+    actionLabel: 'Open Dosing Report',
     targetTab: 'report',
     keywords:
       'latest report dosing refresh waterguru reading 13440 gallons show paused instructions season safeguard info mark complete mixing window pacific time pst pdt',
@@ -224,8 +224,8 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'troubleshooting',
     question: 'How do I pull a brand-new reading right away?',
     answer:
-      'Click Refresh Data in the bottom footer of the Latest Report view to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, unlock the Test Page and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
-    actionLabel: 'Go to Latest Report',
+      'Click the Refresh icon on the right side of the top menu bar to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, open the Test Page from the user avatar menu and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
+    actionLabel: 'Go to Dosing Report',
     targetTab: 'report',
   },
   {

@@ -1083,7 +1083,7 @@ export function ReportSimulatorCard({
               className="cw-btn-primary cw-sim-run-btn"
               onClick={handleSendToLatest}
             >
-              Send to Latest Report
+              Send to Dosing Report
               <ArrowUpRight size={15} aria-hidden="true" />
             </button>
           )}

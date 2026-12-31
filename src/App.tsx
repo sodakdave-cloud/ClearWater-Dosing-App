@@ -8,7 +8,16 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, FlaskConical, LogIn, LogOut, User } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  FlaskConical,
+  Home,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  User,
+} from 'lucide-react';
 import {
   ChartsSection,
   type ChartPoint,
@@ -1734,7 +1743,7 @@ export default function App() {
 
   const isSubmenuActive = SUBMENU_TABS.includes(currentTab);
   const printViewTitles: Record<TabName, string> = {
-    report: 'Latest Report',
+    report: 'Dosing Report',
     charts: 'Charts',
     comparison: 'Pool Comparison',
     equipment: 'Equipment',
@@ -1762,10 +1771,16 @@ export default function App() {
       <header className="cw-topbar">
         <div className="cw-topbar-inner">
           <div className="cw-brand-row">
-            <a href="https://sodakdave.com" className="cw-home-btn">
-              &larr; sodakdave.com
+            <a
+              href="https://sodakdave.com"
+              className="cw-home-btn"
+              aria-label="Back to sodakdave.com"
+              title="Back to sodakdave.com"
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+              <Home size={19} aria-hidden="true" />
             </a>
-            <div>
+            <div className="cw-brand-center">
               <div className="cw-title">ClearWater Dosing</div>
               <div className="cw-subtitle" id="cw-pool-subtitle">
                 {poolSubtitle}
@@ -1889,7 +1904,7 @@ export default function App() {
               className={`cw-nav-btn${currentTab === 'report' ? ' active' : ''}`}
               onClick={() => showTab('report')}
             >
-              Latest Report
+              Dosing Report
               {sandboxReport && <span className="cw-sandbox-tab-pill">Sandbox</span>}
             </button>
             <details className="cw-dropdown" id="cw-ref-dropdown" ref={dropdownRef}>
@@ -1900,6 +1915,18 @@ export default function App() {
                 Utilities &#9662;
               </summary>
               <div className="cw-dropdown-menu">
+                {uploadFormUrl !== null && (
+                  <a
+                    id="nav-upload-link"
+                    href={uploadFormUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Upload Screenshot"
+                    onClick={() => closeDropdown()}
+                  >
+                    Upload &#8599;
+                  </a>
+                )}
                 <a
                   href="#charts"
                   id="tab-charts"
@@ -1968,18 +1995,6 @@ export default function App() {
                 </a>
               </div>
             </details>
-            {uploadFormUrl !== null && (
-              <a
-                id="nav-upload-link"
-                href={uploadFormUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="cw-nav-btn"
-                title="Upload Screenshot"
-              >
-                Upload &#8599;
-              </a>
-            )}
             <button
               type="button"
               id="tab-help"
@@ -1987,6 +2002,17 @@ export default function App() {
               onClick={() => showTab('help')}
             >
               Help
+            </button>
+            <button
+              type="button"
+              id="cw-nav-refresh-btn"
+              className={`cw-nav-btn cw-nav-refresh-btn${isLoading ? ' is-loading' : ''}`}
+              aria-label="Refresh Data"
+              title="Refresh Data"
+              disabled={isLoading}
+              onClick={() => loadPortalData(0)}
+            >
+              <RefreshCw size={15} className="cw-nav-refresh-icon" aria-hidden="true" />
             </button>
           </nav>
         </div>
@@ -2273,13 +2299,6 @@ export default function App() {
                   Show Paused
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="cw-refresh-btn"
-                onClick={() => loadPortalData(0)}
-              >
-                Refresh Data
-              </button>
               <PrintButton label="Print Report" />
             </div>
           </div>

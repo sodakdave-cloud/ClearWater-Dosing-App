@@ -725,7 +725,7 @@ export function TestPageSection({
           <p className="cw-lock-note">
             You are signed in as <strong>{editorSession?.editor}</strong> (Dosing access). The
             Test &amp; Diagnostics Runner is restricted to Admins (Dave and Tim). You can mark
-            dosing steps complete on the Latest Report.
+            dosing steps complete on the Dosing Report.
           </p>
           <div className="cw-role-notice-actions">
             {onNavigateToReport && (
@@ -734,7 +734,7 @@ export function TestPageSection({
                 className="cw-btn-primary"
                 onClick={onNavigateToReport}
               >
-                Go to Latest Report
+                Go to Dosing Report
               </button>
             )}
             <button

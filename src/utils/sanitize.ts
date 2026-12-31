@@ -517,29 +517,31 @@ export function tagInactiveCardBars(
       instrEl.classList.add('cw-dosing-instructions');
     }
 
-    if (!div.querySelector('.cw-dosing-complete-slot')) {
-      const completeSlot = doc.createElement('div');
-      completeSlot.className = 'cw-dosing-complete-slot';
-      completeSlot.setAttribute('data-step-slot', String(stepNumber));
+    let actionsRow = div.querySelector('.cw-dosing-actions');
+    if (!actionsRow) {
+      actionsRow = doc.createElement('div');
+      actionsRow.className = 'cw-dosing-actions';
       if (instructionEls.length > 0) {
-        div.insertBefore(completeSlot, instructionEls[0]);
+        div.insertBefore(actionsRow, instructionEls[0]);
       } else {
-        div.appendChild(completeSlot);
+        div.appendChild(actionsRow);
       }
     }
 
     if (instructionEls.length > 0 && !div.querySelector('.cw-instructions-btn')) {
-      const actionsRow = doc.createElement('div');
-      actionsRow.className = 'cw-dosing-actions';
-
       const instrBtn = doc.createElement('button');
       instrBtn.type = 'button';
       instrBtn.className = 'cw-instructions-btn';
       instrBtn.setAttribute('aria-expanded', 'false');
       instrBtn.textContent = 'Instructions';
       actionsRow.appendChild(instrBtn);
+    }
 
-      div.insertBefore(actionsRow, instructionEls[0]);
+    if (!div.querySelector('.cw-dosing-complete-slot')) {
+      const completeSlot = doc.createElement('div');
+      completeSlot.className = 'cw-dosing-complete-slot';
+      completeSlot.setAttribute('data-step-slot', String(stepNumber));
+      actionsRow.appendChild(completeSlot);
     }
   }
 
