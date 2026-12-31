@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify';
 import { formatPoolTimestamp, parseTimestampMs } from './time';
-import { getDosingWaitGuidance } from './dosingWait';
+import { getChemicalWhyItMatters, getDosingWaitGuidance } from './dosingWait';
 
 const REMOVED_REPORT_SECTION_HEADING_RE =
   /^(?:target\s*(?:&|and)\s*acceptable\s+chemistry\s+ranges|retest\s+waterguru\s*\(if\s+needed\))$/i;
@@ -467,6 +467,38 @@ export function tagInactiveCardBars(
 
     div.classList.add('cw-dosing-card');
 
+    const appendInlineInfoTrigger = (
+      container: Element,
+      text: string,
+      ariaLabel: string
+    ) => {
+      const trimmed = text.trim();
+      const lastSpaceIdx = trimmed.lastIndexOf(' ');
+      const leading = lastSpaceIdx >= 0 ? trimmed.slice(0, lastSpaceIdx + 1) : '';
+      const lastToken = lastSpaceIdx >= 0 ? trimmed.slice(lastSpaceIdx + 1) : trimmed;
+
+      if (leading) {
+        container.appendChild(doc.createTextNode(leading));
+      }
+
+      const tail = doc.createElement('span');
+      tail.className = 'cw-inline-info-tail';
+      if (lastToken) {
+        tail.appendChild(doc.createTextNode(lastToken));
+      }
+
+      const infoBtn = doc.createElement('button');
+      infoBtn.type = 'button';
+      infoBtn.className = 'cw-card-info-btn';
+      infoBtn.setAttribute('aria-expanded', 'false');
+      infoBtn.setAttribute('aria-label', ariaLabel);
+      infoBtn.setAttribute('title', 'More info');
+      infoBtn.textContent = 'i';
+
+      tail.appendChild(infoBtn);
+      container.appendChild(tail);
+    };
+
     stepHeader.classList.add('cw-dosing-step-header');
     if (!stepHeader.querySelector('.cw-dosing-step-badge')) {
       const restMeta = (stepMatch[2] || '').trim();
@@ -478,8 +510,18 @@ export function tagInactiveCardBars(
       if (restMeta) {
         const metaEl = doc.createElement('span');
         metaEl.className = 'cw-dosing-step-meta';
-        metaEl.textContent = restMeta;
+        appendInlineInfoTrigger(
+          metaEl,
+          restMeta,
+          `Why Step ${stepNumber} matters`
+        );
         stepHeader.appendChild(metaEl);
+      } else {
+        appendInlineInfoTrigger(
+          stepHeader,
+          '',
+          `Why Step ${stepNumber} matters`
+        );
       }
     }
 
@@ -514,6 +556,11 @@ export function tagInactiveCardBars(
     div.setAttribute('data-chemical', chemicalText);
     div.setAttribute('data-amount', amountText);
 
+    const stepInfoBtn = stepHeader.querySelector<HTMLButtonElement>('.cw-card-info-btn');
+    if (stepInfoBtn) {
+      stepInfoBtn.setAttribute('aria-label', `Why ${chemicalText} matters`);
+    }
+
     for (const instrEl of instructionEls) {
       instrEl.classList.add('cw-dosing-instructions');
     }
@@ -526,6 +573,17 @@ export function tagInactiveCardBars(
         div.insertBefore(actionsRow, instructionEls[0]);
       } else {
         div.appendChild(actionsRow);
+      }
+    }
+
+    if (!div.querySelector('.cw-dosing-why-note')) {
+      const whyNote = doc.createElement('div');
+      whyNote.className = 'cw-dosing-why-note';
+      whyNote.textContent = getChemicalWhyItMatters(chemicalText);
+      if (actionsRow.nextSibling) {
+        div.insertBefore(whyNote, actionsRow.nextSibling);
+      } else {
+        div.appendChild(whyNote);
       }
     }
 
@@ -610,6 +668,9 @@ export function tagInactiveCardBars(
             const body = doc.createElement('div');
             body.className = 'cw-dosing-wait-body';
 
+            const summary = doc.createElement('div');
+            summary.className = 'cw-dosing-wait-summary';
+
             const titleEl = doc.createElement('strong');
             titleEl.className = 'cw-dosing-wait-title';
             titleEl.textContent = wait.title;
@@ -618,11 +679,43 @@ export function tagInactiveCardBars(
 
             const detailEl = doc.createElement('span');
             detailEl.className = 'cw-dosing-wait-detail';
-            detailEl.textContent = wait.detail;
 
-            body.appendChild(titleEl);
-            body.appendChild(sep);
-            body.appendChild(detailEl);
+            const trimmedDetail = wait.detail.trim();
+            const lastSpaceIdx = trimmedDetail.lastIndexOf(' ');
+            const leadingDetail =
+              lastSpaceIdx >= 0 ? trimmedDetail.slice(0, lastSpaceIdx + 1) : '';
+            const lastDetailToken =
+              lastSpaceIdx >= 0 ? trimmedDetail.slice(lastSpaceIdx + 1) : trimmedDetail;
+
+            if (leadingDetail) {
+              detailEl.appendChild(doc.createTextNode(leadingDetail));
+            }
+
+            const waitTail = doc.createElement('span');
+            waitTail.className = 'cw-inline-info-tail';
+            waitTail.appendChild(doc.createTextNode(lastDetailToken));
+
+            const waitInfoBtn = doc.createElement('button');
+            waitInfoBtn.type = 'button';
+            waitInfoBtn.className = 'cw-card-info-btn';
+            waitInfoBtn.setAttribute('aria-expanded', 'false');
+            waitInfoBtn.setAttribute('aria-label', `Why ${wait.title} matters`);
+            waitInfoBtn.setAttribute('title', 'More info');
+            waitInfoBtn.textContent = 'i';
+
+            waitTail.appendChild(waitInfoBtn);
+            detailEl.appendChild(waitTail);
+
+            summary.appendChild(titleEl);
+            summary.appendChild(sep);
+            summary.appendChild(detailEl);
+
+            const waitNote = doc.createElement('div');
+            waitNote.className = 'cw-dosing-wait-note';
+            waitNote.textContent = wait.whyItMatters;
+
+            body.appendChild(summary);
+            body.appendChild(waitNote);
 
             connector.appendChild(iconSvg);
             connector.appendChild(body);
@@ -634,6 +727,135 @@ export function tagInactiveCardBars(
     }
 
     priorChemicals.push(currentChem);
+  }
+
+  // Insert pre-dosing Cleaning Mode instruction before Step 1 and post-dosing Skim & Brush card after the last step
+  if (dosingCards.length > 0) {
+    const firstCard = dosingCards[0];
+    if (firstCard.parentNode && !doc.body.querySelector('.cw-dosing-prep-card')) {
+      const prepCard = doc.createElement('div');
+      prepCard.className = 'cw-dosing-prep-card';
+      prepCard.setAttribute('role', 'note');
+
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const prepIcon = doc.createElementNS(svgNS, 'svg');
+      prepIcon.setAttribute('class', 'cw-dosing-prep-icon');
+      prepIcon.setAttribute('width', '16');
+      prepIcon.setAttribute('height', '16');
+      prepIcon.setAttribute('viewBox', '0 0 24 24');
+      prepIcon.setAttribute('fill', 'none');
+      prepIcon.setAttribute('stroke', 'currentColor');
+      prepIcon.setAttribute('stroke-width', '2.2');
+      prepIcon.setAttribute('stroke-linecap', 'round');
+      prepIcon.setAttribute('stroke-linejoin', 'round');
+      prepIcon.setAttribute('aria-hidden', 'true');
+
+      const wave1 = doc.createElementNS(svgNS, 'path');
+      wave1.setAttribute('d', 'M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1');
+      prepIcon.appendChild(wave1);
+
+      const wave2 = doc.createElementNS(svgNS, 'path');
+      wave2.setAttribute('d', 'M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1');
+      prepIcon.appendChild(wave2);
+
+      const wave3 = doc.createElementNS(svgNS, 'path');
+      wave3.setAttribute('d', 'M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1');
+      prepIcon.appendChild(wave3);
+
+      const prepBody = doc.createElement('div');
+      prepBody.className = 'cw-dosing-prep-body';
+
+      const prepTitle = doc.createElement('div');
+      prepTitle.className = 'cw-dosing-prep-title';
+      prepTitle.appendChild(
+        doc.createTextNode('Before Adding Chemicals: Set Pool to Cleaning ')
+      );
+
+      const prepTail = doc.createElement('span');
+      prepTail.className = 'cw-dosing-prep-tail';
+      prepTail.appendChild(doc.createTextNode('Mode'));
+
+      const prepInfoBtn = doc.createElement('button');
+      prepInfoBtn.type = 'button';
+      prepInfoBtn.className = 'cw-card-info-btn';
+      prepInfoBtn.setAttribute('aria-expanded', 'false');
+      prepInfoBtn.setAttribute('aria-label', 'Why Cleaning Mode before dosing matters');
+      prepInfoBtn.setAttribute('title', 'More info');
+      prepInfoBtn.textContent = 'i';
+
+      prepTail.appendChild(prepInfoBtn);
+      prepTitle.appendChild(prepTail);
+
+      const prepDetail = doc.createElement('div');
+      prepDetail.className = 'cw-dosing-prep-detail';
+      prepDetail.textContent =
+        'Switch the pool into Cleaning Mode (high-speed pump circulation) prior to pre-dissolving or adding any chemicals.';
+
+      const prepNote = doc.createElement('div');
+      prepNote.className = 'cw-dosing-prep-note';
+      prepNote.textContent =
+        'Why this matters: High-speed circulation in Cleaning Mode disperses pre-dissolved chemicals immediately from the return jets so concentrated acid, chlorine, or dry chemicals never settle on plaster walls or steps (preventing etching, bleaching, or staining) and never sit concentrated near the skimmer, heater, or Ozone/UV equipment. It also ensures thorough mixing during wait periods between steps.';
+
+      prepBody.appendChild(prepTitle);
+      prepBody.appendChild(prepDetail);
+      prepBody.appendChild(prepNote);
+
+      prepCard.appendChild(prepIcon);
+      prepCard.appendChild(prepBody);
+
+      firstCard.parentNode.insertBefore(prepCard, firstCard);
+    }
+
+    const lastCard = dosingCards[dosingCards.length - 1];
+    if (lastCard.parentNode && !doc.body.querySelector('.cw-dosing-finish-card')) {
+      const finishCard = doc.createElement('div');
+      finishCard.className = 'cw-dosing-finish-card';
+
+      const headerRow = doc.createElement('div');
+      headerRow.className = 'cw-dosing-finish-header';
+
+      const badge = doc.createElement('span');
+      badge.className = 'cw-dosing-finish-badge';
+      badge.textContent = 'Final Step';
+
+      const title = doc.createElement('span');
+      title.className = 'cw-dosing-finish-title';
+      title.appendChild(doc.createTextNode('Skim with Net & Brush Pool (If Time '));
+
+      const tail = doc.createElement('span');
+      tail.className = 'cw-dosing-finish-tail';
+      tail.appendChild(doc.createTextNode('Allows)'));
+
+      const infoBtn = doc.createElement('button');
+      infoBtn.type = 'button';
+      infoBtn.className = 'cw-card-info-btn';
+      infoBtn.setAttribute('aria-expanded', 'false');
+      infoBtn.setAttribute('aria-label', 'Why skimming and brushing are important');
+      infoBtn.setAttribute('title', 'More info');
+      infoBtn.textContent = 'i';
+
+      tail.appendChild(infoBtn);
+      title.appendChild(tail);
+
+      headerRow.appendChild(badge);
+      headerRow.appendChild(title);
+
+      const prompt = doc.createElement('div');
+      prompt.className = 'cw-dosing-finish-prompt';
+      prompt.textContent =
+        'Skim floating leaves and surface debris with the leaf net, and brush pool walls, steps, and tile line if time allows.';
+
+      const note = doc.createElement('div');
+      note.className = 'cw-dosing-finish-note';
+      note.textContent =
+        'Why this matters: Skimming removes leaves, pollen, and insects before they sink, decompose, and consume Free Chlorine or add phosphates. Brushing dislodges microscopic biofilm, early algae spores, and fine calcium deposits from walls, steps, and low-flow corners so chlorine and Ozone/UV can sanitize effectively—while helping mix freshly added chemicals evenly across the pool.';
+
+      finishCard.appendChild(headerRow);
+      finishCard.appendChild(prompt);
+      finishCard.appendChild(note);
+
+      lastCard.parentNode.insertBefore(finishCard, lastCard.nextSibling);
+    }
   }
 
   // Tuck Cold-Water CYA & CH Safeguard detail text behind a More info icon

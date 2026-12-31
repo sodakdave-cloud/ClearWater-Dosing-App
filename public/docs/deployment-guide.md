@@ -39,14 +39,16 @@ Frontend-only changes pushed to GitHub never require touching Google Apps Script
 3. Click the **Edit (pencil)** icon on the active deployment (do not create a brand-new deployment URL, or the frontend ID will no longer match).
 4. Select **Version: New version** and click **Deploy**.
 
-## 5. Passcode Management
+## 5. User Accounts & Password Management
 
-The shared owner passcode is stored in **Google Apps Script → Project Settings → Script Properties**. Updating the property value takes effect immediately for both **Quick Reorder** editing and the **Test & Diagnostics Runner** without re-deploying the frontend.
+- Named accounts (**Dave** `admin`, **Tim** `admin`, **Paul** `dosing`) are stored as per-user salted SHA-256 hashes in **Google Apps Script → Project Settings → Script Properties** (`EDITOR_ACCOUNTS`), with optional 30-day revocable device sessions in `EDITOR_SESSIONS`.
+- First-time users create their own password directly from the **Sign In** dialog (optionally gated by `FIRST_SIGNIN_CODE` in Script Properties).
+- To reset a forgotten password, run `resetUserPassword('Paul')` (or `'Tim'` / `'Dave'`) in the Apps Script editor; the user can then set a fresh password on next sign-in without re-deploying the frontend.
 
 ## 6. Verification Checklist Before Release
 
 1. Run `npm run lint` (`tsc --noEmit`) and `npm run build` to confirm zero TypeScript or Vite bundling errors.
-2. Verify **Latest Report** loads live chemistry readings scaled to `13,440 gal`.
-3. Verify **Charts** and **Logger Sheet** render natively with zero iframes or duplicate menus.
-4. Unlock **Test Page** and **Quick Reorder** with the Script Properties passcode to verify live Apps Script JSON action connectivity.
+2. Verify **Dosing Report** loads live chemistry readings scaled to `13,440 gal`, displays the **Cleaning Mode** pre-dosing card, inter-step **Wait** cards, **Final Step** Skim & Brush card, and **Why this matters** `i` toggles cleanly on both desktop and mobile.
+3. Verify **Utilities → Charts**, **Maintenance**, **Equipment**, **WaterGuru Log**, **Reorder Consumables**, and **Pool Comparison** render natively with zero iframes or horizontal overflow.
+4. Sign in via the top-right **User Avatar Menu** and open **Tools & Simulator** to verify the dry-run simulator (`Set All Values`, `Season`, `Suspicious Data`, `Cold-Water Safeguard`, `Test Mode`, `Preview Here`, `Send to Dosing Page`, `Send Dosing Email`) and collapsible Apps Script diagnostic cards.
 5. Push changes to GitHub and confirm the GitHub Actions Pages workflow completes with a green checkmark.

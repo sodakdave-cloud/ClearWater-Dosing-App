@@ -61,57 +61,67 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'report',
     title: 'Dosing Report',
     summary:
-      'Displays the most recent WaterGuru Cloud reading and highlighted dosing steps for your 13,440-gallon pool in Las Vegas local time (PST/PDT). Mark individual steps—or all steps at once—complete with an editable Pacific Time timestamp (passcode-gated), watch for the Post-Dose Mixing Window banner, toggle Show Paused in the legend bar, and tap any circular i icon or Instructions button for guidance details.',
+      'Displays the latest WaterGuru Cloud reading (or Sandbox Dry-Run) for your 13,440-gallon pool in Pacific Time (PST/PDT), starting with a Cleaning Mode pre-step banner, ordered dosing cards (all pre-dissolved in a 5-gallon bucket), color-coded inter-step Wait cards (30 min standard, 4-hour calcium/alkalinity, 30 min mandatory acid/chlorine), and a Final Step Skim & Brush card. Tap any circular i icon for "Why this matters", Instructions for mixing steps, or Mark Complete / Mark All Complete to log doses.',
     actionLabel: 'Open Dosing Report',
     targetTab: 'report',
     keywords:
-      'latest report dosing refresh waterguru reading 13440 gallons show paused instructions season safeguard info mark complete mixing window pacific time pst pdt',
+      'latest report dosing refresh waterguru reading 13440 gallons cleaning mode wait times skim brush show paused instructions why it matters season safeguard info mark complete mixing window pacific time pst pdt',
   },
   {
     id: 'charts',
     title: 'Pool Health Charts',
     summary:
-      'Interactive time-series charts for Free Chlorine, pH, LSI, Alkalinity, Calcium Hardness, CYA, Water Temperature, and Skimmer Flow—all formatted in Las Vegas local time (PST/PDT). Filter by 30D–365D or All, switch Winter/Summer FC bands, and hover any point for exact readings.',
+      'Interactive time-series charts for Free Chlorine, pH, LSI, Alkalinity, Calcium Hardness, CYA, Water Temperature, and Skimmer Flow—all formatted in Las Vegas local time (PST/PDT). Filter by 30D–365D or All, switch Winter/Summer FC bands, and hover or tap any point for exact readings.',
     actionLabel: 'Open Charts',
     targetTab: 'charts',
     keywords: 'charts graphs trend history target band window winter summer svg pacific time pst pdt',
   },
   {
+    id: 'maintenance',
+    title: 'Seasonal Maintenance',
+    summary:
+      'Annual and seasonal maintenance checklist (Spring/Summer opening, Fall/Winter prep, and mandatory hardware rules like heater cooldown and 5-gallon chemical pre-dilution) with per-year completion tracking synced to Google Sheets.',
+    actionLabel: 'Open Maintenance',
+    targetTab: 'maintenance',
+    keywords: 'maintenance seasonal checklist heater cooldown spring summer winter filter cartridge mark complete',
+  },
+  {
     id: 'sheet',
     title: 'WaterGuru Log',
     summary:
-      'Read-only table of logged WaterGuru Cloud readings sorted newest first in Las Vegas local time (PST/PDT), including Low Flow/Suspicious flags, green Dosed completion pill badges, and a direct link to open the full Google Sheet.',
+      'Read-only table of logged WaterGuru Cloud readings sorted newest first in Las Vegas local time (PST/PDT), including Low Flow/Suspicious flags, Dosed completion badges, Admin row hiding/unhiding, and a direct link to open the full Google Sheet.',
     actionLabel: 'Open WaterGuru Log',
     targetTab: 'sheet',
-    keywords: 'waterguru log logger sheet spreadsheet table history log read only dosed badge pacific time pst pdt',
+    keywords: 'waterguru log logger sheet spreadsheet table history log read only dosed badge hide row pacific time pst pdt',
   },
   {
     id: 'reorder',
     title: 'Reorder Consumables',
     summary:
-      'Grouped direct links for restocking WaterGuru C5+ cassettes, liquid chlorine, acid, and replacement parts. Unlock with your passcode to add, edit, delete, or drag-and-drop reorder links.',
+      'Grouped direct links for restocking WaterGuru C5+ cassettes, liquid chlorine, acid, and replacement parts. Sign in as an Admin to add, edit, delete, or drag-and-drop reorder links.',
     actionLabel: 'Open Reorder Consumables',
     targetTab: 'reorder',
     keywords: 'reorder consumables quick reorder links supplies cassettes amazon waterguru edit',
   },
   {
     id: 'reference',
-    title: 'Pool Comparison & Equipment Schedule',
+    title: 'Equipment & Pool Comparison',
     summary:
-      '3-way Las Vegas comparison of your Backyard Pool (Ozone/UV, 50 ppm Borates, WaterGuru SENSE S2) against a standard DIY pool and a weekly Las Vegas pool cleaning service, plus full equipment maintenance specs for your Jandy AOP, CL460 filter, heater, AquaLink, and pump.',
-    actionLabel: 'Open Pool Comparison',
-    targetTab: 'comparison',
+      'Installed equipment roster with warranty dates and replacement history logging (Jandy AOP, CL460 filter, JXiQ400NK heater, AquaLink RS, pump), plus a 3-way Las Vegas comparison of your Backyard Pool against a standard DIY pool and a weekly Las Vegas pool service.',
+    actionLabel: 'Open Equipment',
+    targetTab: 'equipment',
     keywords:
-      'equipment schedule pool comparison standard diy las vegas pool service jandy pump filter heater ozone uv borates waterguru',
+      'equipment schedule replacement warranty pool comparison standard diy las vegas pool service jandy pump filter heater ozone uv borates waterguru',
   },
   {
     id: 'test',
     title: 'Tools & Simulator',
     summary:
-      'Admin-restricted console for toggling Test Mode, simulating dry-run dosing reports, running WaterGuru Cloud polls, checking Gmail/SMS quotas, rebuilding charts, and verifying Google Apps Script triggers.',
+      'Admin-only workspace combining the WaterGuru Dosing Report Simulator (Low/Normal/High presets, Auto/On/Off Season, Suspicious Data & Cold-Water Safeguard dropdowns, Test Mode toggle, Reset Targets, live Preview Here, Send to Dosing Page, and Send Dosing Email) with a hideable terminal and collapsible Google Apps Script diagnostic groups.',
     actionLabel: 'Open Tools & Simulator',
     targetTab: 'test',
-    keywords: 'tools test page diagnostics runner test mode sandbox simulator triggers sms email quota passcode',
+    keywords:
+      'tools simulator dry-run sandbox preset high low normal season suspicious cold water safeguard test mode preview send email terminal diagnostics runner triggers sms email quota',
   },
 ];
 
@@ -119,33 +129,36 @@ const CHEMISTRY_ROWS: ChemistryRow[] = [
   {
     parameter: 'Free Chlorine (FC)',
     target: '1.2–3.0 ppm (Winter) / 2.5–4.5 ppm (Summer)',
-    adjustment: '12.5% Hasachlor Liquid Chlorine',
+    adjustment: '12.5% Hasachlor Liquid Chlorine (pre-diluted)',
     notes:
-      'Supported by Jandy Ozone + UV AOP system; switches to Summer targets (4.5 ppm top-off after sunset) after 4 consecutive days ≥ 80°F.',
+      'Supported by Jandy Ozone + UV AOP system; switches to Summer targets (4.5 ppm top-off after sunset) after 4 consecutive days ≥ 80°F. Wait 30 min from muriatic acid.',
   },
   {
     parameter: 'pH Balance',
     target: '7.2–7.7 Target (7.5–7.7 ideal)',
-    adjustment: '31.45% Muriatic Acid',
-    notes: 'Add slowly in front of a deep-end return with pump running; never mix with chlorine.',
+    adjustment: '31.45% Muriatic Acid (down) / Soda Ash (up)',
+    notes:
+      'Pre-dilute/pre-dissolve separately in a 5-gallon bucket of pool water (always add chemical to water) and pour slowly in front of active return jets in Cleaning Mode.',
   },
   {
     parameter: 'Carbonate Alkalinity',
     target: '70–100 ppm (80 ppm ideal)',
-    adjustment: 'Baking Soda (up) / Muriatic Acid (down)',
-    notes: 'Calculated by subtracting CYA and 50 ppm borate contributions from raw WaterGuru TA.',
+    adjustment: 'Baking Soda (pre-dissolved) / Muriatic Acid',
+    notes:
+      'Calculated by subtracting CYA and 50 ppm borate contributions from raw WaterGuru TA. Wait 4 hours between Baking Soda/Soda Ash and Calcium Chloride.',
   },
   {
     parameter: 'Calcium Hardness (CH)',
     target: '240–300 ppm (270 ppm ideal)',
-    adjustment: 'Calcium Chloride / Partial drain',
-    notes: 'Protects Las Vegas plaster surfaces from etching or scaling.',
+    adjustment: 'Calcium Chloride 77% (pre-dissolved) / Partial drain',
+    notes:
+      'Protects Las Vegas plaster surfaces from etching or scaling. Wait 4 hours from pH/alkalinity raisers to prevent cloudy calcium precipitation.',
   },
   {
     parameter: 'Cyanuric Acid (CYA)',
-    target: '30–50 ppm (40 ppm ideal)',
-    adjustment: 'Stabilizer / Partial dilution',
-    notes: 'Shields chlorine from UV degradation without over-stabilizing.',
+    target: '30–50 ppm (35 Winter · 45 Summer)',
+    adjustment: 'Liquid Stabilizer (pre-diluted) / Partial dilution',
+    notes: 'Shields chlorine from Las Vegas UV degradation without over-stabilizing.',
   },
   {
     parameter: 'Langelier Saturation Index (LSI)',
@@ -155,15 +168,16 @@ const CHEMISTRY_ROWS: ChemistryRow[] = [
   },
   {
     parameter: 'Borate Buffer',
-    target: '50 ppm',
-    adjustment: 'Granular Boric Acid',
-    notes: 'Stabilizes pH drift and softens water feel.',
+    target: '40–60 ppm (50 ppm ideal)',
+    adjustment: 'Granular Boric Acid (pre-dissolved)',
+    notes:
+      'Pre-dissolve completely in a 5-gallon bucket of pool water before pouring in front of return jets. Locks pH steady and softens water without evaporating.',
   },
   {
     parameter: 'Water Temp & Skimmer Flow',
     target: 'Cold Guard < 65°F · Flow > 2',
-    adjustment: 'Check skimmer basket & pump schedule',
-    notes: 'Align Clean Mode pump window with WaterGuru test time to avoid low-flow alerts.',
+    adjustment: 'Check skimmer basket & Clean Mode schedule',
+    notes: 'Align Cleaning Mode pump window with WaterGuru test time to avoid low-flow alerts.',
   },
 ];
 
@@ -189,7 +203,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'editing',
     question: 'How do I customize the diagnostic cards on the Tools & Simulator page?',
     answer:
-      'Sign in as an Admin on the Tools & Simulator page, then click Edit Cards in the top-right header. You can add new Apps Script function cards, update descriptions or sections, delete cards, drag-and-drop or arrow-reorder them, or click Reset Defaults to restore the standard functions. Edits save immediately in your browser and automatically sync across devices if getTestCards and saveTestCards are deployed in Apps Script.',
+      'Sign in as an Admin and open Tools & Simulator from the user avatar menu. Below the simulator card, click Show Terminal to inspect output or click Edit Cards to add new Apps Script function cards, update descriptions or sections, delete cards, drag-and-drop or arrow-reorder them (collapsed sections auto-expand while dragging), or click Reset Defaults. Edits sync across devices when getTestCards and saveTestCards are deployed in Apps Script.',
     actionLabel: 'Go to Tools & Simulator',
     targetTab: 'test',
   },
@@ -198,7 +212,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'workflow',
     question: 'How do I test emails or SMS without notifying live recipients?',
     answer:
-      'Open Tools & Simulator from the user avatar menu and toggle Test Mode ON before running any email or SMS diagnostic. While Test Mode is ON, notifications route only to your configured test email and phone number. Toggle Test Mode OFF when finished so scheduled live alerts resume normally.',
+      'Open Tools & Simulator from the user avatar menu and check the Test Mode checkbox in the simulator header before running any email or SMS diagnostic. While Test Mode is ON, notifications route only to your configured test email and phone number. Uncheck Test Mode when finished so scheduled live alerts resume normally.',
     actionLabel: 'Open Tools & Simulator',
     targetTab: 'test',
   },
@@ -207,8 +221,8 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'troubleshooting',
     question: 'Why is a WaterGuru reading flagged as Suspicious or Low Flow?',
     answer:
-      'Readings are flagged when skimmer flow drops to 2 or below or when a measurement jumps unexpectedly relative to the previous valid baseline. Check that the skimmer basket is clear, the WaterGuru C5+ cassette is seated properly, and the pump is running during the scheduled test window before adding chemicals.',
-    actionLabel: 'Inspect Logger Sheet',
+      'Readings are flagged when skimmer flow drops to 2 or below, pH falls outside 6.6–8.4, FC exceeds 12 ppm, or a measurement jumps unexpectedly relative to the previous valid baseline. Check that the skimmer basket is clear, the WaterGuru C5+ cassette is seated properly, and the pump is running during the scheduled test window before adding chemicals.',
+    actionLabel: 'Inspect WaterGuru Log',
     targetTab: 'sheet',
   },
   {
@@ -230,9 +244,9 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-dosing-safety',
     category: 'chemistry',
-    question: 'What is the safest order for adding liquid chlorine and muriatic acid?',
+    question: 'What is the safest dosing sequence, pre-dissolving rule, and wait time between chemicals?',
     answer:
-      'Always keep the variable-speed pump running when dosing, and pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first. Add 12.5% liquid chlorine and 31.45% muriatic acid separately—never mix them or pour them in the same spot—wait at least 30 minutes of full circulation between additions, and rinse the bucket thoroughly afterward.',
+      'Set the pool into Cleaning Mode (high-speed pump circulation) before starting, and pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first (always add chemical to water). Wait at least 30 minutes of high-speed circulation between Muriatic Acid and 12.5% Liquid Chlorine (never mix them), wait 4 hours between pH/alkalinity raisers (Soda Ash or Baking Soda) and Calcium Chloride to prevent cloudy calcium precipitation, wait 30 minutes between other separate chemical additions, and rinse the bucket thoroughly between chemicals.',
   },
 ];
 
@@ -442,24 +456,27 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
             {showEditingGuide && (
               <section className="cw-help-section" aria-labelledby="help-sec-editing">
                 <div className="cw-help-section-head">
-                  <h2 id="help-sec-editing">03. Passcode, Quick Reorder &amp; Test Card Editing</h2>
+                  <h2 id="help-sec-editing">03. Sign-In Roles, Reorder Links &amp; Diagnostic Card Editing</h2>
                   <p>
-                    Write actions and diagnostics are gated behind one shared owner passcode
-                    verified directly by Google Apps Script.
+                    Write actions and diagnostics are verified directly by Google Apps Script using
+                    personal passwords for Dave (Admin), Tim (Admin), and Paul (Dosing).
                   </p>
                 </div>
 
                 <ol className="cw-help-steps">
                   <li>
-                    <strong>Unlocking Edit Mode:</strong> Click <em>Edit Links</em> on Quick Reorder
-                    or sign in on the Tools &amp; Simulator page. Your session token is stored securely
-                    only for the active tab and is never saved to browser storage.
+                    <strong>Signing In &amp; Roles:</strong> Click the user avatar menu in the
+                    top-right header to sign in (or tap any completion/edit action). On first
+                    sign-in, select your name to create your personal password, and optionally check{' '}
+                    <em>Stay signed in on this device (30 days)</em> to store a revocable device
+                    token cookie.
                   </li>
                   <li>
-                    <strong>Adding &amp; Updating Items:</strong> Use <em>+ Add New</em> or{' '}
-                    <em>+ Add Test Card</em> to open the form, or click <em>Edit</em> on any item to
-                    update it in place. Required fields and link URLs (<code>https://</code>) are
-                    validated before saving.
+                    <strong>Adding &amp; Updating Items (Admin):</strong> Click <em>Edit Links</em>{' '}
+                    on Reorder Consumables or <em>Edit Cards</em> below the simulator on Tools &amp;
+                    Simulator, then use <em>+ Add New</em> / <em>+ Add Test Card</em> or click{' '}
+                    <em>Edit</em> on any card. Required fields and link URLs (<code>https://</code>)
+                    are validated before saving.
                   </li>
                   <li>
                     <strong>Reordering &amp; Deleting:</strong> Drag any card onto another card (or
@@ -467,8 +484,9 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                     automatic rollback if saving fails. Deleting always asks for confirmation first.
                   </li>
                   <li>
-                    <strong>Exiting Cleanly:</strong> Click <em>Done Editing</em>—or simply switch
-                    to another navigation tab—to close the form and return to normal read-only view.
+                    <strong>Exiting Cleanly:</strong> Click <em>Done Editing</em>—or switch to
+                    another tab—to exit edit mode cleanly. Use <em>Sign Out</em> in the user avatar
+                    menu anytime to revoke your device session immediately.
                   </li>
                 </ol>
               </section>

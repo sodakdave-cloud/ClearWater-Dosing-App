@@ -32,8 +32,9 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'architecture.md',
     scope: 'Frontend · UI · Security',
     summary:
-      'SPA view layout, native zero-iframe architecture for Charts/Logger/Test Page, Edit Mode pattern, modal flows, and HTML/URL sanitization.',
-    keywords: 'architecture frontend react vite spa iframe edit mode modals security dompurify',
+      'SPA navigation, Dosing Report cards (Cleaning Mode, Wait windows, Skim & Brush, Why this matters toggles), Tools & Simulator, outdoor/color-deficiency accessibility, Edit Mode, and HTML/URL sanitization.',
+    keywords:
+      'architecture frontend react vite spa tools simulator cleaning mode wait cards accessibility edit mode modals security dompurify',
   },
   {
     id: 'gas-api-contract',
@@ -42,9 +43,9 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'gas-api-contract.md',
     scope: 'Backend · JSON · Auth',
     summary:
-      'Exact ?format=json payload schema and ?action= endpoint specs for verifyTestPageAccess, runTest, getReorderLinks, saveReorderLinks, and optional test-card sync.',
+      'Exact ?format=json payload schema, named-user auth (Dave/Tim/Paul) & 30-day device sessions, plus ?action= specs for dosing/maintenance/equipment logging, sandbox email, log row hiding, diagnostics, and reorder sync.',
     keywords:
-      'api contract gas google apps script json actions verifyTestPageAccess runTest saveReorderLinks',
+      'api contract gas google apps script json actions authCheck markDoseComplete markMaintenanceComplete logEquipmentReplacement sendSandboxReportEmail runTest saveReorderLinks',
   },
   {
     id: 'pool-chemistry-spec',
@@ -53,9 +54,9 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'pool-chemistry-spec.md',
     scope: '13,440 gal · Hardware · Safety',
     summary:
-      '13,440-gallon Las Vegas pool profile, Winter/Summer targets, Carbonate Alkalinity vs raw TA, volume scaling safeguard, equipment schedule, and dosing safety protocol.',
+      '13,440-gallon Las Vegas pool profile, Winter/Summer targets, Carbonate Alkalinity vs raw TA, equipment schedule, mandatory 5-gallon pre-dissolve/pre-dilute protocol, inter-step wait windows, and Cleaning Mode / Skim & Brush guidance.',
     keywords:
-      'chemistry 13440 gallons targets lsi borates jandy waterguru equipment dosing safety',
+      'chemistry 13440 gallons targets lsi borates boric acid pre-dissolve wait times cleaning mode jandy waterguru equipment dosing safety',
   },
   {
     id: 'deployment-guide',
@@ -64,9 +65,9 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'deployment-guide.md',
     scope: 'GitHub Pages · CI/CD · GAS',
     summary:
-      'Vite subfolder base path (/ClearWater-Dosing-App/), GitHub Actions static workflow, Apps Script deployment versioning, Script Properties passcode, and release checklist.',
+      'Vite subfolder base path (/ClearWater-Dosing-App/), GitHub Actions static workflow, Apps Script deployment versioning, Dave/Tim/Paul account password resets, and release checklist.',
     keywords:
-      'deploy deployment github pages vite base path static yml actions versioning script properties',
+      'deploy deployment github pages vite base path static yml actions versioning script properties resetUserPassword',
   },
 ];
 

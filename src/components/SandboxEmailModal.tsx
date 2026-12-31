@@ -95,6 +95,9 @@ function buildPlainTextBody(
   if (report.steps.length === 0) {
     lines.push('All chemistry balanced — no chemicals needed.');
   } else {
+    lines.push(
+      'Before Adding Chemicals: Set the pool into Cleaning Mode (high-speed pump circulation) before pre-dissolving or adding any chemicals.'
+    );
     const priorChemicals: string[] = [];
     for (let i = 0; i < report.steps.length; i += 1) {
       const step = report.steps[i];
@@ -116,6 +119,9 @@ function buildPlainTextBody(
       );
       priorChemicals.push(step.chemical);
     }
+    lines.push(
+      'Final Step: Skim floating debris with the leaf net and brush pool walls, steps, and tile line if time allows.'
+    );
   }
 
   return lines.join('\n');

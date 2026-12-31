@@ -1559,7 +1559,9 @@ export default function App() {
 
     const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
     if (!btn) return;
-    const card = btn.closest('.cw-chem-card, .cw-safeguard-card');
+    const card = btn.closest(
+      '.cw-chem-card, .cw-safeguard-card, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+    );
     if (!card) return;
     const isOpen = card.classList.toggle('cw-info-open');
     btn.setAttribute('aria-expanded', String(isOpen));
@@ -2193,22 +2195,6 @@ export default function App() {
                   Sandbox Dry-Run &middot; {sandboxReport.modeLabel} &middot;{' '}
                   {sandboxReport.result.generatedAtLabel}
                 </span>
-                <div className="cw-status-actions cw-sandbox-report-actions">
-                  <button
-                    type="button"
-                    className="cw-refresh-btn"
-                    onClick={() => showTab('test')}
-                  >
-                    Edit in Tools &amp; Simulator
-                  </button>
-                  <button
-                    type="button"
-                    className="cw-refresh-btn"
-                    onClick={handleExitSandbox}
-                  >
-                    Exit Sandbox
-                  </button>
-                </div>
               </div>
             </>
           )}
