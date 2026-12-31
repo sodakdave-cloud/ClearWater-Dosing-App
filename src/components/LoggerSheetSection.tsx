@@ -1,12 +1,17 @@
 import { useMemo } from 'react';
+import type { DoseCompletionRecord } from '../services/reorderApi';
 import { toSafeHttpUrl } from '../utils/sanitize';
+import { formatPoolTimeOnly, formatPoolTimestamp, parseTimestampMs } from '../utils/time';
 import type { ChartPoint } from './ChartsSection';
 import { PrintButton } from './PrintButton';
 
 interface LoggerSheetSectionProps {
   points: ChartPoint[];
   sheetUrl: string | null;
+  completions?: DoseCompletionRecord[];
 }
+
+const MATCH_TOLERANCE_MS = 5 * 60 * 1000;
 
 function fmt(val: number | null | undefined, decimals: number, showPlus?: boolean): string {
   if (val === null || val === undefined || !Number.isFinite(val)) {
@@ -21,9 +26,54 @@ function fmt(val: number | null | undefined, decimals: number, showPlus?: boolea
   return String(Math.round(val));
 }
 
-export function LoggerSheetSection({ points, sheetUrl }: LoggerSheetSectionProps) {
+export function LoggerSheetSection({
+  points,
+  sheetUrl,
+  completions = [],
+}: LoggerSheetSectionProps) {
   const newestFirst = useMemo(() => [...points].sort((a, b) => b.ts - a.ts), [points]);
   const safeSheetUrl = toSafeHttpUrl(sheetUrl ?? undefined);
+
+  const parsedCompletions = useMemo(
+    () =>
+      completions
+        .map((rec) => ({
+          rec,
+          reportMs: parseTimestampMs(rec.reportTimestamp),
+          completedMs: parseTimestampMs(rec.completedAtISO),
+        }))
+        .filter((entry) => entry.completedMs !== null),
+    [completions]
+  );
+
+  const getDoseBadgeForRow = (row: ChartPoint): { label: string; title: string } | null => {
+    if (parsedCompletions.length === 0) return null;
+    const rowFormatted = formatPoolTimestamp(row.ts, row.label);
+    const matched = parsedCompletions.filter(({ rec, reportMs }) => {
+      if (reportMs !== null && Number.isFinite(row.ts)) {
+        return Math.abs(reportMs - row.ts) <= MATCH_TOLERANCE_MS;
+      }
+      return rec.reportTimestamp === row.label || rec.reportTimestamp === rowFormatted;
+    });
+    if (matched.length === 0) return null;
+
+    matched.sort((a, b) => (b.completedMs ?? 0) - (a.completedMs ?? 0));
+    const latest = matched[0];
+    const timeText = formatPoolTimeOnly(latest.completedMs);
+    const fullTime = formatPoolTimestamp(latest.completedMs);
+    const editorName = latest.rec.completedBy?.trim() || '';
+    const details = matched
+      .map((m) =>
+        m.rec.amount ? `${m.rec.chemical} (${m.rec.amount})` : m.rec.chemical || `Step ${m.rec.stepNumber}`
+      )
+      .join(', ');
+
+    const baseLabel = timeText ? `Dosed ${timeText}` : 'Dosed';
+    return {
+      label: editorName ? `${baseLabel} \u00b7 ${editorName}` : baseLabel,
+      title: `Completed ${fullTime}${editorName ? ` by ${editorName}` : ''}${details ? ` — ${details}` : ''}`,
+    };
+  };
 
   return (
     <div className="cw-sheet-wrap">
@@ -32,7 +82,7 @@ export function LoggerSheetSection({ points, sheetUrl }: LoggerSheetSectionProps
           <h1>WaterGuru Cloud Log (Read-Only)</h1>
           <p>
             Showing latest {newestFirst.length} of {newestFirst.length} logged readings (newest
-            first)
+            first) &middot; Las Vegas time (PST/PDT)
           </p>
         </div>
         <div className="cw-header-actions">
@@ -62,7 +112,7 @@ export function LoggerSheetSection({ points, sheetUrl }: LoggerSheetSectionProps
             <table>
               <thead>
                 <tr>
-                  <th>Timestamp</th>
+                  <th>Timestamp (PT)</th>
                   <th>Season</th>
                   <th>Free Chlorine (ppm)</th>
                   <th>pH</th>
@@ -77,30 +127,40 @@ export function LoggerSheetSection({ points, sheetUrl }: LoggerSheetSectionProps
                 </tr>
               </thead>
               <tbody>
-                {newestFirst.map((row, idx) => (
-                  <tr key={`${row.ts}-${idx}`}>
-                    <td className="nowrap">{row.label}</td>
-                    <td className="nowrap">{row.season || '\u2014'}</td>
-                    <td className="nowrap">{fmt(row.fc, 1)}</td>
-                    <td className="nowrap">{fmt(row.ph, 2)}</td>
-                    <td className="nowrap">{fmt(row.ta, 0)}</td>
-                    <td className="nowrap">{fmt(row.carbAlk, 0)}</td>
-                    <td className="nowrap">{fmt(row.ch, 0)}</td>
-                    <td className="nowrap">{fmt(row.cya, 0)}</td>
-                    <td className="nowrap">{fmt(row.tempF, 1)}</td>
-                    <td className="nowrap">{fmt(row.lsi, 2, true)}</td>
-                    <td className="nowrap">{fmt(row.flow, 1)}</td>
-                    <td className="nowrap">
-                      {row.suspicious ? (
-                        <span className="badge badge-warn">Suspicious</span>
-                      ) : row.lowFlow ? (
-                        <span className="badge badge-warn">Low Flow</span>
-                      ) : (
-                        <span className="badge badge-ok">OK</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {newestFirst.map((row, idx) => {
+                  const doseBadge = getDoseBadgeForRow(row);
+                  return (
+                    <tr key={`${row.ts}-${idx}`}>
+                      <td className="nowrap">{formatPoolTimestamp(row.ts, row.label)}</td>
+                      <td className="nowrap">{row.season || '\u2014'}</td>
+                      <td className="nowrap">{fmt(row.fc, 1)}</td>
+                      <td className="nowrap">{fmt(row.ph, 2)}</td>
+                      <td className="nowrap">{fmt(row.ta, 0)}</td>
+                      <td className="nowrap">{fmt(row.carbAlk, 0)}</td>
+                      <td className="nowrap">{fmt(row.ch, 0)}</td>
+                      <td className="nowrap">{fmt(row.cya, 0)}</td>
+                      <td className="nowrap">{fmt(row.tempF, 1)}</td>
+                      <td className="nowrap">{fmt(row.lsi, 2, true)}</td>
+                      <td className="nowrap">{fmt(row.flow, 1)}</td>
+                      <td className="nowrap">
+                        <span className="cw-status-badges">
+                          {row.suspicious ? (
+                            <span className="badge badge-warn">Suspicious</span>
+                          ) : row.lowFlow ? (
+                            <span className="badge badge-warn">Low Flow</span>
+                          ) : (
+                            <span className="badge badge-ok">OK</span>
+                          )}
+                          {doseBadge && (
+                            <span className="badge badge-dosed" title={doseBadge.title}>
+                              {doseBadge.label}
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

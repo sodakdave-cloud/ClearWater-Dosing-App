@@ -6,6 +6,7 @@ import {
   verifyPasscodeAction,
 } from '../services/reorderApi';
 import { toSafeHttpUrl } from '../utils/sanitize';
+import type { EditorSession } from '../utils/editorSession';
 import { ConfirmModal, PasscodeModal } from './PortalModals';
 import { PrintButton } from './PrintButton';
 
@@ -13,12 +14,18 @@ interface QuickReorderSectionProps {
   links: ReorderLinkItem[] | null;
   isActive: boolean;
   onLinksChange: (nextLinks: ReorderLinkItem[]) => void;
+  editorSession: EditorSession | null;
+  onUnlockSession: (session: EditorSession) => void;
+  onLockSession: () => void;
 }
 
 export function QuickReorderSection({
   links,
   isActive,
   onLinksChange,
+  editorSession,
+  onUnlockSession,
+  onLockSession,
 }: QuickReorderSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -37,16 +44,13 @@ export function QuickReorderSection({
 
   // Promise-based modal state
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
-  const passcodeResolverRef = useRef<((passcode: string | null) => void) | null>(null);
+  const passcodeResolverRef = useRef<((session: EditorSession | null) => void) | null>(null);
 
   const [confirmModalState, setConfirmModalState] = useState<{
     open: boolean;
     message: string;
   }>({ open: false, message: '' });
   const confirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
-
-  // Cached verified passcode in React memory (never persisted to localStorage/sessionStorage)
-  const cachedPasscodeRef = useRef<string | null>(null);
 
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const firstInputRef = useRef<HTMLInputElement | null>(null);
@@ -77,14 +81,14 @@ export function QuickReorderSection({
     };
   }, [isEditing]);
 
-  // Auto-exit edit mode whenever the user navigates away from this tab
+  // Auto-exit edit mode whenever the user navigates away from this tab or locks the session
   useEffect(() => {
-    if (!isActive && isEditing) {
+    if ((!isActive || !editorSession) && isEditing) {
       exitEditMode();
     }
-  }, [isActive, isEditing, exitEditMode]);
+  }, [isActive, editorSession, isEditing, exitEditMode]);
 
-  const promptForPasscode = useCallback((): Promise<string | null> => {
+  const promptForPasscode = useCallback((): Promise<EditorSession | null> => {
     return new Promise((resolve) => {
       passcodeResolverRef.current = resolve;
       setPasscodeModalOpen(true);
@@ -92,15 +96,16 @@ export function QuickReorderSection({
   }, []);
 
   const getPasscode = useCallback(async (): Promise<string | null> => {
-    if (cachedPasscodeRef.current) {
-      return cachedPasscodeRef.current;
+    if (editorSession?.passcode) {
+      return editorSession.passcode;
     }
     const verified = await promptForPasscode();
     if (verified) {
-      cachedPasscodeRef.current = verified;
+      onUnlockSession(verified);
+      return verified.passcode;
     }
-    return verified;
-  }, [promptForPasscode]);
+    return null;
+  }, [editorSession, onUnlockSession, promptForPasscode]);
 
   const showConfirmModal = useCallback((message: string): Promise<boolean> => {
     return new Promise((resolve) => {
@@ -116,13 +121,12 @@ export function QuickReorderSection({
       return;
     }
 
-    const passcode = await promptForPasscode();
+    const passcode = await getPasscode();
     if (!passcode) {
       return;
     }
-    cachedPasscodeRef.current = passcode;
     setIsEditing(true);
-  }, [exitEditMode, isEditing, promptForPasscode]);
+  }, [exitEditMode, getPasscode, isEditing]);
 
   const openAddForm = useCallback(() => {
     setStatusMsg(null);
@@ -149,12 +153,15 @@ export function QuickReorderSection({
     }, 20);
   }, []);
 
-  const handleApiError = useCallback((errorText: string) => {
-    if (isAuthFailureError(errorText)) {
-      cachedPasscodeRef.current = null;
-    }
-    setStatusMsg({ text: errorText, isError: true });
-  }, []);
+  const handleApiError = useCallback(
+    (errorText: string) => {
+      if (isAuthFailureError(errorText)) {
+        onLockSession();
+      }
+      setStatusMsg({ text: errorText, isError: true });
+    },
+    [onLockSession]
+  );
 
   const handleFormSubmit = useCallback(
     async (e: React.FormEvent<HTMLFormElement>) => {
@@ -312,9 +319,9 @@ export function QuickReorderSection({
     return groups;
   }, [items]);
 
-  const handlePasscodeSuccess = useCallback((passcode: string) => {
+  const handlePasscodeSuccess = useCallback((passcode: string, editor: string) => {
     setPasscodeModalOpen(false);
-    passcodeResolverRef.current?.(passcode);
+    passcodeResolverRef.current?.({ passcode, editor });
     passcodeResolverRef.current = null;
   }, []);
 

@@ -113,6 +113,22 @@ body {
   color: #ffffff;
 }
 
+.cw-lock-session-btn {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.22);
+  color: #dcfce7;
+}
+
+.cw-lock-session-btn:hover {
+  background: rgba(220, 38, 38, 0.3);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.cw-keychain-username {
+  display: none;
+}
+
 .cw-dropdown {
   position: relative;
   display: inline-block;
@@ -511,6 +527,262 @@ body {
 
 .cw-dosing-card.cw-instructions-open .cw-dosing-instructions {
   display: block;
+}
+
+.cw-dose-top-status {
+  max-width: 640px;
+  margin: 0 auto 10px;
+}
+
+.cw-mixing-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.cw-mixing-banner-icon {
+  flex: 0 0 auto;
+  color: #0284c7;
+  margin-top: 1px;
+}
+
+.cw-mixing-banner-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cw-dosing-plan-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+}
+
+.cw-dosing-plan-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-dosing-all-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cw-dosing-all-form-slot:not(:empty) {
+  margin-bottom: 10px;
+}
+
+.cw-mark-all-btn,
+.cw-mark-complete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #0284c7;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-mark-all-btn:hover,
+.cw-mark-complete-btn:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.cw-mark-all-btn.completed {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.cw-mark-all-btn.completed:hover {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.cw-mark-all-btn:disabled,
+.cw-mark-complete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cw-dosing-card-completed {
+  background: #f0fdf4 !important;
+  border-color: #86efac !important;
+}
+
+.cw-dosing-complete-slot {
+  margin-top: 8px;
+}
+
+.cw-dose-action-row {
+  display: flex;
+  align-items: center;
+}
+
+.cw-dose-completed-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+}
+
+.cw-dose-completed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #166534;
+}
+
+.cw-dose-completed-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cw-dose-link-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #15803d;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cw-dose-link-btn:hover {
+  color: #14532d;
+}
+
+.cw-dose-undo-btn {
+  color: #b91c1c;
+}
+
+.cw-dose-undo-btn:hover {
+  color: #7f1d1d;
+}
+
+.cw-dose-inline-form,
+.cw-dose-all-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+}
+
+.cw-dose-time-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cw-dose-tz-tag {
+  font-weight: 600;
+  color: #0369a1;
+}
+
+.cw-dose-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cw-dose-datetime-input {
+  flex: 1 1 190px;
+  min-width: 175px;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.cw-dose-datetime-input:focus {
+  outline: 2px solid #0284c7;
+  outline-offset: 1px;
+  border-color: #0284c7;
+}
+
+.cw-dose-save-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid #16a34a;
+  background: #16a34a;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cw-dose-save-btn:hover {
+  background: #15803d;
+}
+
+.cw-dose-cancel-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cw-dose-cancel-btn:hover {
+  background: #f1f5f9;
+}
+
+.cw-dose-inline-error {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.cw-dose-inline-status {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #0369a1;
+}
+
+.cw-dose-inline-status.error {
+  color: #b91c1c;
 }
 
 .cw-safeguard-header {
@@ -1334,6 +1606,19 @@ body.cw-reorder-editing .cw-edit-form-card {
 .cw-sheet-wrap .badge-ok {
   background: #e0f2fe;
   color: #0369a1;
+}
+
+.cw-sheet-wrap .badge-dosed {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.cw-status-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .cw-sheet-wrap .json-details summary {
@@ -2293,6 +2578,11 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   .cw-card-info-btn,
   .cw-instructions-btn,
   .cw-dosing-actions,
+  .cw-mark-complete-btn,
+  .cw-mark-all-btn,
+  .cw-dose-inline-form,
+  .cw-dose-all-form,
+  .cw-dose-completed-actions,
   .cw-status-actions,
   .cw-sheet-open-btn,
   .cw-charts-toolbar,

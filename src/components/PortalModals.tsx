@@ -4,8 +4,10 @@ interface PasscodeModalProps {
   open: boolean;
   title?: string;
   description?: string;
-  onVerify: (passcode: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  onSuccess: (passcode: string) => void;
+  onVerify: (
+    passcode: string
+  ) => Promise<{ ok: true; editor?: string } | { ok: false; error: string }>;
+  onSuccess: (passcode: string, editor: string) => void;
   onCancel: () => void;
 }
 
@@ -66,7 +68,7 @@ export function PasscodeModal({
     setIsChecking(false);
 
     if (result.ok) {
-      onSuccess(trimmed);
+      onSuccess(trimmed, result.editor || 'Editor');
       return;
     }
 
@@ -93,10 +95,21 @@ export function PasscodeModal({
       <div className="cw-modal-card">
         <h2 id="passcode-modal-title">{title}</h2>
         <p>{description}</p>
-        <form onSubmit={handleSubmit} className="cw-modal-form">
+        <form onSubmit={handleSubmit} className="cw-modal-form" autoComplete="on">
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            value="clearwater-editor"
+            readOnly
+            className="cw-keychain-username"
+            tabIndex={-1}
+            aria-hidden="true"
+          />
           <input
             ref={inputRef}
             type="password"
+            name="password"
             className="cw-edit-input"
             value={value}
             onChange={(e) => setValue(e.target.value)}

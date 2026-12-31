@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { formatPoolTimestamp, parseTimestampMs } from './time';
 
 const REMOVED_REPORT_SECTION_HEADING_RE =
   /^(?:target\s*(?:&|and)\s*acceptable\s+chemistry\s+ranges|retest\s+waterguru\s*\(if\s+needed\))$/i;
@@ -231,10 +232,65 @@ export function tagInactiveCardBars(
   const doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html');
   const allNodes = Array.from(doc.body.querySelectorAll('div, h1, h2, h3, h4, section'));
 
+  // Normalize any "WaterGuru Cloud: <timestamp>" header line into explicit Las Vegas PT (PST/PDT)
+  // so Chrome and Safari always display identical Pacific timestamps.
+  for (const el of allNodes) {
+    if (el.children.length > 0) continue;
+    const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const wgMatch = raw.match(/^(WaterGuru\s+Cloud\s*:\s*)(.+)$/i);
+    if (!wgMatch) continue;
+    const parsedMs = parseTimestampMs(wgMatch[2]);
+    if (parsedMs !== null) {
+      el.textContent = `${wgMatch[1]}${formatPoolTimestamp(parsedMs, wgMatch[2])}`;
+    }
+  }
+
   const headingEl = allNodes.find((el) => {
     const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
     return CHEMISTRY_RANGES_HEADING_RE.test(text);
   });
+
+  // Insert mixing-window banner slot and Mark All Complete header slot around "Recommended Dosing Plan"
+  const dosingPlanHeading = allNodes.find((el) => {
+    if (el.children.length > 0) return false;
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
+    return /^Recommended\s+Dosing\s+Plan\b/i.test(text);
+  });
+
+  if (dosingPlanHeading && dosingPlanHeading.parentNode) {
+    if (!doc.body.querySelector('#cw-mixing-window-slot')) {
+      const mixingSlot = doc.createElement('div');
+      mixingSlot.id = 'cw-mixing-window-slot';
+      dosingPlanHeading.parentNode.insertBefore(mixingSlot, dosingPlanHeading);
+    }
+
+    if (!doc.body.querySelector('#cw-dosing-all-slot')) {
+      const headerRow = doc.createElement('div');
+      headerRow.className = 'cw-dosing-plan-header';
+
+      const titleSpan = doc.createElement('span');
+      titleSpan.className = 'cw-dosing-plan-title';
+      titleSpan.textContent = (dosingPlanHeading.textContent || '').trim();
+      headerRow.appendChild(titleSpan);
+
+      const allSlot = doc.createElement('span');
+      allSlot.id = 'cw-dosing-all-slot';
+      allSlot.className = 'cw-dosing-all-slot';
+      headerRow.appendChild(allSlot);
+
+      const allFormSlot = doc.createElement('div');
+      allFormSlot.id = 'cw-dosing-all-form-slot';
+      allFormSlot.className = 'cw-dosing-all-form-slot';
+
+      dosingPlanHeading.parentNode.insertBefore(headerRow, dosingPlanHeading);
+      dosingPlanHeading.parentNode.insertBefore(allFormSlot, dosingPlanHeading);
+      dosingPlanHeading.remove();
+    }
+  } else if (!doc.body.querySelector('#cw-mixing-window-slot')) {
+    const mixingSlot = doc.createElement('div');
+    mixingSlot.id = 'cw-mixing-window-slot';
+    doc.body.insertBefore(mixingSlot, doc.body.firstChild);
+  }
 
   const searchRoot =
     headingEl?.parentElement && headingEl.parentElement !== doc.body
@@ -391,38 +447,72 @@ export function tagInactiveCardBars(
     }
   }
 
-  // Tuck dosing step instructions (e.g. "Pre-dilute muriatic acid...") behind an Instructions button
-  const STEP_HEADER_RE = /^Step\s+\d+\s*[·•-]/i;
+  // Tag dosing step cards (Step 1, Step 2, ...), mount completion slots, and tuck instructions
+  const STEP_HEADER_RE = /^Step\s+(\d+)\s*[·•-]\s*(.*)$/i;
   const allDivs = Array.from(doc.body.querySelectorAll('div'));
   for (const div of allDivs) {
-    if (div.children.length < 3 || div.querySelector('table')) continue;
+    if (div.children.length < 2 || div.querySelector('table')) continue;
     const stepHeader = div.children[0];
     const stepHeaderText = (stepHeader.textContent || '').replace(/\s+/g, ' ').trim();
-    if (!STEP_HEADER_RE.test(stepHeaderText)) continue;
+    const stepMatch = stepHeaderText.match(STEP_HEADER_RE);
+    if (!stepMatch) continue;
+
+    const stepNumber = parseInt(stepMatch[1], 10);
+    if (!Number.isFinite(stepNumber) || stepNumber <= 0) continue;
 
     const instructionEls = Array.from(div.children)
       .slice(2)
       .filter((child) => (child.textContent || '').trim().length > 0);
-    if (instructionEls.length === 0) continue;
 
     div.classList.add('cw-dosing-card');
 
     const doseLine = div.children[1];
     const amountSpan = doseLine?.querySelector('span');
+    let amountText = '';
+    let chemicalText = '';
+
     if (doseLine && amountSpan) {
       doseLine.classList.add('cw-dosing-headline');
       amountSpan.classList.add('cw-dosing-amount');
+      amountText = (amountSpan.textContent || '').replace(/\s+/g, ' ').trim();
       const prevNode = amountSpan.previousSibling;
       if (prevNode && prevNode.nodeType === 3 && prevNode.nodeValue) {
         prevNode.nodeValue = prevNode.nodeValue.replace(/\s*[—–-]\s*$/, '');
       }
+      const cloned = doseLine.cloneNode(true) as Element;
+      cloned.querySelectorAll('.cw-dosing-amount').forEach((s) => s.remove());
+      chemicalText = (cloned.textContent || '')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*[—–-]\s*$/, '')
+        .trim();
+    } else if (doseLine) {
+      chemicalText = (doseLine.textContent || '').replace(/\s+/g, ' ').trim();
     }
+
+    if (!chemicalText) {
+      chemicalText = (stepMatch[2] || `Step ${stepNumber}`).trim();
+    }
+
+    div.setAttribute('data-step-number', String(stepNumber));
+    div.setAttribute('data-chemical', chemicalText);
+    div.setAttribute('data-amount', amountText);
 
     for (const instrEl of instructionEls) {
       instrEl.classList.add('cw-dosing-instructions');
     }
 
-    if (!div.querySelector('.cw-instructions-btn')) {
+    if (!div.querySelector('.cw-dosing-complete-slot')) {
+      const completeSlot = doc.createElement('div');
+      completeSlot.className = 'cw-dosing-complete-slot';
+      completeSlot.setAttribute('data-step-slot', String(stepNumber));
+      if (instructionEls.length > 0) {
+        div.insertBefore(completeSlot, instructionEls[0]);
+      } else {
+        div.appendChild(completeSlot);
+      }
+    }
+
+    if (instructionEls.length > 0 && !div.querySelector('.cw-instructions-btn')) {
       const actionsRow = doc.createElement('div');
       actionsRow.className = 'cw-dosing-actions';
 

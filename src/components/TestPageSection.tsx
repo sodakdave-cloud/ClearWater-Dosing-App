@@ -8,12 +8,16 @@ import {
   type TestCardItem,
   verifyPasscodeAction,
 } from '../services/reorderApi';
+import type { EditorSession } from '../utils/editorSession';
 import { ConfirmModal } from './PortalModals';
 
 interface TestPageSectionProps {
   poolName: string;
   initialTestMode: boolean;
   isActive: boolean;
+  editorSession: EditorSession | null;
+  onUnlockSession: (session: EditorSession) => void;
+  onLockSession: () => void;
 }
 
 const LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
@@ -190,8 +194,11 @@ export function TestPageSection({
   poolName,
   initialTestMode,
   isActive,
+  editorSession,
+  onUnlockSession,
+  onLockSession,
 }: TestPageSectionProps) {
-  const [unlocked, setUnlocked] = useState(false);
+  const unlocked = Boolean(editorSession?.passcode);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [lockError, setLockError] = useState<string | null>(null);
@@ -228,8 +235,6 @@ export function TestPageSection({
   });
   const confirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
 
-  // Passcode kept strictly in React memory (never stored in browser storage)
-  const passcodeRef = useRef<string>('');
   const lockInputRef = useRef<HTMLInputElement | null>(null);
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const firstFormInputRef = useRef<HTMLInputElement | null>(null);
@@ -304,14 +309,13 @@ export function TestPageSection({
 
   const lockTestPage = useCallback(
     (message?: string) => {
-      passcodeRef.current = '';
+      onLockSession();
       exitEditMode();
       setEditStatusMsg(null);
-      setUnlocked(false);
       setPasscodeInput('');
       setLockError(message || null);
     },
-    [exitEditMode]
+    [exitEditMode, onLockSession]
   );
 
   const handleUnlockSubmit = useCallback(
@@ -340,11 +344,10 @@ export function TestPageSection({
         return;
       }
 
-      passcodeRef.current = value;
+      onUnlockSession({ passcode: value, editor: res.editor });
       setPasscodeInput('');
-      setUnlocked(true);
     },
-    [passcodeInput, unlocking]
+    [onUnlockSession, passcodeInput, unlocking]
   );
 
   const persistCards = useCallback(
@@ -352,7 +355,7 @@ export function TestPageSection({
       nextCards: TestCardItem[],
       successLabel: string
     ): Promise<{ ok: true; cards: TestCardItem[] } | { ok: false }> => {
-      const passcode = passcodeRef.current;
+      const passcode = editorSession?.passcode ?? '';
       if (!passcode) {
         lockTestPage('Please unlock the Test Page first.');
         return { ok: false };
@@ -539,7 +542,7 @@ export function TestPageSection({
   const runTest = useCallback(
     async (fnName: string) => {
       if (isRunning) return;
-      const passcode = passcodeRef.current;
+      const passcode = editorSession?.passcode ?? '';
       if (!passcode) {
         lockTestPage('Please unlock the Test Page first.');
         return;
@@ -578,7 +581,7 @@ export function TestPageSection({
       setRunStatus('ok');
       setOutputLog(JSON.stringify(res.result ?? { ok: true }, null, 2));
     },
-    [isRunning, lockTestPage]
+    [editorSession, isRunning, lockTestPage]
   );
 
   const groupedCards = useMemo(() => {
@@ -656,12 +659,23 @@ export function TestPageSection({
           <p className="cw-lock-note">
             Enter your ClearWater passcode to view and run diagnostic functions.
           </p>
-          <form className="cw-lock-form" onSubmit={handleUnlockSubmit}>
+          <form className="cw-lock-form" autoComplete="on" onSubmit={handleUnlockSubmit}>
+            <input
+              type="text"
+              name="username"
+              autoComplete="username"
+              value="clearwater-editor"
+              readOnly
+              className="cw-keychain-username"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
             <input
               ref={lockInputRef}
               type="password"
+              name="password"
               className="cw-lock-input"
-              placeholder="Enter Test Page passcode"
+              placeholder="Enter ClearWater passcode"
               autoComplete="current-password"
               value={passcodeInput}
               onChange={(e) => setPasscodeInput(e.target.value)}

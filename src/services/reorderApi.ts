@@ -8,6 +8,7 @@ export interface ReorderLinkItem {
 interface GasApiResponse {
   ok?: boolean;
   error?: string;
+  editor?: string;
   reorder_links?: unknown;
   reorderLinks?: unknown;
   links?: unknown;
@@ -104,14 +105,32 @@ export function isAuthFailureError(message: string): boolean {
   return /unauthorized|passcode|invalid\s+password|forbidden/i.test(message);
 }
 
+export async function authCheckAction(
+  passcode: string
+): Promise<{ ok: true; editor: string } | { ok: false; error: string }> {
+  const res = await callGasAction('authCheck', { passcode });
+  if (res.ok) {
+    const rawEditor = typeof res.data.editor === 'string' ? res.data.editor.trim() : '';
+    return { ok: true, editor: rawEditor || 'Editor' };
+  }
+
+  // Fallback while Code.gs still serves verifyTestPageAccess before authCheck is deployed
+  if (isUnknownActionError(res.error)) {
+    const legacy = await callGasAction('verifyTestPageAccess', { passcode });
+    if (!legacy.ok) {
+      return { ok: false, error: legacy.error };
+    }
+    const rawEditor = typeof legacy.data.editor === 'string' ? legacy.data.editor.trim() : '';
+    return { ok: true, editor: rawEditor || 'Owner' };
+  }
+
+  return { ok: false, error: res.error };
+}
+
 export async function verifyPasscodeAction(
   passcode: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const res = await callGasAction('verifyTestPageAccess', { passcode });
-  if (!res.ok) {
-    return { ok: false, error: res.error };
-  }
-  return { ok: true };
+): Promise<{ ok: true; editor: string } | { ok: false; error: string }> {
+  return authCheckAction(passcode);
 }
 
 export async function listReorderLinksAction(): Promise<
@@ -263,3 +282,98 @@ export async function saveTestCardsAction(
 
   return { ok: true, cards: normalizeTestCards(payload) };
 }
+
+export interface DoseCompletionRecord {
+  reportTimestamp: string;
+  stepNumber: number;
+  chemical: string;
+  amount: string;
+  completedAtISO: string;
+  completedBy?: string;
+  loggedAtISO?: string;
+}
+
+export interface DoseCompletionStepInput {
+  stepNumber: number;
+  chemical: string;
+  amount: string;
+  completedAtISO: string | null;
+}
+
+export function normalizeDoseCompletions(raw: unknown): DoseCompletionRecord[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const reportTimestamp = String(
+        item.reportTimestamp ?? item.Report_Timestamp ?? item.report_timestamp ?? ''
+      ).trim();
+      const rawStep = item.stepNumber ?? item.Step_Number ?? item.step_number;
+      const stepNumber = typeof rawStep === 'number' ? rawStep : parseInt(String(rawStep ?? ''), 10);
+      const chemical = String(
+        item.chemical ?? item.Chemical_Name ?? item.chemical_name ?? ''
+      ).trim();
+      const amount = String(
+        item.amount ?? item.Dose_Amount ?? item.dose_amount ?? ''
+      ).trim();
+      const completedAtISO = String(
+        item.completedAtISO ?? item.Completed_At_ISO ?? item.completed_at_iso ?? ''
+      ).trim();
+      const completedBy = String(
+        item.completedBy ?? item.Completed_By ?? item.completed_by ?? item.editor ?? ''
+      ).trim();
+      const loggedAtISO = String(
+        item.loggedAtISO ?? item.Logged_At_ISO ?? item.logged_at_iso ?? ''
+      ).trim();
+
+      return {
+        reportTimestamp,
+        stepNumber,
+        chemical,
+        amount,
+        completedAtISO,
+        ...(completedBy ? { completedBy } : {}),
+        ...(loggedAtISO ? { loggedAtISO } : {}),
+      };
+    })
+    .filter(
+      (item) =>
+        Boolean(item.reportTimestamp) &&
+        Number.isFinite(item.stepNumber) &&
+        item.stepNumber > 0 &&
+        Boolean(item.completedAtISO)
+    );
+}
+
+export async function markDoseCompleteAction(params: {
+  passcode: string;
+  reportTimestamp: string;
+  steps: DoseCompletionStepInput[];
+}): Promise<
+  | { ok: true; editor?: string; completions: DoseCompletionRecord[] | null }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const res = await callGasAction('markDoseComplete', {
+    passcode: params.passcode,
+    reportTimestamp: params.reportTimestamp,
+    steps: JSON.stringify(params.steps),
+  });
+
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+
+  const rawCompletions =
+    (res.data as { completions?: unknown; doseCompletions?: unknown }).completions ??
+    (res.data as { doseCompletions?: unknown }).doseCompletions;
+  const editor = typeof res.data.editor === 'string' ? res.data.editor.trim() : undefined;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    completions: Array.isArray(rawCompletions) ? normalizeDoseCompletions(rawCompletions) : null,
+  };
+}
+

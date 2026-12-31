@@ -61,29 +61,29 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'report',
     title: 'Latest Report',
     summary:
-      'Displays the most recent WaterGuru Cloud reading and highlighted dosing steps for your 13,440-gallon pool. Use Show Paused in the legend bar to toggle out-of-season/paused cards and the inactive Season card, tap any circular i icon or Instructions button for guidance details, and use Refresh Data in the bottom footer to pull the newest reading on demand.',
+      'Displays the most recent WaterGuru Cloud reading and highlighted dosing steps for your 13,440-gallon pool in Las Vegas local time (PST/PDT). Mark individual steps—or all steps at once—complete with an editable Pacific Time timestamp (passcode-gated), watch for the Post-Dose Mixing Window banner, toggle Show Paused in the legend bar, and tap any circular i icon or Instructions button for guidance details.',
     actionLabel: 'Open Latest Report',
     targetTab: 'report',
     keywords:
-      'latest report dosing refresh waterguru reading 13440 gallons show paused instructions season safeguard info',
+      'latest report dosing refresh waterguru reading 13440 gallons show paused instructions season safeguard info mark complete mixing window pacific time pst pdt',
   },
   {
     id: 'charts',
     title: 'Pool Health Charts',
     summary:
-      'Interactive time-series charts for Free Chlorine, pH, LSI, Alkalinity, Calcium Hardness, CYA, Water Temperature, and Skimmer Flow. Filter by 30D–365D or All, switch Winter/Summer FC bands, and hover any point for exact readings.',
+      'Interactive time-series charts for Free Chlorine, pH, LSI, Alkalinity, Calcium Hardness, CYA, Water Temperature, and Skimmer Flow—all formatted in Las Vegas local time (PST/PDT). Filter by 30D–365D or All, switch Winter/Summer FC bands, and hover any point for exact readings.',
     actionLabel: 'Open Charts',
     targetTab: 'charts',
-    keywords: 'charts graphs trend history target band window winter summer svg',
+    keywords: 'charts graphs trend history target band window winter summer svg pacific time pst pdt',
   },
   {
     id: 'sheet',
     title: 'Logger Sheet',
     summary:
-      'Read-only table of logged WaterGuru Cloud readings sorted newest first, including status flags for Low Flow or Suspicious readings and a direct link to open the full Google Sheet.',
+      'Read-only table of logged WaterGuru Cloud readings sorted newest first in Las Vegas local time (PST/PDT), including Low Flow/Suspicious flags, green Dosed completion pill badges, and a direct link to open the full Google Sheet.',
     actionLabel: 'Open Logger Sheet',
     targetTab: 'sheet',
-    keywords: 'logger sheet spreadsheet table history log read only',
+    keywords: 'logger sheet spreadsheet table history log read only dosed badge pacific time pst pdt',
   },
   {
     id: 'reorder',
@@ -171,9 +171,9 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-passcode-location',
     category: 'editing',
-    question: 'Where is the owner passcode stored and how does it work?',
+    question: 'Where are the editor passcodes stored and how does unlock work?',
     answer:
-      'A single shared passcode is stored in your Google Apps Script project under Project Settings → Script Properties. Both Quick Reorder editing and the Test Page verify against that same backend property. Your verified passcode stays in page memory only while the tab is open—never in browser storage—and clears automatically when you lock the Test Page, close the tab, or encounter an authorization error.',
+      'Named editor passcodes (Dave and Tim) are stored in your Google Apps Script project under Project Settings → Script Properties as a JSON map in EDITOR_PASSCODES. The unlock form supports Safari and iOS iCloud Keychain with Touch ID / Face ID autofill. Once unlocked, your session stays active in tab-scoped sessionStorage across page reloads and tab switches until you close the browser tab or click Lock (Dave) / Lock (Tim) in the top header.',
   },
   {
     id: 'faq-edit-reorder',

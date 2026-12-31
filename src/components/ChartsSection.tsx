@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { formatPoolShortDate, formatPoolTimestamp } from '../utils/time';
 import { PrintButton } from './PrintButton';
 
 export interface ChartPoint {
@@ -406,7 +407,7 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
               fontSize="11"
               fill="#64748b"
             >
-              {points[idx].shortDate}
+              {formatPoolShortDate(points[idx].ts, points[idx].shortDate)}
             </text>
           ))}
         </svg>
@@ -415,7 +416,7 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
       <div className="cw-chart-readout">
         {hoveredPoint ? (
           <>
-            <strong>{hoveredPoint.label}</strong>
+            <strong>{formatPoolTimestamp(hoveredPoint.ts, hoveredPoint.label)}</strong>
             <span>
               {cfg.series
                 .map(
@@ -574,14 +575,22 @@ export function ChartsSection({ chartRows, poolName }: ChartsSectionProps) {
   }, [filteredPoints, selectedFcMode, targets]);
 
   const latestShortDate =
-    filteredPoints.length > 0 ? filteredPoints[filteredPoints.length - 1].shortDate : '';
+    filteredPoints.length > 0
+      ? formatPoolShortDate(
+          filteredPoints[filteredPoints.length - 1].ts,
+          filteredPoints[filteredPoints.length - 1].shortDate
+        )
+      : '';
 
   return (
     <div className="cw-sheet-wrap">
       <div className="header">
         <div>
           <h1>Pool Health Charts</h1>
-          <p>{poolName} &middot; Interactive time-series charts rendered from your WaterGuru log</p>
+          <p>
+            {poolName} &middot; Interactive time-series charts rendered from your WaterGuru log
+            (Las Vegas time, PST/PDT)
+          </p>
         </div>
         <div className="cw-header-actions">
           <span className="readonly-pill">Interactive SVG + Target Bands</span>

@@ -13,12 +13,29 @@ import {
   type ChartPoint,
   type ChartRowsPayload,
 } from './components/ChartsSection';
+import {
+  MarkAllCompleteButton,
+  MarkAllCompleteForm,
+  MixingWindowBanner,
+  StepCompletionControl,
+  type ParsedDosingStep,
+} from './components/DoseCompletionControls';
 import { HelpSection } from './components/HelpSection';
 import { LoggerSheetSection } from './components/LoggerSheetSection';
+import { PasscodeModal } from './components/PortalModals';
 import { PrintButton } from './components/PrintButton';
 import { QuickReorderSection } from './components/QuickReorderSection';
 import { TestPageSection } from './components/TestPageSection';
-import { normalizeReorderLinks, type ReorderLinkItem } from './services/reorderApi';
+import {
+  isAuthFailureError,
+  markDoseCompleteAction,
+  normalizeDoseCompletions,
+  normalizeReorderLinks,
+  verifyPasscodeAction,
+  type DoseCompletionRecord,
+  type DoseCompletionStepInput,
+  type ReorderLinkItem,
+} from './services/reorderApi';
 import {
   sanitizeReportHtml,
   scaleReportTo13440Gallons,
@@ -26,6 +43,19 @@ import {
   tagInactiveCardBars,
   toSafeHttpUrl,
 } from './utils/sanitize';
+import {
+  clearEditorSession,
+  loadEditorSession,
+  saveEditorSession,
+  type EditorSession,
+} from './utils/editorSession';
+import {
+  formatPoolDayKey,
+  formatPoolTimestamp,
+  parseTimestampMs,
+  toPacificDateTimeLocalValue,
+  toPacificISOString,
+} from './utils/time';
 
 type TabName =
   | 'report'
@@ -50,6 +80,8 @@ interface PortalData {
   testPageUrl?: string;
   sheetUrl?: string;
   uploadFormUrl?: string;
+  completions?: unknown;
+  doseCompletions?: unknown;
 }
 
 interface PortalResponse {
@@ -59,6 +91,96 @@ interface PortalResponse {
   chartRows?: ChartRowsPayload;
   reorderLinks?: unknown;
   reorder_links?: unknown;
+  completions?: unknown;
+  doseCompletions?: unknown;
+}
+
+const DOSE_COMPLETIONS_STORAGE_KEY = 'cw_dose_completions_v1';
+const MIXING_WINDOW_MS = 4 * 60 * 60 * 1000;
+const REPORT_MATCH_TOLERANCE_MS = 5 * 60 * 1000;
+
+function loadCachedCompletions(): DoseCompletionRecord[] {
+  try {
+    const raw = window.localStorage.getItem(DOSE_COMPLETIONS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeDoseCompletions(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedCompletions(records: DoseCompletionRecord[]): void {
+  try {
+    window.localStorage.setItem(DOSE_COMPLETIONS_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
+}
+
+function matchesReportTimestamp(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a.trim() === b.trim()) return true;
+  const aMs = parseTimestampMs(a);
+  const bMs = parseTimestampMs(b);
+  return aMs !== null && bMs !== null && Math.abs(aMs - bMs) <= REPORT_MATCH_TOLERANCE_MS;
+}
+
+function extractReportReadingMs(
+  sanitizedHtml: string,
+  points: ChartPoint[] | undefined,
+  latestReportDate?: string
+): number | null {
+  const wgMatch = sanitizedHtml.match(/WaterGuru\s+Cloud\s*:\s*([^<]+)/i);
+  if (wgMatch) {
+    const parsed = parseTimestampMs(wgMatch[1].replace(/\s+/g, ' ').trim());
+    if (parsed !== null) return parsed;
+  }
+  if (points && points.length > 0) {
+    let maxTs = -Infinity;
+    for (const pt of points) {
+      if (typeof pt.ts === 'number' && Number.isFinite(pt.ts) && pt.ts > maxTs) {
+        maxTs = pt.ts;
+      }
+    }
+    if (Number.isFinite(maxTs) && maxTs > 0) return maxTs;
+  }
+  return parseTimestampMs(latestReportDate);
+}
+
+function applyStepCompletionUpdates(
+  existing: DoseCompletionRecord[],
+  reportTimestamp: string,
+  updates: DoseCompletionStepInput[],
+  completedBy: string
+): DoseCompletionRecord[] {
+  const updatedStepNumbers = new Set(updates.map((u) => u.stepNumber));
+  const kept = existing.filter(
+    (rec) =>
+      !(
+        matchesReportTimestamp(rec.reportTimestamp, reportTimestamp) &&
+        updatedStepNumbers.has(rec.stepNumber)
+      )
+  );
+  const loggedAtISO = toPacificISOString(new Date()) ?? new Date().toISOString();
+  const additions: DoseCompletionRecord[] = updates
+    .filter((u): u is DoseCompletionStepInput & { completedAtISO: string } =>
+      Boolean(u.completedAtISO)
+    )
+    .map((u) => ({
+      reportTimestamp,
+      stepNumber: u.stepNumber,
+      chemical: u.chemical,
+      amount: u.amount,
+      completedAtISO: u.completedAtISO,
+      ...(completedBy ? { completedBy } : {}),
+      loggedAtISO,
+    }));
+  return [...kept, ...additions];
+}
+
+interface MountedStepSlot extends ParsedDosingStep {
+  slotEl: HTMLElement;
+  cardEl: HTMLElement;
 }
 
 const GAS_HOST = 'script.google.com';
@@ -87,7 +209,7 @@ function computeSeasonStats(points: ChartPoint[] | undefined): {
   const byDay = new Map<string, { ts: number; tempF: number }>();
   for (const pt of points) {
     if (typeof pt.tempF !== 'number' || !Number.isFinite(pt.tempF)) continue;
-    const key = pt.shortDate || String(pt.ts);
+    const key = formatPoolDayKey(pt.ts, pt.shortDate || String(pt.ts));
     const existing = byDay.get(key);
     if (!existing || pt.ts > existing.ts) {
       byDay.set(key, { ts: pt.ts, tempF: pt.tempF });
@@ -332,14 +454,272 @@ export default function App() {
   const reportContainerRef = useRef<HTMLDivElement | null>(null);
   const currentTabRef = useRef<TabName>('report');
   const retryTimerRef = useRef<number | null>(null);
+
+  // Named editor session persisted in tab-scoped sessionStorage until tab closes or Lock is clicked
+  const [editorSession, setEditorSession] = useState<EditorSession | null>(() =>
+    loadEditorSession()
+  );
+
+  // Dose completion state
+  const [doseCompletions, setDoseCompletions] = useState<DoseCompletionRecord[]>(() =>
+    loadCachedCompletions()
+  );
+  const [currentReportTimestamp, setCurrentReportTimestamp] = useState<string>('');
+  const [latestReadingMs, setLatestReadingMs] = useState<number | null>(null);
+  const [isSavingDose, setIsSavingDose] = useState<boolean>(false);
+  const [doseStatusMsg, setDoseStatusMsg] = useState<{ text: string; isError: boolean } | null>(
+    null
+  );
+  const [isMarkAllOpen, setIsMarkAllOpen] = useState<boolean>(false);
+  const [markAllInitialVal, setMarkAllInitialVal] = useState<string>(() =>
+    toPacificDateTimeLocalValue(new Date())
+  );
+  const [passcodeModalOpen, setPasscodeModalOpen] = useState<boolean>(false);
+  const passcodeResolverRef = useRef<((session: EditorSession | null) => void) | null>(null);
+
+  const handleUnlockSession = useCallback((session: EditorSession) => {
+    saveEditorSession(session);
+    setEditorSession(session);
+  }, []);
+
+  const handleLockSession = useCallback(() => {
+    clearEditorSession();
+    setEditorSession(null);
+    setIsMarkAllOpen(false);
+  }, []);
+
   const [legendToggleSlot, setLegendToggleSlot] = useState<HTMLElement | null>(null);
+  const [mixingWindowSlot, setMixingWindowSlot] = useState<HTMLElement | null>(null);
+  const [markAllSlot, setMarkAllSlot] = useState<HTMLElement | null>(null);
+  const [markAllFormSlot, setMarkAllFormSlot] = useState<HTMLElement | null>(null);
+  const [stepSlots, setStepSlots] = useState<MountedStepSlot[]>([]);
 
   const reportMarkup = useMemo(() => ({ __html: reportHtml }), [reportHtml]);
 
   useLayoutEffect(() => {
-    const slot = reportContainerRef.current?.querySelector<HTMLElement>('#cw-legend-toggle-slot') ?? null;
-    setLegendToggleSlot(slot);
+    const root = reportContainerRef.current;
+    setLegendToggleSlot(root?.querySelector<HTMLElement>('#cw-legend-toggle-slot') ?? null);
+    setMixingWindowSlot(root?.querySelector<HTMLElement>('#cw-mixing-window-slot') ?? null);
+    setMarkAllSlot(root?.querySelector<HTMLElement>('#cw-dosing-all-slot') ?? null);
+    setMarkAllFormSlot(root?.querySelector<HTMLElement>('#cw-dosing-all-form-slot') ?? null);
+
+    if (!root) {
+      setStepSlots([]);
+      return;
+    }
+
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('.cw-dosing-card'));
+    const discovered: MountedStepSlot[] = [];
+    for (const cardEl of cards) {
+      const slotEl = cardEl.querySelector<HTMLElement>('.cw-dosing-complete-slot');
+      const stepNumber = parseInt(cardEl.getAttribute('data-step-number') || '', 10);
+      if (!slotEl || !Number.isFinite(stepNumber) || stepNumber <= 0) continue;
+      discovered.push({
+        slotEl,
+        cardEl,
+        stepNumber,
+        chemical: cardEl.getAttribute('data-chemical') || `Step ${stepNumber}`,
+        amount: cardEl.getAttribute('data-amount') || '',
+      });
+    }
+    setStepSlots(discovered);
   }, [reportHtml, hasLoadedReport]);
+
+  const currentReportCompletionsByStep = useMemo(() => {
+    const map = new Map<number, DoseCompletionRecord>();
+    if (!currentReportTimestamp) return map;
+    for (const rec of doseCompletions) {
+      if (matchesReportTimestamp(rec.reportTimestamp, currentReportTimestamp)) {
+        map.set(rec.stepNumber, rec);
+      }
+    }
+    return map;
+  }, [doseCompletions, currentReportTimestamp]);
+
+  // Sync visual completed highlight on each dosing step card DOM node
+  useEffect(() => {
+    for (const slot of stepSlots) {
+      const isDone = currentReportCompletionsByStep.has(slot.stepNumber);
+      slot.cardEl.classList.toggle('cw-dosing-card-completed', isDone);
+    }
+  }, [stepSlots, currentReportCompletionsByStep]);
+
+  const promptForEditorSession = useCallback((): Promise<EditorSession | null> => {
+    return new Promise((resolve) => {
+      passcodeResolverRef.current = resolve;
+      setPasscodeModalOpen(true);
+    });
+  }, []);
+
+  const ensureEditorSession = useCallback(async (): Promise<EditorSession | null> => {
+    if (editorSession?.passcode) {
+      return editorSession;
+    }
+    const verified = await promptForEditorSession();
+    if (verified) {
+      handleUnlockSession(verified);
+    }
+    return verified;
+  }, [editorSession, handleUnlockSession, promptForEditorSession]);
+
+  const handleRequestUnlock = useCallback(async (): Promise<boolean> => {
+    const session = await ensureEditorSession();
+    return Boolean(session);
+  }, [ensureEditorSession]);
+
+  const handleReportPasscodeSuccess = useCallback((passcode: string, editor: string) => {
+    setPasscodeModalOpen(false);
+    passcodeResolverRef.current?.({ passcode, editor });
+    passcodeResolverRef.current = null;
+  }, []);
+
+  const handleReportPasscodeCancel = useCallback(() => {
+    setPasscodeModalOpen(false);
+    passcodeResolverRef.current?.(null);
+    passcodeResolverRef.current = null;
+  }, []);
+
+  const submitDoseCompletionUpdates = useCallback(
+    async (updates: DoseCompletionStepInput[]): Promise<boolean> => {
+      if (!currentReportTimestamp || updates.length === 0) {
+        return false;
+      }
+
+      const session = await ensureEditorSession();
+      if (!session) {
+        return false;
+      }
+
+      const previous = doseCompletions;
+      const optimistic = applyStepCompletionUpdates(
+        previous,
+        currentReportTimestamp,
+        updates,
+        session.editor
+      );
+      setDoseCompletions(optimistic);
+      saveCachedCompletions(optimistic);
+      setIsSavingDose(true);
+      setDoseStatusMsg(null);
+
+      const res = await markDoseCompleteAction({
+        passcode: session.passcode,
+        reportTimestamp: currentReportTimestamp,
+        steps: updates,
+      });
+
+      setIsSavingDose(false);
+
+      if (res.ok) {
+        if (res.editor && res.editor !== session.editor) {
+          handleUnlockSession({ passcode: session.passcode, editor: res.editor });
+        }
+        const authoritative = res.completions ?? optimistic;
+        setDoseCompletions(authoritative);
+        saveCachedCompletions(authoritative);
+        return true;
+      }
+
+      if (res.notDeployed) {
+        setDoseStatusMsg({
+          text: `Saved in this browser (${session.editor}) — deploy markDoseComplete in Apps Script to sync to Google Sheets.`,
+          isError: false,
+        });
+        return true;
+      }
+
+      if (isAuthFailureError(res.error)) {
+        handleLockSession();
+      }
+      setDoseCompletions(previous);
+      saveCachedCompletions(previous);
+      setDoseStatusMsg({ text: res.error || 'Unable to save dose completion.', isError: true });
+      return false;
+    },
+    [
+      currentReportTimestamp,
+      doseCompletions,
+      ensureEditorSession,
+      handleLockSession,
+      handleUnlockSession,
+    ]
+  );
+
+  const handleSaveSingleStep = useCallback(
+    async (step: ParsedDosingStep, completedAtISO: string): Promise<boolean> => {
+      return submitDoseCompletionUpdates([
+        {
+          stepNumber: step.stepNumber,
+          chemical: step.chemical,
+          amount: step.amount,
+          completedAtISO,
+        },
+      ]);
+    },
+    [submitDoseCompletionUpdates]
+  );
+
+  const handleUndoSingleStep = useCallback(
+    async (step: ParsedDosingStep): Promise<boolean> => {
+      return submitDoseCompletionUpdates([
+        {
+          stepNumber: step.stepNumber,
+          chemical: step.chemical,
+          amount: step.amount,
+          completedAtISO: null,
+        },
+      ]);
+    },
+    [submitDoseCompletionUpdates]
+  );
+
+  const handleSaveAllSteps = useCallback(
+    async (completedAtISO: string): Promise<boolean> => {
+      const updates: DoseCompletionStepInput[] = stepSlots.map((slot) => ({
+        stepNumber: slot.stepNumber,
+        chemical: slot.chemical,
+        amount: slot.amount,
+        completedAtISO,
+      }));
+      const ok = await submitDoseCompletionUpdates(updates);
+      if (ok) {
+        setIsMarkAllOpen(false);
+      }
+      return ok;
+    },
+    [stepSlots, submitDoseCompletionUpdates]
+  );
+
+  const mixingWindowInfo = useMemo(() => {
+    if (doseCompletions.length === 0) return null;
+    let best: { completedMs: number; completedAtISO: string; completedBy?: string } | null = null;
+
+    for (const rec of doseCompletions) {
+      const completedMs = parseTimestampMs(rec.completedAtISO);
+      if (completedMs === null) continue;
+
+      const readingWithin4h =
+        latestReadingMs !== null &&
+        latestReadingMs >= completedMs &&
+        latestReadingMs - completedMs <= MIXING_WINDOW_MS;
+
+      if (!readingWithin4h) continue;
+
+      if (!best || completedMs > best.completedMs) {
+        best = {
+          completedMs,
+          completedAtISO: rec.completedAtISO,
+          completedBy: rec.completedBy,
+        };
+      }
+    }
+
+    if (!best) return null;
+    return {
+      completedAtISO: best.completedAtISO,
+      completedBy: best.completedBy,
+    };
+  }, [doseCompletions, latestReadingMs]);
 
   const handleReportClick = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
@@ -407,22 +787,51 @@ export default function App() {
           setPoolSubtitle(p.poolName + ' \u00b7 ' + formatPoolGallons(p.volumeGallons) + ' gal');
         }
 
+        const normalizedReportDate = p.latestReportDate
+          ? formatPoolTimestamp(p.latestReportDate, p.latestReportDate)
+          : '';
         setReportMeta(
           (p.latestReportName || 'Latest Report') +
-            (p.latestReportDate ? ' \u00b7 ' + p.latestReportDate : '')
+            (normalizedReportDate ? ' \u00b7 ' + normalizedReportDate : '')
         );
         const seasonStats = computeSeasonStats(data.chartRows?.points);
-        setReportHtml(
-          p.latestReportHtml
-            ? tagInactiveCardBars(
-                scaleReportTo13440Gallons(
-                  stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
-                ),
-                seasonStats
-              )
-            : ''
-        );
+        const processedHtml = p.latestReportHtml
+          ? tagInactiveCardBars(
+              scaleReportTo13440Gallons(
+                stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
+              ),
+              seasonStats
+            )
+          : '';
+        setReportHtml(processedHtml);
         setHasLoadedReport(true);
+
+        const readingMs = extractReportReadingMs(
+          processedHtml,
+          data.chartRows?.points,
+          p.latestReportDate
+        );
+        setLatestReadingMs(readingMs);
+        setCurrentReportTimestamp(
+          (readingMs !== null ? toPacificISOString(readingMs) : null) ||
+            normalizedReportDate ||
+            ''
+        );
+
+        const rawBackendCompletions =
+          data.completions ??
+          data.doseCompletions ??
+          p.completions ??
+          p.doseCompletions;
+        if (Array.isArray(rawBackendCompletions)) {
+          const normalized = normalizeDoseCompletions(rawBackendCompletions);
+          setDoseCompletions(normalized);
+          saveCachedCompletions(normalized);
+        } else {
+          setDoseCompletions(loadCachedCompletions());
+        }
+        setDoseStatusMsg(null);
+        setIsMarkAllOpen(false);
 
         setChartRows(data.chartRows ?? null);
         setSheetUrl(toSafeHttpUrl(p.sheetUrl));
@@ -489,14 +898,7 @@ export default function App() {
     test: 'Test & Diagnostics',
     help: 'Help & Reference',
   };
-  const formatPrintTimestamp = () =>
-    new Date().toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+  const formatPrintTimestamp = () => formatPoolTimestamp(new Date());
   const [printTimestamp, setPrintTimestamp] = useState<string>(formatPrintTimestamp);
 
   useEffect(() => {
@@ -622,6 +1024,17 @@ export default function App() {
             >
               Help
             </button>
+            {editorSession ? (
+              <button
+                type="button"
+                id="cw-lock-session-btn"
+                className="cw-nav-btn cw-lock-session-btn"
+                onClick={handleLockSession}
+                title={`Signed in as ${editorSession.editor}. Click to lock session.`}
+              >
+                Lock ({editorSession.editor})
+              </button>
+            ) : null}
           </nav>
         </div>
       </header>
@@ -657,6 +1070,9 @@ export default function App() {
             poolName={poolName}
             initialTestMode={initialTestMode}
             isActive={activeView === 'test'}
+            editorSession={editorSession}
+            onUnlockSession={handleUnlockSession}
+            onLockSession={handleLockSession}
           />
         </section>
 
@@ -664,13 +1080,25 @@ export default function App() {
           id="view-sheet"
           className={`cw-view${activeView === 'sheet' ? ' active' : ''}`}
         >
-          <LoggerSheetSection points={chartRows?.points ?? []} sheetUrl={sheetUrl} />
+          <LoggerSheetSection
+            points={chartRows?.points ?? []}
+            sheetUrl={sheetUrl}
+            completions={doseCompletions}
+          />
         </section>
 
         <section
           id="view-report"
           className={`cw-view${activeView === 'report' ? ' active' : ''}`}
         >
+          {doseStatusMsg && (
+            <div
+              role="status"
+              className={`cw-status-banner cw-dose-top-status${doseStatusMsg.isError ? ' error' : ''}`}
+            >
+              {doseStatusMsg.text}
+            </div>
+          )}
           {hasLoadedReport && reportHtml ? (
             <>
               <div
@@ -680,6 +1108,65 @@ export default function App() {
                 onClick={handleReportClick}
                 dangerouslySetInnerHTML={reportMarkup}
               />
+              {mixingWindowSlot && mixingWindowInfo
+                ? createPortal(
+                    <MixingWindowBanner
+                      completedAtISO={mixingWindowInfo.completedAtISO}
+                      completedBy={mixingWindowInfo.completedBy}
+                    />,
+                    mixingWindowSlot
+                  )
+                : null}
+              {markAllSlot && stepSlots.length >= 2
+                ? createPortal(
+                    <MarkAllCompleteButton
+                      allCompleted={stepSlots.every((slot) =>
+                        currentReportCompletionsByStep.has(slot.stepNumber)
+                      )}
+                      isOpen={isMarkAllOpen}
+                      isBusy={isSavingDose}
+                      onToggleOpen={() => {
+                        void (async () => {
+                          if (!isMarkAllOpen && !editorSession) {
+                            const unlocked = await handleRequestUnlock();
+                            if (!unlocked) return;
+                          }
+                          setMarkAllInitialVal(toPacificDateTimeLocalValue(new Date()));
+                          setIsMarkAllOpen((prev) => !prev);
+                        })();
+                      }}
+                    />,
+                    markAllSlot
+                  )
+                : null}
+              {markAllFormSlot && isMarkAllOpen && editorSession && stepSlots.length >= 2
+                ? createPortal(
+                    <MarkAllCompleteForm
+                      stepCount={stepSlots.length}
+                      initialValue={markAllInitialVal}
+                      isBusy={isSavingDose}
+                      statusMessage={doseStatusMsg}
+                      onSaveAll={handleSaveAllSteps}
+                      onCancel={() => setIsMarkAllOpen(false)}
+                    />,
+                    markAllFormSlot
+                  )
+                : null}
+              {stepSlots.map((slot) =>
+                createPortal(
+                  <StepCompletionControl
+                    key={`${currentReportTimestamp}-step-${slot.stepNumber}`}
+                    step={slot}
+                    completion={currentReportCompletionsByStep.get(slot.stepNumber)}
+                    isUnlocked={Boolean(editorSession)}
+                    isBusy={isSavingDose}
+                    onRequestUnlock={handleRequestUnlock}
+                    onSave={handleSaveSingleStep}
+                    onUndo={handleUndoSingleStep}
+                  />,
+                  slot.slotEl
+                )
+              )}
               {legendToggleSlot
                 ? createPortal(
                     <button
@@ -1360,6 +1847,9 @@ export default function App() {
             links={reorderLinks}
             isActive={activeView === 'reorder'}
             onLinksChange={setReorderLinks}
+            editorSession={editorSession}
+            onUnlockSession={handleUnlockSession}
+            onLockSession={handleLockSession}
           />
         </section>
 
@@ -1370,6 +1860,15 @@ export default function App() {
           <HelpSection onNavigateTab={(tab) => showTab(tab)} />
         </section>
       </main>
+
+      <PasscodeModal
+        open={passcodeModalOpen}
+        title="Owner Passcode Required"
+        description="Enter your ClearWater passcode to log completed dosing steps."
+        onVerify={verifyPasscodeAction}
+        onSuccess={handleReportPasscodeSuccess}
+        onCancel={handleReportPasscodeCancel}
+      />
     </>
   );
 }
