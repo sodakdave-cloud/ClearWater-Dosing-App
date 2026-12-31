@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { ChevronRight, Terminal } from 'lucide-react';
 import {
   isAuthFailureError,
   isForbiddenAdminError,
@@ -271,7 +271,12 @@ export function TestPageSection({
   const [outputLog, setOutputLog] = useState(
     'Select any test button below to execute it on the server and view the result.'
   );
-  const [isTerminalExpanded, setIsTerminalExpanded] = useState(false);
+  const [isTerminalVisible, setIsTerminalVisible] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  const toggleGroup = useCallback((title: string) => {
+    setOpenGroups((prev) => ({ ...prev, [title]: !prev[title] }));
+  }, []);
 
   // Test cards state + Edit mode (Edit Projects pattern)
   const [cards, setCards] = useState<TestCardItem[]>(() => loadCachedCards());
@@ -687,35 +692,9 @@ export function TestPageSection({
       <div className="cw-test-header">
         <div className="cw-card-header-row">
           <div>
-            <h1>Tools</h1>
+            <h1>Tools &amp; Simulator</h1>
             <p>{poolName} &middot; Admin diagnostics &amp; sandbox simulator</p>
           </div>
-          {unlocked && (
-            <div className="cw-header-actions">
-              <button
-                type="button"
-                className="cw-btn-primary cw-test-edit-only"
-                onClick={openAddForm}
-              >
-                + Add Test Card
-              </button>
-              <button
-                type="button"
-                className="cw-sheet-open-btn cw-test-edit-only"
-                onClick={handleResetDefaults}
-              >
-                Reset Defaults
-              </button>
-              <button
-                type="button"
-                id="toggle-edit-tests-btn"
-                className="cw-sheet-open-btn"
-                onClick={toggleEditCards}
-              >
-                {isEditingCards ? 'Done Editing' : 'Edit Cards'}
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -724,7 +703,7 @@ export function TestPageSection({
           <h2 className="cw-lock-title">Admin Access Required</h2>
           <p className="cw-lock-note">
             You are signed in as <strong>{editorSession?.editor}</strong> (Dosing access). The
-            Tools page is restricted to Admins (Dave and Tim). You can mark
+            Tools &amp; Simulator page is restricted to Admins (Dave and Tim). You can mark
             dosing steps complete on the Dosing Report.
           </p>
           <div className="cw-role-notice-actions">
@@ -761,7 +740,7 @@ export function TestPageSection({
           <AuthSignInForm
             active={isActive && !unlocked && !isSignedInNonAdmin}
             adminOnly
-            submitLabel="Unlock Tools"
+            submitLabel="Unlock Tools & Simulator"
             onSuccess={(session) => {
               setLockError(null);
               onUnlockSession(session);
@@ -770,40 +749,81 @@ export function TestPageSection({
         </div>
       ) : (
         <div className="cw-test-panel">
-          <div className="cw-mode-bar">
-            <div className="cw-mode-info">
-              <span className={`cw-mode-badge ${testMode ? 'cw-mode-on' : 'cw-mode-off'}`}>
-                Test Mode: {testMode ? 'ON' : 'OFF'}
-              </span>
-              <span className="cw-mode-desc">
-                {testMode
-                  ? 'Emails and SMS route to test recipients only.'
-                  : 'Emails and SMS route to live recipients.'}
-              </span>
-            </div>
-            <div className="cw-mode-actions">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={testMode}
-                aria-label={testMode ? 'Disable Test Mode' : 'Enable Test Mode'}
-                title={
-                  testMode
-                    ? 'Click to disable Test Mode (route emails & SMS to live recipients)'
-                    : 'Click to enable Test Mode (route emails & SMS to test recipients only)'
-                }
-                className={`cw-mode-toggle${testMode ? ' is-on' : ''}`}
-                disabled={isRunning}
-                onClick={() => runTest(testMode ? 'disableTestMode' : 'enableTestMode')}
-              >
-                <span className="cw-mode-toggle-text">
-                  {testMode ? 'Test Mode On' : 'Test Mode Off'}
-                </span>
-                <span className="cw-mode-toggle-track" aria-hidden="true">
-                  <span className="cw-mode-toggle-thumb" />
-                </span>
-              </button>
-            </div>
+          <ReportSimulatorCard
+            poolName={poolName}
+            testMode={testMode}
+            isTestModeBusy={isRunning}
+            onToggleTestMode={(next) => runTest(next ? 'enableTestMode' : 'disableTestMode')}
+            onSendToLatestReport={onSendSandboxToReport}
+            onOpenSendEmail={onOpenSandboxEmail}
+            onSimulatedResult={({ modeLabel, result }) => {
+              setOutputTitle(`simulateWaterGuruReport() — ${modeLabel} (Dry-Run)`);
+              setRunStatus('ok');
+              setOutputLog(
+                JSON.stringify(
+                  {
+                    sandbox: true,
+                    writesToLogOrCharts: false,
+                    generatedAt: result.generatedAtLabel,
+                    status: result.overallStatus,
+                    headline: result.overallHeadline,
+                    activeSeason: result.activeSeason,
+                    coldGuardActive: result.coldGuardActive,
+                    lowFlowDetected: result.lowFlowDetected,
+                    values: result.parsedValues,
+                    recommendedSteps: result.steps.map((s) => ({
+                      step: s.stepNumber,
+                      chemical: s.chemical,
+                      amount: s.amount,
+                      paused: Boolean(s.pausedBySafeguard),
+                    })),
+                  },
+                  null,
+                  2
+                )
+              );
+            }}
+          />
+
+          <div className="cw-test-tools-bar">
+            <button
+              type="button"
+              className={`cw-refresh-btn cw-terminal-toggle-btn${isTerminalVisible ? ' is-active' : ''}`}
+              aria-expanded={isTerminalVisible}
+              onClick={() => setIsTerminalVisible((prev) => !prev)}
+            >
+              <Terminal size={14} aria-hidden="true" />
+              {isTerminalVisible ? 'Hide Terminal' : 'Show Terminal'}
+              {!isTerminalVisible && runStatus !== 'idle' && (
+                <span
+                  className={`cw-terminal-status-dot cw-terminal-dot-${runStatus}`}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              id="toggle-edit-tests-btn"
+              className={`cw-refresh-btn cw-test-edit-toggle-btn${isEditingCards ? ' is-active' : ''}`}
+              aria-pressed={isEditingCards}
+              onClick={toggleEditCards}
+            >
+              {isEditingCards ? 'Done Editing' : 'Edit Cards'}
+            </button>
+            <button
+              type="button"
+              className="cw-btn-primary cw-test-edit-only"
+              onClick={openAddForm}
+            >
+              + Add Test Card
+            </button>
+            <button
+              type="button"
+              className="cw-refresh-btn cw-test-edit-only"
+              onClick={handleResetDefaults}
+            >
+              Reset Defaults
+            </button>
           </div>
 
           {editStatusMsg && (
@@ -888,76 +908,59 @@ export function TestPageSection({
             </div>
           )}
 
-          <div className="cw-output-box">
-            <div className="cw-output-header">
-              <strong className="cw-output-title">{outputTitle}</strong>
-              <div className="cw-output-header-right">
-                <span className={`cw-status-pill cw-status-${runStatus}`}>{statusLabel}</span>
-                <button
-                  type="button"
-                  className="cw-output-expand-btn"
-                  aria-expanded={isTerminalExpanded}
-                  aria-label={
-                    isTerminalExpanded ? 'Collapse terminal output' : 'Expand terminal output'
-                  }
-                  title={
-                    isTerminalExpanded
-                      ? 'Collapse terminal to 2 lines'
-                      : 'Expand to view entire terminal output'
-                  }
-                  onClick={() => setIsTerminalExpanded((prev) => !prev)}
-                >
-                  {isTerminalExpanded ? (
-                    <Minimize2 size={14} aria-hidden="true" />
-                  ) : (
-                    <Maximize2 size={14} aria-hidden="true" />
-                  )}
-                </button>
+          {isTerminalVisible && (
+            <div className="cw-output-box">
+              <div className="cw-output-header">
+                <strong className="cw-output-title">{outputTitle}</strong>
+                <div className="cw-output-header-right">
+                  <span className={`cw-status-pill cw-status-${runStatus}`}>{statusLabel}</span>
+                  <button
+                    type="button"
+                    className="cw-output-hide-btn"
+                    aria-label="Hide terminal"
+                    onClick={() => setIsTerminalVisible(false)}
+                  >
+                    Hide
+                  </button>
+                </div>
               </div>
+              <pre className="cw-output-log">{outputLog}</pre>
             </div>
-            <pre className={`cw-output-log${isTerminalExpanded ? ' expanded' : ''}`}>
-              {outputLog}
-            </pre>
-          </div>
+          )}
 
-          <ReportSimulatorCard
-            poolName={poolName}
-            onSendToLatestReport={onSendSandboxToReport}
-            onOpenSendEmail={onOpenSandboxEmail}
-            onSimulatedResult={({ modeLabel, result }) => {
-              setOutputTitle(`simulateWaterGuruReport() — ${modeLabel} (Dry-Run)`);
-              setRunStatus('ok');
-              setOutputLog(
-                JSON.stringify(
-                  {
-                    sandbox: true,
-                    writesToLogOrCharts: false,
-                    generatedAt: result.generatedAtLabel,
-                    status: result.overallStatus,
-                    headline: result.overallHeadline,
-                    activeSeason: result.activeSeason,
-                    coldGuardActive: result.coldGuardActive,
-                    lowFlowDetected: result.lowFlowDetected,
-                    values: result.parsedValues,
-                    recommendedSteps: result.steps.map((s) => ({
-                      step: s.stepNumber,
-                      chemical: s.chemical,
-                      amount: s.amount,
-                      paused: Boolean(s.pausedBySafeguard),
-                    })),
-                  },
-                  null,
-                  2
-                )
-              );
-            }}
-          />
-
-          {groupedCards.map((group) => (
-            <div key={group.title}>
-              <h2 className="cw-test-section-title">{group.title}</h2>
-              <div className="cw-test-grid">
-                {group.items.map(({ card, globalIndex }) => {
+          <div className="cw-test-groups-list">
+            {groupedCards.map((group) => {
+              const isGroupOpen = Boolean(openGroups[group.title]);
+              return (
+                <div
+                  key={group.title}
+                  className={`cw-test-group${isGroupOpen ? ' is-open' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="cw-test-group-toggle"
+                    aria-expanded={isGroupOpen}
+                    onClick={() => toggleGroup(group.title)}
+                    onDragOver={(e) => {
+                      if (!isEditingCards || !draggedId || isGroupOpen) return;
+                      e.preventDefault();
+                      setOpenGroups((prev) => ({ ...prev, [group.title]: true }));
+                    }}
+                  >
+                    <span className="cw-test-group-toggle-left">
+                      <ChevronRight
+                        size={16}
+                        aria-hidden="true"
+                        className="cw-test-group-chevron"
+                      />
+                      <span className="cw-test-section-title">{group.title}</span>
+                    </span>
+                    <span className="cw-test-group-count">{group.items.length}</span>
+                  </button>
+                  {isGroupOpen && (
+                    <div className="cw-test-group-body">
+                      <div className="cw-test-grid">
+                        {group.items.map(({ card, globalIndex }) => {
                   const isDragging = draggedId === card.id;
                   const isDropBefore =
                     dropTarget?.id === card.id && !dropTarget.after && draggedId !== card.id;
@@ -1061,10 +1064,14 @@ export function TestPageSection({
                       </div>
                     </div>
                   );
-                })}
-              </div>
-            </div>
-          ))}
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

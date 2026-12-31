@@ -256,7 +256,7 @@ export function buildSimulatedProductionReportHtml(
     }
     if (reasons.length === 0) {
       reasons.push(
-        'Manual Suspicious Data flag enabled in the Tools simulator.'
+        'Manual Suspicious Data flag enabled in Tools & Simulator.'
       );
     }
 

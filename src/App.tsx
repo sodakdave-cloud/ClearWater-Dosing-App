@@ -1760,7 +1760,7 @@ export default function App() {
     maintenance: 'Maintenance',
     sheet: 'WaterGuru Log',
     reorder: 'Reorder Consumables',
-    test: 'Tools',
+    test: 'Tools & Simulator',
     help: 'Help & Reference',
   };
   const formatPrintTimestamp = () => formatPoolTimestamp(new Date());
@@ -1817,7 +1817,7 @@ export default function App() {
                 title={
                   editorSession
                     ? `${editorSession.editor} (${formatRoleLabel(editorSession.role)})`
-                    : 'Account menu — Sign In or open Tools'
+                    : 'Account menu — Sign In or open Tools & Simulator'
                 }
                 onClick={() => setUserMenuOpen((prev) => !prev)}
               >
@@ -1898,7 +1898,7 @@ export default function App() {
                       }}
                     >
                       <SlidersHorizontal size={15} aria-hidden="true" />
-                      <span>Tools</span>
+                      <span>Tools &amp; Simulator</span>
                     </button>
                   )}
                   {editorSession ? (
@@ -2103,7 +2103,7 @@ export default function App() {
                   })
                 }
               >
-                Send Email
+                Send Dosing Report Email
               </button>
               {currentTab !== 'test' && (
                 <button
@@ -2111,7 +2111,7 @@ export default function App() {
                   className="cw-refresh-btn"
                   onClick={() => showTab('test')}
                 >
-                  Edit in Tools
+                  Edit in Tools &amp; Simulator
                 </button>
               )}
               <button
@@ -2199,7 +2199,7 @@ export default function App() {
                     className="cw-refresh-btn"
                     onClick={() => showTab('test')}
                   >
-                    Edit in Tools
+                    Edit in Tools &amp; Simulator
                   </button>
                   <button
                     type="button"

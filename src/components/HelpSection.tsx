@@ -106,10 +106,10 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
   },
   {
     id: 'test',
-    title: 'Tools',
+    title: 'Tools & Simulator',
     summary:
       'Admin-restricted console for toggling Test Mode, simulating dry-run dosing reports, running WaterGuru Cloud polls, checking Gmail/SMS quotas, rebuilding charts, and verifying Google Apps Script triggers.',
-    actionLabel: 'Open Tools',
+    actionLabel: 'Open Tools & Simulator',
     targetTab: 'test',
     keywords: 'tools test page diagnostics runner test mode sandbox simulator triggers sms email quota passcode',
   },
@@ -173,7 +173,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'editing',
     question: 'How do user passwords, first sign-in setup (Dave, Tim, Paul), and Stay Signed In work?',
     answer:
-      'Dave and Tim have Admin access (dosing completion, Quick Reorder editing, and Tools diagnostics), while Paul has Dosing access (marking dosing steps complete and viewing reports). On each user’s first sign-in, selecting their name automatically switches to a one-time Create Password form (stored as a salted hash in Apps Script — never in plaintext). Check "Stay signed in on this device (30 days)" to save a revocable device cookie so the header shows who is signed in on future visits without re-entering a password. Open the user avatar menu in the header anytime to sign out.',
+      'Dave and Tim have Admin access (dosing completion, Quick Reorder editing, and Tools & Simulator diagnostics), while Paul has Dosing access (marking dosing steps complete and viewing reports). On each user’s first sign-in, selecting their name automatically switches to a one-time Create Password form (stored as a salted hash in Apps Script — never in plaintext). Check "Stay signed in on this device (30 days)" to save a revocable device cookie so the header shows who is signed in on future visits without re-entering a password. Open the user avatar menu in the header anytime to sign out.',
   },
   {
     id: 'faq-edit-reorder',
@@ -187,10 +187,10 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-edit-tests',
     category: 'editing',
-    question: 'How do I customize the diagnostic cards on the Tools page?',
+    question: 'How do I customize the diagnostic cards on the Tools & Simulator page?',
     answer:
-      'Sign in as an Admin on the Tools page, then click Edit Cards in the top-right header. You can add new Apps Script function cards, update descriptions or sections, delete cards, drag-and-drop or arrow-reorder them, or click Reset Defaults to restore the standard functions. Edits save immediately in your browser and automatically sync across devices if getTestCards and saveTestCards are deployed in Apps Script.',
-    actionLabel: 'Go to Tools',
+      'Sign in as an Admin on the Tools & Simulator page, then click Edit Cards in the top-right header. You can add new Apps Script function cards, update descriptions or sections, delete cards, drag-and-drop or arrow-reorder them, or click Reset Defaults to restore the standard functions. Edits save immediately in your browser and automatically sync across devices if getTestCards and saveTestCards are deployed in Apps Script.',
+    actionLabel: 'Go to Tools & Simulator',
     targetTab: 'test',
   },
   {
@@ -198,8 +198,8 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'workflow',
     question: 'How do I test emails or SMS without notifying live recipients?',
     answer:
-      'Open Tools from the user avatar menu and toggle Test Mode ON before running any email or SMS diagnostic. While Test Mode is ON, notifications route only to your configured test email and phone number. Toggle Test Mode OFF when finished so scheduled live alerts resume normally.',
-    actionLabel: 'Open Tools',
+      'Open Tools & Simulator from the user avatar menu and toggle Test Mode ON before running any email or SMS diagnostic. While Test Mode is ON, notifications route only to your configured test email and phone number. Toggle Test Mode OFF when finished so scheduled live alerts resume normally.',
+    actionLabel: 'Open Tools & Simulator',
     targetTab: 'test',
   },
   {
@@ -223,7 +223,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'troubleshooting',
     question: 'How do I pull a brand-new reading right away?',
     answer:
-      'Open the user avatar menu in the top-right corner and click Refresh Data to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, open Tools from the user avatar menu and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
+      'Open the user avatar menu in the top-right corner and click Refresh Data to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, open Tools & Simulator from the user avatar menu and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
     actionLabel: 'Go to Dosing Report',
     targetTab: 'report',
   },
@@ -452,7 +452,7 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                 <ol className="cw-help-steps">
                   <li>
                     <strong>Unlocking Edit Mode:</strong> Click <em>Edit Links</em> on Quick Reorder
-                    or sign in on the Tools page. Your session token is stored securely
+                    or sign in on the Tools &amp; Simulator page. Your session token is stored securely
                     only for the active tab and is never saved to browser storage.
                   </li>
                   <li>

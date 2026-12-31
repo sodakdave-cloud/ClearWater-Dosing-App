@@ -405,7 +405,7 @@ export function SeasonalMaintenanceSection({
                                     void handleOpenEditor(task);
                                   }}
                                 >
-                                  <Check size={13} aria-hidden="true" />
+                                  <Check size={15} aria-hidden="true" />
                                   Mark Complete
                                 </button>
                               )}

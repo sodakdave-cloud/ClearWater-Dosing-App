@@ -593,6 +593,9 @@ interface ReportSimulatorCardProps {
   poolName?: string;
   showAllCardDetails?: boolean;
   onToggleShowAllCardDetails?: (checked: boolean) => void;
+  testMode?: boolean;
+  isTestModeBusy?: boolean;
+  onToggleTestMode?: (nextEnabled: boolean) => void;
   onSimulatedResult?: (summary: {
     modeLabel: string;
     result: SimulatedReportResult;
@@ -978,6 +981,9 @@ export function ReportSimulatorCard({
   poolName = 'Backyard Pool',
   showAllCardDetails,
   onToggleShowAllCardDetails,
+  testMode = false,
+  isTestModeBusy = false,
+  onToggleTestMode,
   onSimulatedResult,
   onSendToLatestReport,
   onOpenSendEmail,
@@ -986,7 +992,32 @@ export function ReportSimulatorCard({
     ...BALANCED_WATERGURU_DEFAULTS,
   }));
   const [outOfRangeChecked, setOutOfRangeChecked] = useState(false);
-  const [generatedReport, setGeneratedReport] = useState<SimulatedReportResult | null>(null);
+  const [openInfoTip, setOpenInfoTip] = useState<'header' | 'outOfRange' | null>(null);
+  const headerInfoRef = useRef<HTMLDivElement | null>(null);
+  const outOfRangeInfoRef = useRef<HTMLDivElement | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!openInfoTip) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const activeRef = openInfoTip === 'header' ? headerInfoRef.current : outOfRangeInfoRef.current;
+      if (activeRef && !activeRef.contains(target)) {
+        setOpenInfoTip(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenInfoTip(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openInfoTip]);
 
   const livePreviewCalc = useMemo(() => simulateWaterGuruReport(inputs), [inputs]);
 
@@ -999,9 +1030,8 @@ export function ReportSimulatorCard({
       ? { ...OUT_OF_BALANCE_WATERGURU_PRESET }
       : { ...BALANCED_WATERGURU_DEFAULTS };
     setInputs(next);
-    if (generatedReport) {
+    if (previewOpen) {
       const nextReport = simulateWaterGuruReport(next);
-      setGeneratedReport(nextReport);
       onSimulatedResult?.({
         modeLabel: checked ? 'Out-of-Balance Preset' : 'Balanced Target Preset',
         result: nextReport,
@@ -1013,9 +1043,8 @@ export function ReportSimulatorCard({
     setOutOfRangeChecked(false);
     const next = { ...BALANCED_WATERGURU_DEFAULTS };
     setInputs(next);
-    if (generatedReport) {
+    if (previewOpen) {
       const nextReport = simulateWaterGuruReport(next);
-      setGeneratedReport(nextReport);
       onSimulatedResult?.({ modeLabel: 'Balanced Target Defaults', result: nextReport });
     }
   };
@@ -1026,18 +1055,29 @@ export function ReportSimulatorCard({
 
   const handleGenerate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const report = simulateWaterGuruReport(inputs);
-    setGeneratedReport(report);
+    setPreviewOpen(true);
     onSimulatedResult?.({
       modeLabel: getCurrentModeLabel(outOfRangeChecked),
-      result: report,
+      result: livePreviewCalc,
+    });
+  };
+
+  const handleTogglePreview = () => {
+    setPreviewOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        onSimulatedResult?.({
+          modeLabel: getCurrentModeLabel(outOfRangeChecked),
+          result: livePreviewCalc,
+        });
+      }
+      return next;
     });
   };
 
   const handleSendToLatest = () => {
     const report = simulateWaterGuruReport(inputs);
     const modeLabel = getCurrentModeLabel(outOfRangeChecked);
-    setGeneratedReport(report);
     onSimulatedResult?.({ modeLabel, result: report });
     onSendToLatestReport?.({ modeLabel, result: report });
   };
@@ -1045,7 +1085,6 @@ export function ReportSimulatorCard({
   const handleOpenSendEmail = () => {
     const report = simulateWaterGuruReport(inputs);
     const modeLabel = getCurrentModeLabel(outOfRangeChecked);
-    setGeneratedReport(report);
     onSimulatedResult?.({ modeLabel, result: report });
     onOpenSendEmail?.({ modeLabel, result: report });
   };
@@ -1053,55 +1092,68 @@ export function ReportSimulatorCard({
   return (
     <div className="cw-sim-card">
       <div className="cw-sim-header">
-        <div className="cw-sim-title-row">
+        <div className="cw-sim-title-row" ref={headerInfoRef}>
           <FlaskConical size={18} aria-hidden="true" className="cw-sim-icon" />
-          <div>
+          <div className="cw-sim-title-group">
             <h2>WaterGuru Dosing Report Simulator (Dry-Run)</h2>
-            <p>
-              Test Balanced and Out-of-Balance dosing reports using all WaterGuru chemistry inputs
-              for your 13,440-gallon pool.
-            </p>
+            <button
+              type="button"
+              className={`cw-card-info-btn${openInfoTip === 'header' ? ' is-open' : ''}`}
+              aria-label="About WaterGuru Dosing Report Simulator"
+              aria-expanded={openInfoTip === 'header'}
+              title="Test Balanced and Out-of-Balance dosing reports using all WaterGuru chemistry inputs for your 13,440-gallon pool."
+              onClick={() =>
+                setOpenInfoTip((prev) => (prev === 'header' ? null : 'header'))
+              }
+            >
+              i
+            </button>
+            {openInfoTip === 'header' && (
+              <span className="cw-sim-info-popover cw-sim-info-popover-wide" role="note">
+                Test Balanced and Out-of-Balance dosing reports using all WaterGuru chemistry inputs
+                for your 13,440-gallon pool.
+              </span>
+            )}
           </div>
         </div>
         <div className="cw-sim-header-actions">
           <span className="cw-sim-sandbox-pill">
             Sandbox Only &middot; Does Not Modify Log or Charts
           </span>
-          {onOpenSendEmail && (
-            <button
-              type="button"
-              className="cw-refresh-btn cw-sim-run-btn"
-              onClick={handleOpenSendEmail}
-            >
-              <Mail size={14} aria-hidden="true" />
-              Send Email
-            </button>
-          )}
-          {onSendToLatestReport && (
-            <button
-              type="button"
-              className="cw-btn-primary cw-sim-run-btn"
-              onClick={handleSendToLatest}
-            >
-              Send to Dosing Report
-              <ArrowUpRight size={15} aria-hidden="true" />
-            </button>
-          )}
         </div>
       </div>
 
       <form onSubmit={handleGenerate}>
         <div className="cw-sim-controls-bar">
-          <label className="cw-sim-checkbox-label">
-            <input
-              type="checkbox"
-              checked={outOfRangeChecked}
-              onChange={(e) => handleToggleOutOfRange(e.target.checked)}
-            />
-            <span>
-              <strong>Set all values out of range</strong> (generate an Out-of-Balance report)
-            </span>
-          </label>
+          <div className="cw-sim-checkbox-group" ref={outOfRangeInfoRef}>
+            <label className="cw-sim-checkbox-label">
+              <input
+                type="checkbox"
+                checked={outOfRangeChecked}
+                onChange={(e) => handleToggleOutOfRange(e.target.checked)}
+              />
+              <span>
+                <strong>Set all values out of range</strong>
+              </span>
+            </label>
+            <button
+              type="button"
+              className={`cw-card-info-btn${openInfoTip === 'outOfRange' ? ' is-open' : ''}`}
+              aria-label="About Set all values out of range"
+              aria-expanded={openInfoTip === 'outOfRange'}
+              title="Generate an Out-of-Balance report"
+              onClick={() =>
+                setOpenInfoTip((prev) => (prev === 'outOfRange' ? null : 'outOfRange'))
+              }
+            >
+              i
+            </button>
+            {openInfoTip === 'outOfRange' && (
+              <span className="cw-sim-info-popover" role="note">
+                Generate an Out-of-Balance report
+              </span>
+            )}
+          </div>
 
           <div className="cw-sim-controls-right">
             <label className="cw-sim-inline-select">
@@ -1144,15 +1196,56 @@ export function ReportSimulatorCard({
               <span>Cold-Water Safeguard Active</span>
             </label>
 
+            {onToggleTestMode && (
+              <label
+                className={`cw-sim-flag-label cw-sim-testmode-label${testMode ? ' is-on' : ''}`}
+                title={
+                  testMode
+                    ? 'Test Mode is ON — Apps Script emails and SMS route to test recipients only.'
+                    : 'Test Mode is OFF — Apps Script emails and SMS route to live recipients.'
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={testMode}
+                  disabled={isTestModeBusy}
+                  onChange={(e) => onToggleTestMode(e.target.checked)}
+                />
+                <span>Test Mode {testMode ? '(ON)' : '(OFF)'}</span>
+              </label>
+            )}
+          </div>
+        </div>
+
+        <div className="cw-sim-send-bar">
+          <button
+            type="button"
+            className="cw-btn-primary cw-sim-run-btn"
+            onClick={handleResetBalanced}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            Reset Targets
+          </button>
+          {onOpenSendEmail && (
             <button
               type="button"
-              className="cw-refresh-btn cw-sim-reset-btn"
-              onClick={handleResetBalanced}
+              className="cw-btn-primary cw-sim-run-btn"
+              onClick={handleOpenSendEmail}
             >
-              <RotateCcw size={13} aria-hidden="true" />
-              Reset Targets
+              <Mail size={14} aria-hidden="true" />
+              Send Dosing Report Email
             </button>
-          </div>
+          )}
+          {onSendToLatestReport && (
+            <button
+              type="button"
+              className="cw-btn-primary cw-sim-run-btn"
+              onClick={handleSendToLatest}
+            >
+              Send to Dosing Page
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="cw-sim-fields-grid">
@@ -1212,7 +1305,12 @@ export function ReportSimulatorCard({
               : ''}
           </span>
           <div className="cw-sim-actions-row">
-            <button type="submit" className="cw-refresh-btn cw-sim-run-btn">
+            <button
+              type="button"
+              className={`cw-refresh-btn cw-sim-run-btn cw-sim-preview-toggle${previewOpen ? ' is-active' : ''}`}
+              aria-pressed={previewOpen}
+              onClick={handleTogglePreview}
+            >
               <Sparkles size={14} aria-hidden="true" />
               Preview Here
             </button>
@@ -1220,11 +1318,10 @@ export function ReportSimulatorCard({
         </div>
       </form>
 
-      {generatedReport && (
+      {previewOpen && (
         <div className="cw-sim-inline-preview-wrap">
           <SimulatedReportPreview
-            key={generatedReport.generatedAtLabel}
-            report={generatedReport}
+            report={livePreviewCalc}
             poolName={poolName}
             enableSandboxCompletion
             showAllCardDetails={showAllCardDetails}

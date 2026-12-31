@@ -219,8 +219,8 @@ export function StepCompletionControl({
         onClick={() => void openForm()}
       >
         <svg
-          width="13"
-          height="13"
+          width="15"
+          height="15"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -259,8 +259,8 @@ export function MarkAllCompleteButton({
       onClick={onToggleOpen}
     >
       <svg
-        width="13"
-        height="13"
+        width="15"
+        height="15"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
