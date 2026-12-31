@@ -2529,7 +2529,83 @@ body.cw-reorder-editing .cw-edit-form-card {
 .cw-mode-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+}
+
+.cw-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cw-mode-toggle:hover:not(:disabled) {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.cw-mode-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cw-mode-toggle.is-on {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.cw-mode-toggle.is-on:hover:not(:disabled) {
+  background: #fef3c7;
+}
+
+.cw-mode-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cw-mode-toggle-text {
+  white-space: nowrap;
+}
+
+.cw-mode-toggle-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background-color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.cw-mode-toggle.is-on .cw-mode-toggle-track {
+  background: #d97706;
+}
+
+.cw-mode-toggle-thumb {
+  position: absolute;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.cw-mode-toggle.is-on .cw-mode-toggle-thumb {
+  transform: translateX(16px);
 }
 
 .cw-mode-btn {
@@ -2544,26 +2620,6 @@ body.cw-reorder-editing .cw-edit-form-card {
 .cw-mode-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.cw-mode-btn-enable {
-  background: #d97706;
-  border-color: #d97706;
-  color: #ffffff;
-}
-
-.cw-mode-btn-enable:hover:not(:disabled) {
-  background: #b45309;
-}
-
-.cw-mode-btn-disable {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.cw-mode-btn-disable:hover:not(:disabled) {
-  background: var(--accent-hover);
 }
 
 .cw-mode-btn-lock {

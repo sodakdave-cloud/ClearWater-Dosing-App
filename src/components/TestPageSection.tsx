@@ -784,19 +784,24 @@ export function TestPageSection({
             <div className="cw-mode-actions">
               <button
                 type="button"
-                className="cw-mode-btn cw-mode-btn-enable"
-                disabled={isRunning || testMode}
-                onClick={() => runTest('enableTestMode')}
+                role="switch"
+                aria-checked={testMode}
+                aria-label={testMode ? 'Disable Test Mode' : 'Enable Test Mode'}
+                title={
+                  testMode
+                    ? 'Click to disable Test Mode (route emails & SMS to live recipients)'
+                    : 'Click to enable Test Mode (route emails & SMS to test recipients only)'
+                }
+                className={`cw-mode-toggle${testMode ? ' is-on' : ''}`}
+                disabled={isRunning}
+                onClick={() => runTest(testMode ? 'disableTestMode' : 'enableTestMode')}
               >
-                Enable Test Mode
-              </button>
-              <button
-                type="button"
-                className="cw-mode-btn cw-mode-btn-disable"
-                disabled={isRunning || !testMode}
-                onClick={() => runTest('disableTestMode')}
-              >
-                Disable Test Mode
+                <span className="cw-mode-toggle-text">
+                  {testMode ? 'Test Mode On' : 'Test Mode Off'}
+                </span>
+                <span className="cw-mode-toggle-track" aria-hidden="true">
+                  <span className="cw-mode-toggle-thumb" />
+                </span>
               </button>
               <button
                 type="button"
