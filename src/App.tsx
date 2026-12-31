@@ -2103,7 +2103,7 @@ export default function App() {
                   })
                 }
               >
-                Send Dosing Report Email
+                Send Dosing Email
               </button>
               {currentTab !== 'test' && (
                 <button

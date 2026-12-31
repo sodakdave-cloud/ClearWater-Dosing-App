@@ -1014,9 +1014,9 @@ export function ReportSimulatorCard({
   onOpenSendEmail,
 }: ReportSimulatorCardProps) {
   const [inputs, setInputs] = useState<WaterGuruSimInputs>(() => ({
-    ...HIGH_WATERGURU_PRESET,
+    ...LOW_WATERGURU_PRESET,
   }));
-  const [valuePreset, setValuePreset] = useState<SimulatorValuePreset>('high');
+  const [valuePreset, setValuePreset] = useState<SimulatorValuePreset>('low');
   const [openInfoTip, setOpenInfoTip] = useState<
     'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | null
   >(null);
@@ -1366,7 +1366,7 @@ export function ReportSimulatorCard({
                 onClick={handleOpenSendEmail}
               >
                 <Mail size={14} aria-hidden="true" />
-                Send Dosing Report Email
+                Send Dosing Email
               </button>
             )}
             {onSendToLatestReport && (
