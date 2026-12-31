@@ -143,6 +143,167 @@ body {
   color: #ffffff;
 }
 
+.cw-user-menu-wrap {
+  position: relative;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cw-avatar-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 999px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cw-avatar-trigger:hover {
+  background: #334155;
+  border-color: #475569;
+  color: #ffffff;
+}
+
+.cw-avatar-trigger:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.cw-avatar-trigger.is-open,
+.cw-avatar-trigger.is-test-active {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.3);
+}
+
+.cw-avatar-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  background: #475569;
+  flex-shrink: 0;
+}
+
+.cw-avatar-admin .cw-avatar-circle {
+  background: linear-gradient(135deg, #059669, #0284c7);
+}
+
+.cw-avatar-dosing .cw-avatar-circle {
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+}
+
+.cw-avatar-guest .cw-avatar-circle {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+.cw-avatar-caret {
+  transition: transform 0.15s ease;
+  opacity: 0.85;
+}
+
+.cw-avatar-trigger.is-open .cw-avatar-caret {
+  transform: rotate(180deg);
+}
+
+.cw-avatar-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 205px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cw-avatar-menu-header {
+  padding: 6px 10px 8px;
+}
+
+.cw-avatar-menu-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.3;
+}
+
+.cw-avatar-menu-role {
+  font-size: 11px;
+  font-weight: 500;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.cw-avatar-menu-divider {
+  height: 1px;
+  background: #334155;
+  margin: 2px 4px 4px;
+}
+
+.cw-avatar-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cw-avatar-menu-item:hover {
+  background: #334155;
+  color: #ffffff;
+}
+
+.cw-avatar-menu-item.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.cw-avatar-menu-signout {
+  color: #fca5a5;
+}
+
+.cw-avatar-menu-signout:hover {
+  background: rgba(220, 38, 38, 0.28);
+  color: #ffffff;
+}
+
+.cw-avatar-menu-signin {
+  color: #7dd3fc;
+}
+
+.cw-avatar-menu-signin:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
 .cw-keychain-username {
   display: none;
 }
@@ -576,29 +737,70 @@ body {
   color: #ffffff;
 }
 
+.cw-dosing-card {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef9e7 100%) !important;
+  border: 1.5px solid #f59e0b !important;
+  border-left: 5px solid #d97706 !important;
+  border-radius: 10px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 12px !important;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.13) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cw-dosing-step-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.35;
+}
+
+.cw-dosing-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cw-dosing-step-meta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #92400e;
+}
+
 .cw-dosing-headline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  font-size: 15px !important;
-  font-weight: 700 !important;
+  gap: 8px 12px;
+  font-size: 16px !important;
+  font-weight: 800 !important;
   color: #0f172a !important;
-  margin-top: 6px !important;
+  margin-top: 8px !important;
 }
 
 .cw-dosing-amount {
   display: inline-block;
-  padding: 4px 10px;
-  background: #f0f9ff;
+  padding: 4px 11px;
+  background: #0369a1;
+  border: 1px solid #0284c7;
   border-radius: 6px;
-  color: #0369a1 !important;
+  color: #ffffff !important;
   font-size: 18px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   line-height: 1.25;
   white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(3, 105, 161, 0.25);
 }
 
 .cw-dosing-actions {
@@ -614,9 +816,9 @@ body {
   gap: 5px;
   padding: 3px 9px;
   border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
+  border: 1px solid #fcd34d;
+  background: #ffffff;
+  color: #92400e;
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -642,9 +844,9 @@ body {
 }
 
 .cw-instructions-btn:hover {
-  background: #e0f2fe;
-  border-color: #0284c7;
-  color: #0369a1;
+  background: #fef3c7;
+  border-color: #d97706;
+  color: #78350f;
 }
 
 .cw-instructions-btn:focus-visible {
@@ -661,7 +863,8 @@ body {
 .cw-dosing-card .cw-dosing-instructions {
   display: none;
   padding-top: 8px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #fde68a;
+  color: #1e293b !important;
 }
 
 .cw-dosing-card.cw-instructions-open .cw-dosing-instructions {
@@ -764,9 +967,42 @@ body {
   cursor: not-allowed;
 }
 
-.cw-dosing-card-completed {
+.cw-dosing-card.cw-dosing-card-completed {
   background: #f0fdf4 !important;
-  border-color: #86efac !important;
+  border: 1.5px solid #86efac !important;
+  border-left: 5px solid #16a34a !important;
+  box-shadow: 0 1px 4px rgba(22, 163, 74, 0.08) !important;
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-dosing-step-badge {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-dosing-step-meta {
+  color: #166534;
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-dosing-amount {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534 !important;
+  box-shadow: none;
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-instructions-btn {
+  border-color: #86efac;
+  color: #166534;
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-instructions-btn:hover {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #14532d;
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-dosing-instructions {
+  border-top-color: #bbf7d0;
 }
 
 .cw-dosing-complete-slot {
@@ -2606,30 +2842,6 @@ body.cw-reorder-editing .cw-edit-form-card {
 
 .cw-mode-toggle.is-on .cw-mode-toggle-thumb {
   transform: translateX(16px);
-}
-
-.cw-mode-btn {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 8px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  cursor: pointer;
-}
-
-.cw-mode-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.cw-mode-btn-lock {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  color: var(--text);
-}
-
-.cw-mode-btn-lock:hover:not(:disabled) {
-  background: #e2e8f0;
 }
 
 .cw-output-box {

@@ -466,6 +466,22 @@ export function tagInactiveCardBars(
 
     div.classList.add('cw-dosing-card');
 
+    stepHeader.classList.add('cw-dosing-step-header');
+    if (!stepHeader.querySelector('.cw-dosing-step-badge')) {
+      const restMeta = (stepMatch[2] || '').trim();
+      stepHeader.textContent = '';
+      const badgeEl = doc.createElement('span');
+      badgeEl.className = 'cw-dosing-step-badge';
+      badgeEl.textContent = `Step ${stepNumber}`;
+      stepHeader.appendChild(badgeEl);
+      if (restMeta) {
+        const metaEl = doc.createElement('span');
+        metaEl.className = 'cw-dosing-step-meta';
+        metaEl.textContent = restMeta;
+        stepHeader.appendChild(metaEl);
+      }
+    }
+
     const doseLine = div.children[1];
     const amountSpan = doseLine?.querySelector('span');
     let amountText = '';

@@ -30,7 +30,7 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 | `markMaintenanceComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `year`, `taskId`, `season`, `taskTitle`, `completedAtISO` (empty to undo), optional `notes`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "maintenanceCompletions": [ ... ] }` |
 | `logEquipmentReplacement` | `admin` or `dosing` (Dave, Tim, Paul) | `id`, `equipmentId`, `equipmentName`, `partReplaced`, `replacedDate` (`YYYY-MM-DD`), optional `replacedBy`, optional `warrantyExpires` (`YYYY-MM-DD`), optional `notes`, optional `remove=1`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "equipmentHistory": [ ... ] }` |
 | `toggleHideLogRow` | `admin` only (Dave, Tim) | `rowKey` (timestamp ms string), `hidden` (`1` or `0`), optional `rowLabel`, `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "hiddenLogRows": [ "..." ] }` |
-| `sendSandboxReportEmail` | `admin` only (Dave, Tim) | `subject`, `payload` (compact JSON of sandbox chemistry & steps), optional `to` (defaults to `TEST_EMAIL`), optional `note`, `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "sentTo": "...", "subject": "...", "remainingQuota": 98 }` |
+| `sendSandboxReportEmail` | `admin` only (Dave, Tim) | `subject`, `payload` (compact JSON of sandbox chemistry & steps), optional `to` (defaults to `CW_TEST_RECIPIENT_EMAIL`), optional `note`, `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "sentTo": "...", "subject": "...", "remainingQuota": 98 }` |
 | `verifyTestPageAccess` | `admin` only (Dave, Tim) | `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin" }` |
 | `runTest` | `admin` only (Dave, Tim) | `functionName`, `token` or `passcode` | `{ "ok": true, "result": ..., "completedAt": "...", "testMode": false }` |
 | `getReorderLinks` | Public | none | `{ "ok": true, "links": [ { "category", "label", "url" } ] }` |
@@ -827,13 +827,13 @@ function handleSendSandboxReportEmail_(params) {
 
   var props = PropertiesService.getScriptProperties();
   var defaultRecipient =
-    String(props.getProperty('TEST_EMAIL') || Session.getEffectiveUser().getEmail() || '').trim();
+    String(props.getProperty('CW_TEST_RECIPIENT_EMAIL') || Session.getEffectiveUser().getEmail() || '').trim();
   var targetTo = rawTo || defaultRecipient;
 
   if (!targetTo) {
     return {
       ok: false,
-      error: 'No recipient email provided and TEST_EMAIL Script Property is not set.',
+      error: 'No recipient email provided and CW_TEST_RECIPIENT_EMAIL Script Property is not set.',
     };
   }
 

@@ -181,7 +181,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'editing',
     question: 'How do I add, edit, or reorder Quick Reorder links?',
     answer:
-      'Open Reports & Reference → Quick Reorder and click Edit Links. After entering your passcode, click + Add New to create a link, Edit or Delete on any row, or drag cards (or press ↑ / ↓) to reorder them. Changes save directly to Google Apps Script. Click Done Editing—or switch to another tab—to exit edit mode cleanly.',
+      'Open Utilities → Reorder Consumables and click Edit Links. After signing in, click + Add New to create a link, Edit or Delete on any row, or drag cards (or press ↑ / ↓) to reorder them. Changes save directly to Google Apps Script. Click Done Editing—or switch to another tab—to exit edit mode cleanly.',
     actionLabel: 'Go to Quick Reorder',
     targetTab: 'reorder',
   },

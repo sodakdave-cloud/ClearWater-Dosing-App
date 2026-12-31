@@ -803,14 +803,6 @@ export function TestPageSection({
                   <span className="cw-mode-toggle-thumb" />
                 </span>
               </button>
-              <button
-                type="button"
-                className="cw-mode-btn cw-mode-btn-lock"
-                disabled={isRunning}
-                onClick={() => lockTestPage()}
-              >
-                Lock
-              </button>
             </div>
           </div>
 

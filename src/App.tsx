@@ -8,6 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown, FlaskConical, LogIn, LogOut, User } from 'lucide-react';
 import {
   ChartsSection,
   type ChartPoint,
@@ -540,6 +541,8 @@ export default function App() {
   }, []);
 
   const dropdownRef = useRef<HTMLDetailsElement | null>(null);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const reportContainerRef = useRef<HTMLDivElement | null>(null);
   const currentTabRef = useRef<TabName>('report');
   const retryTimerRef = useRef<number | null>(null);
@@ -1549,6 +1552,7 @@ export default function App() {
     if (dropdown && dropdown.hasAttribute('open')) {
       dropdown.removeAttribute('open');
     }
+    setUserMenuOpen(false);
   }, []);
 
   const showTab = useCallback(
@@ -1702,14 +1706,26 @@ export default function App() {
       if (dropdown && dropdown.hasAttribute('open') && !dropdown.contains(e.target as Node)) {
         dropdown.removeAttribute('open');
       }
+      const userMenu = userMenuRef.current;
+      if (userMenu && !userMenu.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+
+    const handleDocumentKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setUserMenuOpen(false);
+      }
     };
 
     window.addEventListener('pageshow', handlePageShow);
     document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('keydown', handleDocumentKeyDown);
 
     return () => {
       window.removeEventListener('pageshow', handlePageShow);
       document.removeEventListener('click', handleDocumentClick);
+      document.removeEventListener('keydown', handleDocumentKeyDown);
       if (retryTimerRef.current !== null) {
         window.clearTimeout(retryTimerRef.current);
       }
@@ -1755,6 +1771,116 @@ export default function App() {
                 {poolSubtitle}
               </div>
             </div>
+            <div className="cw-user-menu-wrap" ref={userMenuRef}>
+              <button
+                type="button"
+                id="cw-user-avatar-btn"
+                className={`cw-avatar-trigger${
+                  editorSession
+                    ? editorSession.role === 'dosing'
+                      ? ' cw-avatar-dosing'
+                      : ' cw-avatar-admin'
+                    : ' cw-avatar-guest'
+                }${userMenuOpen ? ' is-open' : ''}${currentTab === 'test' ? ' is-test-active' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                aria-label={
+                  editorSession
+                    ? `${editorSession.editor} (${formatRoleLabel(editorSession.role)}) menu`
+                    : 'Account menu'
+                }
+                title={
+                  editorSession
+                    ? `${editorSession.editor} (${formatRoleLabel(editorSession.role)})`
+                    : 'Account menu — Sign In or open Test Page'
+                }
+                onClick={() => setUserMenuOpen((prev) => !prev)}
+              >
+                <span className="cw-avatar-circle" aria-hidden="true">
+                  {editorSession ? (
+                    editorSession.editor
+                      .trim()
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((part) => part[0]?.toUpperCase() || '')
+                      .join('') || 'U'
+                  ) : (
+                    <User size={16} />
+                  )}
+                </span>
+                <ChevronDown size={14} className="cw-avatar-caret" aria-hidden="true" />
+              </button>
+
+              {userMenuOpen && (
+                <div
+                  className="cw-avatar-menu"
+                  role="menu"
+                  aria-label="User menu"
+                >
+                  <div className="cw-avatar-menu-header">
+                    {editorSession ? (
+                      <>
+                        <div className="cw-avatar-menu-name">{editorSession.editor}</div>
+                        <div className="cw-avatar-menu-role">
+                          {formatRoleLabel(editorSession.role)} Access
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="cw-avatar-menu-name">Guest</div>
+                        <div className="cw-avatar-menu-role">Not signed in</div>
+                      </>
+                    )}
+                  </div>
+                  <div className="cw-avatar-menu-divider" role="separator" />
+                  {(!editorSession || isAdminSession(editorSession)) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      id="tab-test"
+                      className={`cw-avatar-menu-item${currentTab === 'test' ? ' active' : ''}`}
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        showTab('test');
+                      }}
+                    >
+                      <FlaskConical size={15} aria-hidden="true" />
+                      <span>Test Page</span>
+                    </button>
+                  )}
+                  {editorSession ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      id="cw-lock-session-btn"
+                      className="cw-avatar-menu-item cw-avatar-menu-signout"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        handleLockSession();
+                      }}
+                    >
+                      <LogOut size={15} aria-hidden="true" />
+                      <span>Sign Out</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      id="cw-signin-btn"
+                      className="cw-avatar-menu-item cw-avatar-menu-signin"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        void ensureEditorSession();
+                      }}
+                    >
+                      <LogIn size={15} aria-hidden="true" />
+                      <span>Sign In</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
           <nav className="cw-nav-row" aria-label="Portal pages">
             <button
@@ -1771,7 +1897,7 @@ export default function App() {
                 id="tab-ref-group"
                 className={`cw-nav-btn${isSubmenuActive ? ' active' : ''}`}
               >
-                Reports &amp; Reference &#9662;
+                Utilities &#9662;
               </summary>
               <div className="cw-dropdown-menu">
                 <a
@@ -1849,19 +1975,10 @@ export default function App() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="cw-nav-btn"
+                title="Upload Screenshot"
               >
-                Upload Screenshot &#8599;
+                Upload &#8599;
               </a>
-            )}
-            {(!editorSession || isAdminSession(editorSession)) && (
-              <button
-                type="button"
-                id="tab-test"
-                className={`cw-nav-btn${currentTab === 'test' ? ' active' : ''}`}
-                onClick={() => showTab('test')}
-              >
-                Test Page
-              </button>
             )}
             <button
               type="button"
@@ -1871,32 +1988,6 @@ export default function App() {
             >
               Help
             </button>
-            {editorSession ? (
-              <button
-                type="button"
-                id="cw-lock-session-btn"
-                className={`cw-nav-btn cw-lock-session-btn${
-                  editorSession.role === 'dosing' ? ' cw-role-dosing' : ''
-                }`}
-                onClick={handleLockSession}
-                title={`Signed in as ${editorSession.editor} (${formatRoleLabel(
-                  editorSession.role
-                )} access). Click to sign out and lock.`}
-              >
-                {editorSession.editor} ({formatRoleLabel(editorSession.role)}) &middot; Sign Out
-              </button>
-            ) : (
-              <button
-                type="button"
-                id="cw-signin-btn"
-                className="cw-nav-btn cw-signin-btn"
-                onClick={() => {
-                  void ensureEditorSession();
-                }}
-              >
-                Sign In
-              </button>
-            )}
           </nav>
         </div>
       </header>

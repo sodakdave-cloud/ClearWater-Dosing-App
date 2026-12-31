@@ -23,7 +23,7 @@ const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validateRecipientList(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return null; // Blank = use Apps Script default TEST_EMAIL
+  if (!trimmed) return null; // Blank = use Apps Script default CW_TEST_RECIPIENT_EMAIL
   const parts = trimmed
     .split(',')
     .map((p) => p.trim())
@@ -274,7 +274,7 @@ export function SandboxEmailModal({
               className="cw-edit-input"
               value={toInput}
               onChange={(e) => setToInput(e.target.value)}
-              placeholder="Leave blank for Apps Script TEST_EMAIL, or enter email(s)"
+              placeholder="Leave blank for Apps Script CW_TEST_RECIPIENT_EMAIL, or enter email(s)"
               maxLength={200}
               disabled={isBusy}
             />
