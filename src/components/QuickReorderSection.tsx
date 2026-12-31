@@ -368,7 +368,7 @@ export function QuickReorderSection({
     <div className="cw-card">
       <div className="cw-card-header-row">
         <div>
-          <h1>Quick Reorder Links</h1>
+          <h1>Reorder Consumables</h1>
           <p>
             Direct links for restocking your 13,440-gallon Las Vegas pool chemicals and WaterGuru
             C5+ cassettes.

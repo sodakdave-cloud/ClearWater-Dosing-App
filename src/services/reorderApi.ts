@@ -352,10 +352,15 @@ export async function runTestFunctionAction(
   | { ok: true; result: unknown; completedAt?: string; testMode?: boolean }
   | { ok: false; error: string }
 > {
-  const res = await callGasAction('runTest', {
+  const reqParams: Record<string, string> = {
     functionName: fnName,
     ...buildAuthParams(auth),
-  });
+  };
+  const resetMatch = fnName.trim().match(/^resetUserPassword\(\s*['"]([A-Za-z]+)['"]\s*\)$/);
+  if (resetMatch) {
+    reqParams.targetUser = resetMatch[1];
+  }
+  const res = await callGasAction('runTest', reqParams);
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
@@ -656,5 +661,129 @@ export async function markMaintenanceCompleteAction(params: {
     completions: Array.isArray(rawCompletions)
       ? normalizeMaintenanceCompletions(rawCompletions)
       : null,
+  };
+}
+
+export interface EquipmentHistoryRecord {
+  id: string;
+  equipmentId: string;
+  equipmentName: string;
+  partReplaced: string;
+  replacedDate: string; // YYYY-MM-DD
+  replacedBy?: string;
+  warrantyExpires?: string; // YYYY-MM-DD
+  notes?: string;
+  loggedBy?: string;
+  loggedAtISO?: string;
+}
+
+export function normalizeEquipmentHistory(raw: unknown): EquipmentHistoryRecord[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => {
+      const id = String(item.id ?? item.Entry_ID ?? item.entry_id ?? '').trim() || `eq-${idx}`;
+      const equipmentId = String(
+        item.equipmentId ?? item.Equipment_ID ?? item.equipment_id ?? ''
+      ).trim();
+      const equipmentName = String(
+        item.equipmentName ?? item.Equipment_Name ?? item.equipment_name ?? ''
+      ).trim();
+      const partReplaced = String(
+        item.partReplaced ?? item.Part_Replaced ?? item.part_replaced ?? ''
+      ).trim();
+      const replacedDate = String(
+        item.replacedDate ?? item.Replaced_Date ?? item.replaced_date ?? ''
+      ).trim();
+      const replacedBy = String(
+        item.replacedBy ?? item.Replaced_By ?? item.replaced_by ?? ''
+      ).trim();
+      const warrantyExpires = String(
+        item.warrantyExpires ?? item.Warranty_Expires ?? item.warranty_expires ?? ''
+      ).trim();
+      const notes = String(item.notes ?? item.Notes ?? '').trim();
+      const loggedBy = String(
+        item.loggedBy ?? item.Logged_By ?? item.logged_by ?? item.editor ?? ''
+      ).trim();
+      const loggedAtISO = String(
+        item.loggedAtISO ?? item.Logged_At_ISO ?? item.logged_at_iso ?? ''
+      ).trim();
+
+      return {
+        id,
+        equipmentId,
+        equipmentName,
+        partReplaced,
+        replacedDate,
+        ...(replacedBy ? { replacedBy } : {}),
+        ...(warrantyExpires ? { warrantyExpires } : {}),
+        ...(notes ? { notes } : {}),
+        ...(loggedBy ? { loggedBy } : {}),
+        ...(loggedAtISO ? { loggedAtISO } : {}),
+      };
+    })
+    .filter((item) => Boolean(item.equipmentId && item.replacedDate));
+}
+
+export async function logEquipmentReplacementAction(params: {
+  auth: AuthCredential;
+  id: string;
+  equipmentId: string;
+  equipmentName: string;
+  partReplaced: string;
+  replacedDate: string;
+  replacedBy?: string;
+  warrantyExpires?: string;
+  notes?: string;
+  remove?: boolean;
+}): Promise<
+  | {
+      ok: true;
+      editor?: string;
+      role?: EditorRole;
+      history: EquipmentHistoryRecord[] | null;
+    }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const reqParams: Record<string, string> = {
+    ...buildAuthParams(params.auth),
+    id: params.id,
+    equipmentId: params.equipmentId,
+    equipmentName: params.equipmentName,
+    partReplaced: params.partReplaced.trim(),
+    replacedDate: params.replacedDate.trim(),
+  };
+  if (params.replacedBy !== undefined) {
+    reqParams.replacedBy = params.replacedBy.trim();
+  }
+  if (params.warrantyExpires !== undefined) {
+    reqParams.warrantyExpires = params.warrantyExpires.trim();
+  }
+  if (params.notes !== undefined) {
+    reqParams.notes = params.notes.trim();
+  }
+  if (params.remove) {
+    reqParams.remove = '1';
+  }
+
+  const res = await callGasAction('logEquipmentReplacement', reqParams);
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+
+  const rawHistory =
+    (res.data as { equipmentHistory?: unknown; history?: unknown }).equipmentHistory ??
+    (res.data as { history?: unknown }).history;
+  const editor = typeof res.data.editor === 'string' ? res.data.editor.trim() : undefined;
+  const role =
+    typeof res.data.role === 'string' ? normalizeEditorRole(res.data.role) : undefined;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
+    history: Array.isArray(rawHistory) ? normalizeEquipmentHistory(rawHistory) : null,
   };
 }

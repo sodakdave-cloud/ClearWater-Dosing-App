@@ -344,7 +344,7 @@ export function SeasonalMaintenanceSection({
                 className="cw-sheet-open-btn"
                 onClick={onNavigateEquipment}
               >
-                Equipment Roster
+                Equipment
               </button>
             )}
             <PrintButton variant="light" label="Print Maintenance" />

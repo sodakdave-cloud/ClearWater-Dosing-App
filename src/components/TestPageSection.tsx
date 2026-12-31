@@ -21,7 +21,39 @@ interface TestPageSectionProps {
   onNavigateToReport?: () => void;
 }
 
-const LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
+const LEGACY_LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
+const LOCAL_CARDS_KEY = 'clearwater_test_cards_v2';
+
+const ACCOUNT_RESET_CARDS: TestCardItem[] = [
+  {
+    id: 'test-resetUserPassword-Dave',
+    section: 'Account & Password Management',
+    fn: "resetUserPassword('Dave')",
+    desc: "Clear Dave's saved password and active device sessions so Dave can set a new password on next sign-in.",
+  },
+  {
+    id: 'test-resetUserPassword-Tim',
+    section: 'Account & Password Management',
+    fn: "resetUserPassword('Tim')",
+    desc: "Clear Tim's saved password and active device sessions so Tim can set a new password on next sign-in.",
+  },
+  {
+    id: 'test-resetUserPassword-Paul',
+    section: 'Account & Password Management',
+    fn: "resetUserPassword('Paul')",
+    desc: "Clear Paul's saved password and active device sessions so Paul can set a new password on next sign-in.",
+  },
+];
+
+function formatTestFnLabel(fn: string): string {
+  const trimmed = fn.trim();
+  return trimmed.includes('(') ? trimmed : `${trimmed}()`;
+}
+
+function extractPasswordResetTarget(fn: string): string | null {
+  const match = fn.trim().match(/^resetUserPassword\(\s*['"]([A-Za-z]+)['"]\s*\)$/);
+  return match ? match[1] : null;
+}
 
 const DEFAULT_TEST_CARDS: TestCardItem[] = [
   {
@@ -168,16 +200,32 @@ const DEFAULT_TEST_CARDS: TestCardItem[] = [
     fn: 'setupWeeklyChartsTrigger',
     desc: 'Install the weekly Sunday 8 AM charts email trigger (replaces existing).',
   },
+  ...ACCOUNT_RESET_CARDS,
 ];
 
 type RunStatus = 'idle' | 'running' | 'ok' | 'err';
 
 function loadCachedCards(): TestCardItem[] {
   try {
-    const raw = window.localStorage.getItem(LOCAL_CARDS_KEY);
-    if (!raw) return DEFAULT_TEST_CARDS;
-    const parsed = normalizeTestCards(JSON.parse(raw));
-    return parsed.length > 0 ? parsed : DEFAULT_TEST_CARDS;
+    const rawV2 = window.localStorage.getItem(LOCAL_CARDS_KEY);
+    if (rawV2) {
+      const parsed = normalizeTestCards(JSON.parse(rawV2));
+      return parsed.length > 0 ? parsed : DEFAULT_TEST_CARDS;
+    }
+    const rawV1 = window.localStorage.getItem(LEGACY_LOCAL_CARDS_KEY);
+    if (rawV1) {
+      const parsedV1 = normalizeTestCards(JSON.parse(rawV1));
+      if (parsedV1.length > 0) {
+        const existingFns = new Set(parsedV1.map((c) => c.fn));
+        const merged = [
+          ...parsedV1,
+          ...ACCOUNT_RESET_CARDS.filter((c) => !existingFns.has(c.fn)),
+        ];
+        saveCachedCards(merged);
+        return merged;
+      }
+    }
+    return DEFAULT_TEST_CARDS;
   } catch {
     return DEFAULT_TEST_CARDS;
   }
@@ -406,9 +454,12 @@ export function TestPageSection({
       const cleanedFn = fnInput.trim().replace(/\(\)$/, '');
       const desc = descInput.trim();
 
-      if (!cleanedFn || !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(cleanedFn)) {
+      if (
+        !cleanedFn ||
+        !/^[A-Za-z_$][A-Za-z0-9_$]*(\('[A-Za-z0-9 _.-]+'\))?$/.test(cleanedFn)
+      ) {
         setEditStatusMsg({
-          text: 'Enter a valid Apps Script function name (letters, numbers, underscores).',
+          text: "Enter a valid Apps Script function name (e.g. checkEmailQuota or resetUserPassword('Paul')).",
           isError: true,
         });
         return;
@@ -455,7 +506,7 @@ export function TestPageSection({
 
   const handleDeleteCard = useCallback(
     async (card: TestCardItem) => {
-      const confirmed = await showConfirmModal(`Delete "${card.fn}()"?`);
+      const confirmed = await showConfirmModal(`Delete "${formatTestFnLabel(card.fn)}"?`);
       if (!confirmed) return;
 
       const nextCards = cards.filter((item) => item.id !== card.id);
@@ -469,7 +520,9 @@ export function TestPageSection({
   );
 
   const handleResetDefaults = useCallback(async () => {
-    const confirmed = await showConfirmModal('Restore the default 24 diagnostic test cards?');
+    const confirmed = await showConfirmModal(
+      `Restore the default ${DEFAULT_TEST_CARDS.length} diagnostic test cards?`
+    );
     if (!confirmed) return;
 
     setEditStatusMsg({ text: 'Restoring defaults...', isError: false });
@@ -521,8 +574,17 @@ export function TestPageSection({
         return;
       }
 
+      const resetTarget = extractPasswordResetTarget(fnName);
+      if (resetTarget) {
+        const confirmed = await showConfirmModal(
+          `Reset ${resetTarget}'s password and sign out all of ${resetTarget}'s remembered devices? ${resetTarget} will be prompted to create a new password on next sign-in.`
+        );
+        if (!confirmed) return;
+      }
+
+      const fnLabel = formatTestFnLabel(fnName);
       setIsRunning(true);
-      setOutputTitle(`Running ${fnName}()...`);
+      setOutputTitle(`Running ${fnLabel}...`);
       setRunStatus('running');
       setOutputLog('Executing on Apps Script server...');
 
@@ -534,7 +596,7 @@ export function TestPageSection({
 
       if (!res.ok) {
         if (isForbiddenAdminError(res.error)) {
-          setOutputTitle(`${fnName}() blocked`);
+          setOutputTitle(`${fnLabel} blocked`);
           setRunStatus('err');
           setOutputLog(res.error);
           return;
@@ -543,7 +605,7 @@ export function TestPageSection({
           lockTestPage(res.error);
           return;
         }
-        setOutputTitle(`${fnName}() failed`);
+        setOutputTitle(`${fnLabel} failed`);
         setRunStatus('err');
         setOutputLog(res.error);
         return;
@@ -558,12 +620,21 @@ export function TestPageSection({
       }
 
       setOutputTitle(
-        `${fnName}() completed${res.completedAt ? ` at ${res.completedAt}` : ''}`
+        `${fnLabel} completed${res.completedAt ? ` at ${res.completedAt}` : ''}`
       );
       setRunStatus('ok');
       setOutputLog(JSON.stringify(res.result ?? { ok: true }, null, 2));
+
+      if (
+        resetTarget &&
+        editorSession.editor.trim().toLowerCase() === resetTarget.toLowerCase()
+      ) {
+        lockTestPage(
+          `Password reset for ${resetTarget}. Select ${resetTarget} below to create your new password.`
+        );
+      }
     },
-    [editorSession, isRunning, lockTestPage]
+    [editorSession, isRunning, lockTestPage, showConfirmModal]
   );
 
   const groupedCards = useMemo(() => {
@@ -876,7 +947,7 @@ export function TestPageSection({
                         disabled={isRunning}
                         onClick={() => runTest(card.fn)}
                       >
-                        {card.fn}()
+                        {formatTestFnLabel(card.fn)}
                       </button>
                       <p className="cw-test-desc">{card.desc}</p>
                       <div className="cw-test-card-actions cw-test-edit-only">

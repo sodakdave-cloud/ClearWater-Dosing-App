@@ -14,7 +14,7 @@ All requests use `GET` with query parameters (`env=staging`, `redirect: "follow"
 
 ### Portal Data Feed (`?format=json&env=staging`)
 
-Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, and `maintenanceCompletions`).
+Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, `maintenanceCompletions`, and `equipmentHistory`).
 
 ## 3. Role-Based Action Endpoints (`?action=...&env=staging`)
 
@@ -28,6 +28,7 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 | `revokeSession` | Valid Token | `token` | `{ "ok": true }` (invalidates the device token immediately) |
 | `markDoseComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `reportTimestamp`, `steps` (JSON array), `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "completions": [ ... ] }` |
 | `markMaintenanceComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `year`, `taskId`, `season`, `taskTitle`, `completedAtISO` (empty to undo), optional `notes`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "maintenanceCompletions": [ ... ] }` |
+| `logEquipmentReplacement` | `admin` or `dosing` (Dave, Tim, Paul) | `id`, `equipmentId`, `equipmentName`, `partReplaced`, `replacedDate` (`YYYY-MM-DD`), optional `replacedBy`, optional `warrantyExpires` (`YYYY-MM-DD`), optional `notes`, optional `remove=1`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "equipmentHistory": [ ... ] }` |
 | `verifyTestPageAccess` | `admin` only (Dave, Tim) | `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin" }` |
 | `runTest` | `admin` only (Dave, Tim) | `functionName`, `token` or `passcode` | `{ "ok": true, "result": ..., "completedAt": "...", "testMode": false }` |
 | `getReorderLinks` | Public | none | `{ "ok": true, "links": [ { "category", "label", "url" } ] }` |
@@ -35,11 +36,12 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 | `getTestCards` (optional) | Public | none | `{ "ok": true, "cards": [ { "id", "section", "fn", "desc" } ] }` |
 | `saveTestCards` (optional) | `admin` only (Dave, Tim) | `cards` (JSON array string), `token` or `passcode` | `{ "ok": true, "cards": [ ... ] }` |
 
-### `Dosing_Completions` & `Maintenance_Completions` Sheet Schemas
+### `Dosing_Completions`, `Maintenance_Completions` & `Equipment_History` Sheet Schemas
 
 - **`Dosing_Completions` Tab:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` | `Completed_By` (`"Dave"`, `"Tim"`, or `"Paul"`) | `Logged_At_ISO`
 - **`Maintenance_Completions` Tab:** `Year` | `Task_ID` | `Season` | `Task_Title` | `Completed_At_ISO` | `Completed_By` | `Notes` | `Logged_At_ISO`
-- **Read Payload:** Include both `completions: getDoseCompletions_()` and `maintenanceCompletions: getMaintenanceCompletions_()` at the top level of `?format=json&env=staging` so page reloads immediately reflect completed dosing steps and seasonal maintenance tasks.
+- **`Equipment_History` Tab:** `Entry_ID` | `Equipment_ID` | `Equipment_Name` | `Part_Replaced` | `Replaced_Date` (`YYYY-MM-DD`) | `Replaced_By` | `Warranty_Expires` (`YYYY-MM-DD`) | `Notes` | `Logged_By` | `Logged_At_ISO`
+- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, and `equipmentHistory: getEquipmentHistory_()` at the top level of `?format=json&env=staging` so page reloads reflect all logged dosing, maintenance, and equipment replacements.
 
 ## 4. First-Sign-In Password Setup, Roles (`admin` vs `dosing`) & Remembered Device Sessions
 
@@ -394,6 +396,11 @@ function handleRevokeSession_(params) {
   return { ok: true };
 }
 
+// Inside your Admin-only runTest allowlist map, register these 3 entries (never use eval):
+// "resetUserPassword('Dave')": function () { resetUserPassword('Dave'); return { reset: 'Dave' }; },
+// "resetUserPassword('Tim')":  function () { resetUserPassword('Tim');  return { reset: 'Tim' };  },
+// "resetUserPassword('Paul')": function () { resetUserPassword('Paul'); return { reset: 'Paul' }; },
+
 function getOrCreateDosingCompletionsSheet_() {
   var ss = getWaterGuruSpreadsheet_(); // your existing logger spreadsheet helper
   var sheet = ss.getSheetByName('Dosing_Completions');
@@ -593,6 +600,127 @@ function handleMarkMaintenanceComplete_(params) {
       editor: caller.editor,
       role: caller.role,
       maintenanceCompletions: getMaintenanceCompletions_(),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getOrCreateEquipmentHistorySheet_() {
+  var ss = getWaterGuruSpreadsheet_();
+  var sheet = ss.getSheetByName('Equipment_History');
+  var headers = [
+    'Entry_ID',
+    'Equipment_ID',
+    'Equipment_Name',
+    'Part_Replaced',
+    'Replaced_Date',
+    'Replaced_By',
+    'Warranty_Expires',
+    'Notes',
+    'Logged_By',
+    'Logged_At_ISO',
+  ];
+  if (!sheet) {
+    sheet = ss.insertSheet('Equipment_History');
+    sheet.appendRow(headers);
+  } else if (sheet.getLastColumn() < headers.length) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  }
+  return sheet;
+}
+
+function getEquipmentHistory_() {
+  var ss = getWaterGuruSpreadsheet_();
+  var sheet = ss.getSheetByName('Equipment_History');
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 10).getValues();
+  return values
+    .map(function (r) {
+      return {
+        id: String(r[0] || '').trim(),
+        equipmentId: String(r[1] || '').trim(),
+        equipmentName: String(r[2] || '').trim(),
+        partReplaced: String(r[3] || '').trim(),
+        replacedDate: String(r[4] || '').trim(),
+        replacedBy: String(r[5] || '').trim(),
+        warrantyExpires: String(r[6] || '').trim(),
+        notes: String(r[7] || '').trim(),
+        loggedBy: String(r[8] || '').trim(),
+        loggedAtISO: String(r[9] || '').trim(),
+      };
+    })
+    .filter(function (rec) {
+      return rec.id && rec.equipmentId && rec.replacedDate;
+    });
+}
+
+function handleLogEquipmentReplacement_(params) {
+  var caller = resolveAuthCaller_(params);
+  if (!caller) {
+    return { ok: false, error: 'Unauthorized: Invalid password or expired session.' };
+  }
+  var id = String(params.id || '').trim();
+  var equipmentId = String(params.equipmentId || '').trim();
+  var remove = String(params.remove || '') === '1';
+  var replacedDate = String(params.replacedDate || '').trim();
+  var replacedBy = String(params.replacedBy || '').trim().slice(0, 80) || caller.editor;
+  var warrantyExpires = String(params.warrantyExpires || '').trim();
+  var partReplaced = String(params.partReplaced || '').trim().slice(0, 160);
+  var equipmentName = String(params.equipmentName || '').trim().slice(0, 120);
+  var notes = String(params.notes || '').trim().slice(0, 200);
+
+  if (warrantyExpires && !/^\d{4}-\d{2}-\d{2}$/.test(warrantyExpires)) {
+    return { ok: false, error: 'Warranty expiration date must be YYYY-MM-DD.' };
+  }
+
+  if (!id || (!remove && (!equipmentId || !/^\d{4}-\d{2}-\d{2}$/.test(replacedDate) || !partReplaced))) {
+    return { ok: false, error: 'Missing required equipment replacement fields.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sheet = getOrCreateEquipmentHistorySheet_();
+    var existing = sheet.getLastRow() >= 2
+      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 10).getValues()
+      : [];
+    var loggedAtISO = Utilities.formatDate(new Date(), 'America/Los_Angeles', "yyyy-MM-dd'T'HH:mm:ssXXX");
+
+    var idx = existing.findIndex(function (row) {
+      return String(row[0] || '').trim() === id;
+    });
+
+    if (remove) {
+      if (idx !== -1) existing.splice(idx, 1);
+    } else {
+      var nextRow = [
+        id,
+        equipmentId,
+        equipmentName,
+        partReplaced,
+        replacedDate,
+        replacedBy,
+        warrantyExpires,
+        notes,
+        caller.editor,
+        loggedAtISO,
+      ];
+      if (idx !== -1) existing[idx] = nextRow;
+      else existing.push(nextRow);
+    }
+
+    if (sheet.getLastRow() >= 2) {
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, 10).clearContent();
+    }
+    if (existing.length > 0) {
+      sheet.getRange(2, 1, existing.length, 10).setValues(existing);
+    }
+    return {
+      ok: true,
+      editor: caller.editor,
+      role: caller.role,
+      equipmentHistory: getEquipmentHistory_(),
     };
   } finally {
     lock.releaseLock();

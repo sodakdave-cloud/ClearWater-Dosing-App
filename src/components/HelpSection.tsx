@@ -79,21 +79,21 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
   },
   {
     id: 'sheet',
-    title: 'Logger Sheet',
+    title: 'WaterGuru Log',
     summary:
       'Read-only table of logged WaterGuru Cloud readings sorted newest first in Las Vegas local time (PST/PDT), including Low Flow/Suspicious flags, green Dosed completion pill badges, and a direct link to open the full Google Sheet.',
-    actionLabel: 'Open Logger Sheet',
+    actionLabel: 'Open WaterGuru Log',
     targetTab: 'sheet',
-    keywords: 'logger sheet spreadsheet table history log read only dosed badge pacific time pst pdt',
+    keywords: 'waterguru log logger sheet spreadsheet table history log read only dosed badge pacific time pst pdt',
   },
   {
     id: 'reorder',
-    title: 'Quick Reorder Links',
+    title: 'Reorder Consumables',
     summary:
       'Grouped direct links for restocking WaterGuru C5+ cassettes, liquid chlorine, acid, and replacement parts. Unlock with your passcode to add, edit, delete, or drag-and-drop reorder links.',
-    actionLabel: 'Open Quick Reorder',
+    actionLabel: 'Open Reorder Consumables',
     targetTab: 'reorder',
-    keywords: 'quick reorder links supplies cassettes amazon waterguru edit',
+    keywords: 'reorder consumables quick reorder links supplies cassettes amazon waterguru edit',
   },
   {
     id: 'reference',
