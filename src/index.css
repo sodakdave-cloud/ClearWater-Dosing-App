@@ -883,6 +883,7 @@ body {
   display: flex;
   flex-wrap: nowrap;
   align-items: stretch;
+  justify-content: space-between;
   gap: 8px;
 }
 
@@ -896,16 +897,18 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 1 1 0;
+  width: 148px;
+  max-width: calc(50% - 4px);
+  flex: 0 0 auto;
   min-width: 0;
-  gap: 5px;
-  padding: 8px clamp(8px, 2.5vw, 14px);
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: 7px;
   border: 1.5px solid #0284c7;
   background: #f0f9ff;
   color: #0369a1;
   font-family: inherit;
-  font-size: clamp(12px, 3.3vw, 13.5px);
+  font-size: clamp(12px, 3.5vw, 13.5px);
   font-weight: 700;
   line-height: 1.25;
   cursor: pointer;
@@ -915,7 +918,7 @@ body {
 
 .cw-dosing-actions:has(.cw-dose-inline-form) .cw-instructions-btn,
 .cw-dosing-actions:has(.cw-dose-completed-wrap) .cw-instructions-btn {
-  flex: 0 0 auto;
+  max-width: 100%;
 }
 
 .cw-instructions-btn::before {
@@ -1127,8 +1130,10 @@ body {
 
 .cw-dosing-complete-slot {
   margin-top: 0;
-  margin-left: 0;
-  flex: 1 1 0;
+  margin-left: auto;
+  width: 148px;
+  max-width: calc(50% - 4px);
+  flex: 0 0 auto;
   min-width: 0;
   display: flex;
 }
@@ -1138,12 +1143,18 @@ body {
 }
 
 .cw-dosing-complete-slot:has(.cw-dose-inline-form) {
+  width: auto;
+  max-width: none;
   flex: 1 1 100%;
+  margin-left: 0;
   display: block;
 }
 
 .cw-dosing-complete-slot:has(.cw-dose-completed-wrap) {
+  width: auto;
+  max-width: none;
   flex: 1 1 240px;
+  margin-left: auto;
   display: block;
 }
 
@@ -1157,9 +1168,9 @@ body {
 .cw-dose-action-row .cw-mark-complete-btn {
   width: 100%;
   min-width: 0;
-  gap: 5px;
-  padding: 8px clamp(8px, 2.5vw, 14px);
-  font-size: clamp(12px, 3.3vw, 13.5px);
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: clamp(12px, 3.5vw, 13.5px);
 }
 
 .cw-dose-completed-bar {
@@ -3004,10 +3015,13 @@ body.cw-reorder-editing .cw-edit-form-card {
 }
 
 .cw-sim-testmode-label {
-  padding: 3px 8px;
+  padding: 3px 9px;
+  gap: 6px;
   border-radius: 6px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
+  font-size: 12px;
+  white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -3184,7 +3198,7 @@ body.cw-reorder-editing .cw-edit-form-card {
 .cw-sim-title-row {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
 
@@ -3198,13 +3212,22 @@ body.cw-reorder-editing .cw-edit-form-card {
 .cw-sim-icon {
   color: var(--accent);
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .cw-sim-header h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
+  line-height: 1.35;
   color: #0f172a;
+}
+
+.cw-sim-title-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .cw-sim-header p {
@@ -3217,8 +3240,22 @@ body.cw-reorder-editing .cw-edit-form-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px 10px;
+}
+
+.cw-sim-header-controls {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cw-sim-header-reset-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .cw-sim-sandbox-pill {
@@ -3238,8 +3275,8 @@ body.cw-reorder-editing .cw-edit-form-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
+  justify-content: flex-start;
+  gap: 10px 14px;
   padding: 10px 12px;
   border-radius: 8px;
   background: #f8fafc;
@@ -3282,6 +3319,13 @@ body.cw-reorder-editing .cw-edit-form-card {
 .cw-sim-info-popover-wide {
   max-width: min(360px, calc(100vw - 48px));
   white-space: normal;
+}
+
+@media (min-width: 641px) {
+  .cw-sim-info-popover-right {
+    left: auto;
+    right: 0;
+  }
 }
 
 .cw-sim-checkbox-label,
@@ -4607,6 +4651,43 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
     font-size: 9px;
     padding: 1px 4px;
     margin-left: 3px;
+  }
+
+  .cw-main {
+    padding: 0.75rem 8px 2.25rem;
+  }
+
+  .cw-sandbox-report-strip {
+    padding: 10px 10px;
+    margin-bottom: 10px;
+  }
+
+  .cw-report-wrap > div {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .cw-report-wrap > div > div:first-child {
+    padding: 12px 12px !important;
+  }
+
+  .cw-report-wrap > div > div:nth-child(2) {
+    padding: 12px 10px !important;
+  }
+
+  .cw-dosing-card {
+    padding: 12px 12px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .cw-chem-card {
+    padding: 10px 10px !important;
+  }
+
+  .cw-sim-card {
+    padding: 12px 10px;
   }
 }
 

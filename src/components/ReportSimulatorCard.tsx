@@ -25,6 +25,8 @@ import {
 } from './DoseCompletionControls';
 
 export type SimulatorSeasonMode = 'auto' | 'winter' | 'summer';
+export type SimulatorTriStateMode = 'auto' | 'on' | 'off';
+export type SimulatorValuePreset = 'normal' | 'high' | 'low';
 
 export interface WaterGuruSimInputs {
   fc: string;
@@ -37,8 +39,8 @@ export interface WaterGuruSimInputs {
   borates: string;
   tds: string;
   seasonMode: SimulatorSeasonMode;
-  suspiciousFlag: boolean;
-  coldWaterSafeguard: boolean;
+  suspiciousMode: SimulatorTriStateMode;
+  coldWaterSafeguardMode: SimulatorTriStateMode;
 }
 
 const POOL_GALLONS = 13440;
@@ -56,24 +58,40 @@ export const BALANCED_WATERGURU_DEFAULTS: WaterGuruSimInputs = {
   borates: '50',
   tds: '1000',
   seasonMode: 'auto',
-  suspiciousFlag: false,
-  coldWaterSafeguard: false,
+  suspiciousMode: 'auto',
+  coldWaterSafeguardMode: 'auto',
 };
 
-/** Out-of-range values that trigger an Out-of-Balance Dosing Report with alerts & steps */
-export const OUT_OF_BALANCE_WATERGURU_PRESET: WaterGuruSimInputs = {
-  fc: '0.4',
+/** High out-of-range values across all WaterGuru metrics */
+export const HIGH_WATERGURU_PRESET: WaterGuruSimInputs = {
+  fc: '6.5',
   ph: '8.2',
-  ta: '145',
-  ch: '180',
+  ta: '155',
+  ch: '420',
+  cya: '75',
+  tempF: '88',
+  flow: '18',
+  borates: '75',
+  tds: '2600',
+  seasonMode: 'auto',
+  suspiciousMode: 'auto',
+  coldWaterSafeguardMode: 'auto',
+};
+
+/** Low out-of-range values across all WaterGuru metrics */
+export const LOW_WATERGURU_PRESET: WaterGuruSimInputs = {
+  fc: '0.4',
+  ph: '6.8',
+  ta: '55',
+  ch: '170',
   cya: '15',
-  tempF: '86',
+  tempF: '58',
   flow: '1.5',
   borates: '20',
-  tds: '2400',
+  tds: '400',
   seasonMode: 'auto',
-  suspiciousFlag: false,
-  coldWaterSafeguard: false,
+  suspiciousMode: 'auto',
+  coldWaterSafeguardMode: 'auto',
 };
 
 type MetricStatus = 'ok' | 'low' | 'high' | 'warn';
@@ -207,9 +225,14 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
   const isSummer =
     inputs.seasonMode === 'summer' || (inputs.seasonMode === 'auto' && tempF >= 80);
   const activeSeason: 'Winter / Cool' | 'Summer' = isSummer ? 'Summer' : 'Winter / Cool';
-  const coldGuardActive = inputs.coldWaterSafeguard || tempF < 65;
+  const coldGuardActive =
+    inputs.coldWaterSafeguardMode === 'on' ||
+    (inputs.coldWaterSafeguardMode === 'auto' && tempF < 65);
   const lowFlowDetected = flow <= 2;
-  const suspiciousTriggered = inputs.suspiciousFlag || lowFlowDetected;
+  const autoSuspicious = lowFlowDetected || ph < 6.6 || ph > 8.4 || fc > 12;
+  const suspiciousTriggered =
+    inputs.suspiciousMode === 'on' ||
+    (inputs.suspiciousMode === 'auto' && autoSuspicious);
 
   const carbAlk = Math.max(
     5,
@@ -237,16 +260,18 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       `Low Skimmer Flow (${flow.toFixed(1)} ≤ 2): Verify Clean Mode schedule and WaterGuru cassette seating before acting on chemistry readings.`
     );
   }
-  if (inputs.suspiciousFlag) {
+  if (suspiciousTriggered) {
     safeguards.push(
-      'Suspicious Reading Flag enabled: Dosing recommendations are paused for verification.'
+      inputs.suspiciousMode === 'on'
+        ? 'Suspicious Data forced ON in Sandbox: Dosing recommendations are paused for verification.'
+        : 'Suspicious Data triggered automatically: Dosing recommendations are paused for verification.'
     );
   }
   if (coldGuardActive) {
     safeguards.push(
       tempF < 65
         ? `Cold-Water Safeguard active (${tempF.toFixed(0)}°F < 65°F): Routine CYA and CH additions are paused until water warms, unless LSI drops below −0.30.`
-        : `Cold-Water Safeguard active (set in Sandbox · ${tempF.toFixed(0)}°F): Routine CYA and CH additions are paused until water holds > 65°F for 3 consecutive days, unless LSI drops below −0.30.`
+        : `Cold-Water Safeguard forced ON in Sandbox (${tempF.toFixed(0)}°F): Routine CYA and CH additions are paused until water holds > 65°F for 3 consecutive days, unless LSI drops below −0.30.`
     );
   }
 
@@ -425,7 +450,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
     status: lowFlowDetected ? 'low' : 'ok',
     statusLabel: lowFlowDetected ? 'Low Flow' : activeSeason,
     note: lowFlowDetected
-      ? 'Flow ≤ 2 — reading flagged as potentially inaccurate'
+      ? 'Flow ≤ 2 — verify Clean Mode schedule and skimmer basket'
       : `TDS ${tds.toFixed(0)} ppm · Normal skimmer circulation`,
   });
 
@@ -552,7 +577,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
   if (suspiciousTriggered) {
     overallStatus = 'suspicious';
     overallHeadline = '[SUSPICIOUS DATA] Verification Required Before Dosing';
-    overallSummary = `Low skimmer flow or suspicious reading detected (${outOfRangeCount} metric${outOfRangeCount === 1 ? '' : 's'} outside target). Hold dosing until flow and cassette seating are verified.`;
+    overallSummary = `Suspicious reading flagged (${outOfRangeCount} metric${outOfRangeCount === 1 ? '' : 's'} outside target). Hold dosing until flow and cassette seating are verified.`;
   } else if (steps.length > 0 || outOfRangeCount > 0) {
     overallStatus = 'action_required';
     overallHeadline = `Out-of-Balance Report — ${steps.length} Dosing Step${steps.length === 1 ? '' : 's'} Recommended`;
@@ -989,20 +1014,19 @@ export function ReportSimulatorCard({
   onOpenSendEmail,
 }: ReportSimulatorCardProps) {
   const [inputs, setInputs] = useState<WaterGuruSimInputs>(() => ({
-    ...BALANCED_WATERGURU_DEFAULTS,
+    ...HIGH_WATERGURU_PRESET,
   }));
-  const [outOfRangeChecked, setOutOfRangeChecked] = useState(false);
-  const [openInfoTip, setOpenInfoTip] = useState<'header' | 'outOfRange' | null>(null);
-  const headerInfoRef = useRef<HTMLDivElement | null>(null);
-  const outOfRangeInfoRef = useRef<HTMLDivElement | null>(null);
+  const [valuePreset, setValuePreset] = useState<SimulatorValuePreset>('high');
+  const [openInfoTip, setOpenInfoTip] = useState<
+    'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | null
+  >(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (!openInfoTip) return;
     const handlePointerDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const activeRef = openInfoTip === 'header' ? headerInfoRef.current : outOfRangeInfoRef.current;
-      if (activeRef && !activeRef.contains(target)) {
+      const target = e.target as Element | null;
+      if (!target || !target.closest(`[data-info-tip="${openInfoTip}"]`)) {
         setOpenInfoTip(null);
       }
     };
@@ -1021,26 +1045,44 @@ export function ReportSimulatorCard({
 
   const livePreviewCalc = useMemo(() => simulateWaterGuruReport(inputs), [inputs]);
 
-  const getCurrentModeLabel = (isOutOfRange: boolean) =>
-    isOutOfRange ? 'Out-of-Balance Dry-Run' : 'Balanced / Custom Dry-Run';
+  const getCurrentModeLabel = (preset: SimulatorValuePreset) =>
+    preset === 'high'
+      ? 'All High Dry-Run'
+      : preset === 'low'
+        ? 'All Low Dry-Run'
+        : 'Balanced / Custom Dry-Run';
 
-  const handleToggleOutOfRange = (checked: boolean) => {
-    setOutOfRangeChecked(checked);
-    const next = checked
-      ? { ...OUT_OF_BALANCE_WATERGURU_PRESET }
-      : { ...BALANCED_WATERGURU_DEFAULTS };
+  const handleChangeValuePreset = (presetMode: SimulatorValuePreset) => {
+    setValuePreset(presetMode);
+    const preset =
+      presetMode === 'high'
+        ? HIGH_WATERGURU_PRESET
+        : presetMode === 'low'
+          ? LOW_WATERGURU_PRESET
+          : BALANCED_WATERGURU_DEFAULTS;
+    const next: WaterGuruSimInputs = {
+      ...preset,
+      seasonMode: inputs.seasonMode,
+      suspiciousMode: inputs.suspiciousMode,
+      coldWaterSafeguardMode: inputs.coldWaterSafeguardMode,
+    };
     setInputs(next);
     if (previewOpen) {
       const nextReport = simulateWaterGuruReport(next);
       onSimulatedResult?.({
-        modeLabel: checked ? 'Out-of-Balance Preset' : 'Balanced Target Preset',
+        modeLabel:
+          presetMode === 'high'
+            ? 'All High Preset'
+            : presetMode === 'low'
+              ? 'All Low Preset'
+              : 'Normal Target Preset',
         result: nextReport,
       });
     }
   };
 
   const handleResetBalanced = () => {
-    setOutOfRangeChecked(false);
+    setValuePreset('normal');
     const next = { ...BALANCED_WATERGURU_DEFAULTS };
     setInputs(next);
     if (previewOpen) {
@@ -1057,7 +1099,7 @@ export function ReportSimulatorCard({
     e.preventDefault();
     setPreviewOpen(true);
     onSimulatedResult?.({
-      modeLabel: getCurrentModeLabel(outOfRangeChecked),
+      modeLabel: getCurrentModeLabel(valuePreset),
       result: livePreviewCalc,
     });
   };
@@ -1067,7 +1109,7 @@ export function ReportSimulatorCard({
       const next = !prev;
       if (next) {
         onSimulatedResult?.({
-          modeLabel: getCurrentModeLabel(outOfRangeChecked),
+          modeLabel: getCurrentModeLabel(valuePreset),
           result: livePreviewCalc,
         });
       }
@@ -1077,14 +1119,14 @@ export function ReportSimulatorCard({
 
   const handleSendToLatest = () => {
     const report = simulateWaterGuruReport(inputs);
-    const modeLabel = getCurrentModeLabel(outOfRangeChecked);
+    const modeLabel = getCurrentModeLabel(valuePreset);
     onSimulatedResult?.({ modeLabel, result: report });
     onSendToLatestReport?.({ modeLabel, result: report });
   };
 
   const handleOpenSendEmail = () => {
     const report = simulateWaterGuruReport(inputs);
-    const modeLabel = getCurrentModeLabel(outOfRangeChecked);
+    const modeLabel = getCurrentModeLabel(valuePreset);
     onSimulatedResult?.({ modeLabel, result: report });
     onOpenSendEmail?.({ modeLabel, result: report });
   };
@@ -1092,22 +1134,27 @@ export function ReportSimulatorCard({
   return (
     <div className="cw-sim-card">
       <div className="cw-sim-header">
-        <div className="cw-sim-title-row" ref={headerInfoRef}>
+        <div className="cw-sim-title-row" data-info-tip="header">
           <FlaskConical size={18} aria-hidden="true" className="cw-sim-icon" />
           <div className="cw-sim-title-group">
-            <h2>WaterGuru Dosing Report Simulator (Dry-Run)</h2>
-            <button
-              type="button"
-              className={`cw-card-info-btn${openInfoTip === 'header' ? ' is-open' : ''}`}
-              aria-label="About WaterGuru Dosing Report Simulator"
-              aria-expanded={openInfoTip === 'header'}
-              title="Test Balanced and Out-of-Balance dosing reports using all WaterGuru chemistry inputs for your 13,440-gallon pool."
-              onClick={() =>
-                setOpenInfoTip((prev) => (prev === 'header' ? null : 'header'))
-              }
-            >
-              i
-            </button>
+            <h2>
+              WaterGuru Dosing Report Simulator{' '}
+              <span className="cw-sim-title-tail">
+                (Dry-Run)
+                <button
+                  type="button"
+                  className={`cw-card-info-btn${openInfoTip === 'header' ? ' is-open' : ''}`}
+                  aria-label="About WaterGuru Dosing Report Simulator"
+                  aria-expanded={openInfoTip === 'header'}
+                  title="Test Balanced and Out-of-Balance dosing reports using all WaterGuru chemistry inputs for your 13,440-gallon pool."
+                  onClick={() =>
+                    setOpenInfoTip((prev) => (prev === 'header' ? null : 'header'))
+                  }
+                >
+                  i
+                </button>
+              </span>
+            </h2>
             {openInfoTip === 'header' && (
               <span className="cw-sim-info-popover cw-sim-info-popover-wide" role="note">
                 Test Balanced and Out-of-Balance dosing reports using all WaterGuru chemistry inputs
@@ -1120,82 +1167,7 @@ export function ReportSimulatorCard({
           <span className="cw-sim-sandbox-pill">
             Sandbox Only &middot; Does Not Modify Log or Charts
           </span>
-        </div>
-      </div>
-
-      <form onSubmit={handleGenerate}>
-        <div className="cw-sim-controls-bar">
-          <div className="cw-sim-checkbox-group" ref={outOfRangeInfoRef}>
-            <label className="cw-sim-checkbox-label">
-              <input
-                type="checkbox"
-                checked={outOfRangeChecked}
-                onChange={(e) => handleToggleOutOfRange(e.target.checked)}
-              />
-              <span>
-                <strong>Set all values out of range</strong>
-              </span>
-            </label>
-            <button
-              type="button"
-              className={`cw-card-info-btn${openInfoTip === 'outOfRange' ? ' is-open' : ''}`}
-              aria-label="About Set all values out of range"
-              aria-expanded={openInfoTip === 'outOfRange'}
-              title="Generate an Out-of-Balance report"
-              onClick={() =>
-                setOpenInfoTip((prev) => (prev === 'outOfRange' ? null : 'outOfRange'))
-              }
-            >
-              i
-            </button>
-            {openInfoTip === 'outOfRange' && (
-              <span className="cw-sim-info-popover" role="note">
-                Generate an Out-of-Balance report
-              </span>
-            )}
-          </div>
-
-          <div className="cw-sim-controls-right">
-            <label className="cw-sim-inline-select">
-              <span>Season:</span>
-              <select
-                aria-label="Simulated season mode"
-                value={inputs.seasonMode}
-                onChange={(e) =>
-                  setInputs((prev) => ({
-                    ...prev,
-                    seasonMode: e.target.value as SimulatorSeasonMode,
-                  }))
-                }
-              >
-                <option value="auto">Auto (from Temp)</option>
-                <option value="winter">Force Winter / Cool</option>
-                <option value="summer">Force Summer</option>
-              </select>
-            </label>
-
-            <label className="cw-sim-flag-label">
-              <input
-                type="checkbox"
-                checked={inputs.suspiciousFlag}
-                onChange={(e) =>
-                  setInputs((prev) => ({ ...prev, suspiciousFlag: e.target.checked }))
-                }
-              />
-              <span>Flag Suspicious Data</span>
-            </label>
-
-            <label className="cw-sim-flag-label">
-              <input
-                type="checkbox"
-                checked={inputs.coldWaterSafeguard}
-                onChange={(e) =>
-                  setInputs((prev) => ({ ...prev, coldWaterSafeguard: e.target.checked }))
-                }
-              />
-              <span>Cold-Water Safeguard Active</span>
-            </label>
-
+          <div className="cw-sim-header-controls">
             {onToggleTestMode && (
               <label
                 className={`cw-sim-flag-label cw-sim-testmode-label${testMode ? ' is-on' : ''}`}
@@ -1214,39 +1186,201 @@ export function ReportSimulatorCard({
                 <span>Test Mode {testMode ? '(ON)' : '(OFF)'}</span>
               </label>
             )}
+            <button
+              type="button"
+              className="cw-btn-primary cw-sim-run-btn cw-sim-header-reset-btn"
+              onClick={handleResetBalanced}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              Reset Targets
+            </button>
           </div>
         </div>
+      </div>
 
-        <div className="cw-sim-send-bar">
-          <button
-            type="button"
-            className="cw-btn-primary cw-sim-run-btn"
-            onClick={handleResetBalanced}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            Reset Targets
-          </button>
-          {onOpenSendEmail && (
+      <form onSubmit={handleGenerate}>
+        <div className="cw-sim-controls-bar">
+          <div className="cw-sim-checkbox-group" data-info-tip="allValues">
+            <label className="cw-sim-inline-select">
+              <span>Set All Values:</span>
+              <select
+                aria-label="Set all chemistry values preset"
+                value={valuePreset}
+                onChange={(e) => handleChangeValuePreset(e.target.value as SimulatorValuePreset)}
+              >
+                <option value="normal">Normal</option>
+                <option value="high">High</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
             <button
               type="button"
-              className="cw-btn-primary cw-sim-run-btn"
-              onClick={handleOpenSendEmail}
+              className={`cw-card-info-btn${openInfoTip === 'allValues' ? ' is-open' : ''}`}
+              aria-label="About Set All Values preset"
+              aria-expanded={openInfoTip === 'allValues'}
+              title="Quick-fill all WaterGuru inputs to Normal (balanced), High, or Low out-of-range values."
+              onClick={() =>
+                setOpenInfoTip((prev) => (prev === 'allValues' ? null : 'allValues'))
+              }
             >
-              <Mail size={14} aria-hidden="true" />
-              Send Dosing Report Email
+              i
             </button>
-          )}
-          {onSendToLatestReport && (
-            <button
-              type="button"
-              className="cw-btn-primary cw-sim-run-btn"
-              onClick={handleSendToLatest}
-            >
-              Send to Dosing Page
-              <ArrowUpRight size={15} aria-hidden="true" />
-            </button>
-          )}
+            {openInfoTip === 'allValues' && (
+              <span className="cw-sim-info-popover cw-sim-info-popover-wide" role="note">
+                Quick-fill all WaterGuru inputs to Normal (balanced), High, or Low out-of-range
+                values.
+              </span>
+            )}
+          </div>
+
+          <div className="cw-sim-checkbox-group" data-info-tip="season">
+              <label className="cw-sim-inline-select">
+                <span>Season:</span>
+                <select
+                  aria-label="Simulated season mode"
+                  value={inputs.seasonMode}
+                  onChange={(e) =>
+                    setInputs((prev) => ({
+                      ...prev,
+                      seasonMode: e.target.value as SimulatorSeasonMode,
+                    }))
+                  }
+                >
+                  <option value="auto">Auto (from Temp)</option>
+                  <option value="winter">Force Winter / Cool</option>
+                  <option value="summer">Force Summer</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`cw-card-info-btn${openInfoTip === 'season' ? ' is-open' : ''}`}
+                aria-label="About Season mode"
+                aria-expanded={openInfoTip === 'season'}
+                title="Auto picks Summer at 80°F or higher (FC 2.5–4.5 ppm, CYA 45) and Winter / Cool below 80°F (FC 1.2–3.0 ppm, CYA 35). Force options override temperature."
+                onClick={() =>
+                  setOpenInfoTip((prev) => (prev === 'season' ? null : 'season'))
+                }
+              >
+                i
+              </button>
+              {openInfoTip === 'season' && (
+                <span className="cw-sim-info-popover cw-sim-info-popover-wide" role="note">
+                  Auto uses Water Temp (&ge; 80&deg;F = Summer: FC 2.5&ndash;4.5 ppm, CYA 45; &lt;
+                  80&deg;F = Winter / Cool: FC 1.2&ndash;3.0 ppm, CYA 35). Force Winter or Summer
+                  overrides temperature.
+                </span>
+              )}
+            </div>
+
+            <div className="cw-sim-checkbox-group" data-info-tip="suspicious">
+              <label className="cw-sim-inline-select">
+                <span>Suspicious Data:</span>
+                <select
+                  aria-label="Suspicious data mode"
+                  value={inputs.suspiciousMode}
+                  onChange={(e) =>
+                    setInputs((prev) => ({
+                      ...prev,
+                      suspiciousMode: e.target.value as SimulatorTriStateMode,
+                    }))
+                  }
+                >
+                  <option value="auto">Auto</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`cw-card-info-btn${openInfoTip === 'suspicious' ? ' is-open' : ''}`}
+                aria-label="About Suspicious Data mode"
+                aria-expanded={openInfoTip === 'suspicious'}
+                title="Auto triggers on low skimmer flow (≤ 2), pH outside 6.6–8.4, or FC > 12 ppm. On forces the Suspicious Data alert; Off suppresses it."
+                onClick={() =>
+                  setOpenInfoTip((prev) => (prev === 'suspicious' ? null : 'suspicious'))
+                }
+              >
+                i
+              </button>
+              {openInfoTip === 'suspicious' && (
+                <span
+                  className="cw-sim-info-popover cw-sim-info-popover-wide cw-sim-info-popover-right"
+                  role="note"
+                >
+                  Auto triggers on low skimmer flow (&le; 2), pH outside 6.6&ndash;8.4, or FC &gt;
+                  12 ppm. On forces the Suspicious Data alert; Off suppresses it regardless of
+                  inputs.
+                </span>
+              )}
+            </div>
+
+            <div className="cw-sim-checkbox-group" data-info-tip="coldWater">
+              <label className="cw-sim-inline-select">
+                <span>Cold-Water Safeguard:</span>
+                <select
+                  aria-label="Cold-water safeguard mode"
+                  value={inputs.coldWaterSafeguardMode}
+                  onChange={(e) =>
+                    setInputs((prev) => ({
+                      ...prev,
+                      coldWaterSafeguardMode: e.target.value as SimulatorTriStateMode,
+                    }))
+                  }
+                >
+                  <option value="auto">Auto</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`cw-card-info-btn${openInfoTip === 'coldWater' ? ' is-open' : ''}`}
+                aria-label="About Cold-Water Safeguard mode"
+                aria-expanded={openInfoTip === 'coldWater'}
+                title="Auto activates below 65°F and pauses routine CYA & CH dosing unless LSI drops below −0.30. On forces it active; Off disables it."
+                onClick={() =>
+                  setOpenInfoTip((prev) => (prev === 'coldWater' ? null : 'coldWater'))
+                }
+              >
+                i
+              </button>
+              {openInfoTip === 'coldWater' && (
+                <span
+                  className="cw-sim-info-popover cw-sim-info-popover-wide cw-sim-info-popover-right"
+                  role="note"
+                >
+                  Auto activates below 65&deg;F and pauses routine CYA &amp; CH dosing unless LSI
+                  drops below &minus;0.30. On forces the safeguard active; Off disables it regardless
+                  of temperature.
+                </span>
+              )}
+            </div>
         </div>
+
+        {(onOpenSendEmail || onSendToLatestReport) && (
+          <div className="cw-sim-send-bar">
+            {onOpenSendEmail && (
+              <button
+                type="button"
+                className="cw-btn-primary cw-sim-run-btn"
+                onClick={handleOpenSendEmail}
+              >
+                <Mail size={14} aria-hidden="true" />
+                Send Dosing Report Email
+              </button>
+            )}
+            {onSendToLatestReport && (
+              <button
+                type="button"
+                className="cw-btn-primary cw-sim-run-btn"
+                onClick={handleSendToLatest}
+              >
+                Send to Dosing Page
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="cw-sim-fields-grid">
           {WATERGURU_FIELD_LIST.map((field) => {
