@@ -559,16 +559,18 @@ export function EquipmentRosterSection({
                           ) : (
                             <span className="cw-equip-no-date">Not logged</span>
                           )}
-                          <button
-                            type="button"
-                            className="cw-mark-complete-btn cw-equip-update-btn"
-                            disabled={isBusy}
-                            onClick={() => {
-                              void openLogForm(item);
-                            }}
-                          >
-                            Update Date
-                          </button>
+                          {isUnlocked && (
+                            <button
+                              type="button"
+                              className="cw-mark-complete-btn cw-equip-update-btn"
+                              disabled={isBusy}
+                              onClick={() => {
+                                void openLogForm(item);
+                              }}
+                            >
+                              Update Date
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="nowrap">
@@ -645,19 +647,21 @@ export function EquipmentRosterSection({
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className="cw-sheet-open-btn cw-equip-add-btn"
-              disabled={isBusy}
-              onClick={() => {
-                const defaultItem =
-                  EQUIPMENT_ROSTER.find((e) => e.id === filterEquipmentId) ?? EQUIPMENT_ROSTER[0];
-                void openLogForm(defaultItem);
-              }}
-            >
-              <Plus size={14} aria-hidden="true" />
-              Log Replacement
-            </button>
+            {isUnlocked && (
+              <button
+                type="button"
+                className="cw-sheet-open-btn cw-equip-add-btn"
+                disabled={isBusy}
+                onClick={() => {
+                  const defaultItem =
+                    EQUIPMENT_ROSTER.find((e) => e.id === filterEquipmentId) ?? EQUIPMENT_ROSTER[0];
+                  void openLogForm(defaultItem);
+                }}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Log Replacement
+              </button>
+            )}
           </div>
         </div>
 
@@ -666,7 +670,9 @@ export function EquipmentRosterSection({
             <div className="cw-equip-empty-history">
               <p>
                 {sortedHistory.length === 0
-                  ? 'No equipment or part replacements logged yet. Click Update Date on any equipment row above to start tracking replacement history.'
+                  ? isUnlocked
+                    ? 'No equipment or part replacements logged yet. Click Update Date on any equipment row above to start tracking replacement history.'
+                    : 'No equipment or part replacements have been logged yet.'
                   : 'No logged replacements match the selected equipment filter.'}
               </p>
             </div>
@@ -681,7 +687,7 @@ export function EquipmentRosterSection({
                     <th>Replaced By</th>
                     <th>Warranty Expires</th>
                     <th>Notes</th>
-                    <th className="cw-history-actions-col">Actions</th>
+                    {isUnlocked && <th className="cw-history-actions-col">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -714,32 +720,34 @@ export function EquipmentRosterSection({
                           )}
                         </td>
                         <td>{entry.notes || '\u2014'}</td>
-                        <td className="nowrap cw-history-actions-col">
-                          <div className="cw-dose-completed-actions">
-                            <button
-                              type="button"
-                              className="cw-dose-link-btn"
-                              disabled={isBusy}
-                              onClick={() => {
-                                void openEditEntry(entry);
-                              }}
-                            >
-                              <Pencil size={12} aria-hidden="true" />
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="cw-dose-link-btn danger"
-                              disabled={isBusy}
-                              onClick={() => {
-                                void handleRequestDelete(entry);
-                              }}
-                            >
-                              <Trash2 size={12} aria-hidden="true" />
-                              Delete
-                            </button>
-                          </div>
-                        </td>
+                        {isUnlocked && (
+                          <td className="nowrap cw-history-actions-col">
+                            <div className="cw-dose-completed-actions">
+                              <button
+                                type="button"
+                                className="cw-dose-link-btn"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  void openEditEntry(entry);
+                                }}
+                              >
+                                <Pencil size={12} aria-hidden="true" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="cw-dose-link-btn danger"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  void handleRequestDelete(entry);
+                                }}
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

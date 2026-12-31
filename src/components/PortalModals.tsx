@@ -500,3 +500,162 @@ export function ConfirmModal({
     </div>
   );
 }
+
+interface ContentEditModalProps {
+  target: import('../utils/contentOverrides').ContentEditTarget | null;
+  isBusy: boolean;
+  statusMessage?: { text: string; isError: boolean } | null;
+  onSave: (key: string, value: string, label: string) => Promise<boolean>;
+  onReset: (key: string, label: string) => Promise<boolean>;
+  onCancel: () => void;
+}
+
+export function ContentEditModal({
+  target,
+  isBusy,
+  statusMessage,
+  onSave,
+  onReset,
+  onCancel,
+}: ContentEditModalProps) {
+  const [draft, setDraft] = useState<string>('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!target) {
+      setDraft('');
+      setLocalError(null);
+      return;
+    }
+    setDraft(target.currentValue);
+    setLocalError(null);
+    const timer = window.setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 25);
+    return () => window.clearTimeout(timer);
+  }, [target]);
+
+  useEffect(() => {
+    if (!target) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isBusy) {
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [target, isBusy, onCancel]);
+
+  if (!target) return null;
+
+  const isCustomized = target.currentValue.trim() !== target.defaultValue.trim();
+  const kindTitle =
+    target.kind === 'instructions'
+      ? 'Edit Instructions'
+      : target.kind === 'info'
+        ? 'Edit Info Note'
+        : 'Edit Why This Matters';
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isBusy) return;
+    const cleaned = draft.trim();
+    if (!cleaned) {
+      setLocalError('Text cannot be empty. Use "Reset to Default" to restore the built-in copy.');
+      return;
+    }
+    setLocalError(null);
+    const ok = await onSave(target.key, cleaned, target.label);
+    if (ok) {
+      onCancel();
+    }
+  };
+
+  return (
+    <div
+      id="content-edit-modal"
+      className="cw-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="content-edit-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isBusy) {
+          onCancel();
+        }
+      }}
+    >
+      <div className="cw-modal-card cw-content-edit-modal-card">
+        <h2 id="content-edit-modal-title">{kindTitle}</h2>
+        <p className="cw-content-edit-subtitle">
+          <strong>{target.label}</strong>
+          {target.isMultilineSteps
+            ? ' — Enter one numbered step per line.'
+            : ' — Admin edits apply immediately and override the default copy.'}
+        </p>
+
+        <form onSubmit={handleSubmit} className="cw-modal-form">
+          <textarea
+            ref={textareaRef}
+            className="cw-content-edit-textarea"
+            rows={target.isMultilineSteps ? 9 : 6}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={4000}
+            disabled={isBusy}
+            required
+          />
+
+          {localError && (
+            <div className="cw-modal-error" role="alert">
+              {localError}
+            </div>
+          )}
+
+          {statusMessage && (
+            <div
+              className={`cw-status-banner${statusMessage.isError ? ' error' : ''}`}
+              role="status"
+            >
+              {statusMessage.text}
+            </div>
+          )}
+
+          <div className="cw-modal-actions cw-content-edit-actions">
+            {isCustomized ? (
+              <button
+                type="button"
+                className="cw-refresh-btn cw-content-reset-btn"
+                disabled={isBusy}
+                onClick={() => {
+                  void (async () => {
+                    const ok = await onReset(target.key, target.label);
+                    if (ok) onCancel();
+                  })();
+                }}
+              >
+                Reset to Default
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="cw-content-edit-right-actions">
+              <button
+                type="button"
+                className="cw-refresh-btn"
+                disabled={isBusy}
+                onClick={onCancel}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="cw-btn-primary" disabled={isBusy}>
+                {isBusy ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+

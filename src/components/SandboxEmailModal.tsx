@@ -111,6 +111,11 @@ function buildPlainTextBody(
         if (wait) {
           lines.push(`  ⏱ ${wait.title}: ${wait.detail}`);
         }
+        if (i === 1) {
+          lines.push(
+            'While Waiting: Skim floating debris with the leaf net and brush pool walls, steps, and tile line if time allows.'
+          );
+        }
       }
       lines.push(
         `Step ${step.stepNumber} · ${step.category} (${step.reason})`,
@@ -119,9 +124,11 @@ function buildPlainTextBody(
       );
       priorChemicals.push(step.chemical);
     }
-    lines.push(
-      'Final Step: Skim floating debris with the leaf net and brush pool walls, steps, and tile line if time allows.'
-    );
+    if (report.steps.length === 1) {
+      lines.push(
+        'Final Step: Skim floating debris with the leaf net and brush pool walls, steps, and tile line if time allows.'
+      );
+    }
   }
 
   return lines.join('\n');

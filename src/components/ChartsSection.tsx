@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { formatPoolShortDate, formatPoolTimestamp } from '../utils/time';
+import type { DoseCompletionRecord } from '../services/reorderApi';
+import { getChartChemicalKinds, getShortChemicalBadge } from '../utils/dosingAnalytics';
+import { classifyChemical } from '../utils/dosingWait';
+import { isSkippedText } from '../utils/skippedStatus';
+import { formatPoolShortDate, formatPoolTimestamp, parseTimestampMs } from '../utils/time';
 
 export interface ChartPoint {
   ts: number;
@@ -78,6 +82,14 @@ interface ChartConfig {
 interface ChartsSectionProps {
   chartRows: ChartRowsPayload | null;
   poolName: string;
+  completions?: DoseCompletionRecord[];
+}
+
+interface PlottedDoseMarker {
+  record: DoseCompletionRecord;
+  ts: number;
+  x: number;
+  shortBadge: string;
 }
 
 const WINDOW_OPTIONS = [
@@ -113,12 +125,23 @@ function getLatestNumeric(points: ChartPoint[], key: NumericPointKey): number | 
   return null;
 }
 
-function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint[] }) {
+function SingleChartCard({
+  cfg,
+  points,
+  completions = [],
+  showDoses = true,
+}: {
+  cfg: ChartConfig;
+  points: ChartPoint[];
+  completions?: DoseCompletionRecord[];
+  showDoses?: boolean;
+}) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredDoseIdx, setHoveredDoseIdx] = useState<number | null>(null);
 
   const W = 760;
   const H = 240;
-  const pad = { top: 18, right: 20, bottom: 32, left: 52 };
+  const pad = { top: 20, right: 20, bottom: 32, left: 52 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
@@ -188,11 +211,56 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
     return Array.from(indices);
   }, [points]);
 
+  const doseMarkers = useMemo<PlottedDoseMarker[]>(() => {
+    if (!showDoses || points.length === 0 || completions.length === 0) return [];
+    const allowedKinds = getChartChemicalKinds(cfg.id);
+    if (allowedKinds.length === 0) return [];
+
+    const firstTs = points[0].ts;
+    const lastTs = points[points.length - 1].ts;
+    const padWindowMs = 12 * 60 * 60 * 1000;
+
+    const mapTsToX = (ts: number): number => {
+      if (points.length === 1) return xPositions[0];
+      if (ts <= firstTs) return pad.left;
+      if (ts >= lastTs) return W - pad.right;
+      for (let i = 0; i < points.length - 1; i += 1) {
+        const a = points[i].ts;
+        const b = points[i + 1].ts;
+        if (ts >= a && ts <= b) {
+          const span = Math.max(1, b - a);
+          const ratio = (ts - a) / span;
+          return xPositions[i] + ratio * (xPositions[i + 1] - xPositions[i]);
+        }
+      }
+      return W - pad.right;
+    };
+
+    const markers: PlottedDoseMarker[] = [];
+    for (const rec of completions) {
+      if (isSkippedText(rec.comment)) continue;
+      const ts = parseTimestampMs(rec.completedAtISO);
+      if (ts === null) continue;
+      if (ts < firstTs - padWindowMs || ts > lastTs + padWindowMs) continue;
+      const kind = classifyChemical(rec.chemical || '');
+      if (!allowedKinds.includes(kind)) continue;
+      markers.push({
+        record: rec,
+        ts,
+        x: Math.max(pad.left, Math.min(W - pad.right, mapTsToX(ts))),
+        shortBadge: getShortChemicalBadge(kind),
+      });
+    }
+    markers.sort((a, b) => a.ts - b.ts);
+    return markers;
+  }, [cfg.id, completions, pad.left, pad.right, points, showDoses, xPositions]);
+
   const primarySeries = cfg.series[0];
   const latestVal = getLatestNumeric(points, primarySeries.key);
   const showPlus = cfg.id === 'lsi';
 
   const hoveredPoint = hoveredIdx !== null ? points[hoveredIdx] : null;
+  const hoveredDose = hoveredDoseIdx !== null ? doseMarkers[hoveredDoseIdx] ?? null : null;
 
   return (
     <div className="cw-chart-card">
@@ -209,7 +277,7 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
         </div>
       </div>
 
-      {cfg.series.length > 1 && (
+      {(cfg.series.length > 1 || doseMarkers.length > 0) && (
         <div className="cw-chart-legend">
           {cfg.series.map((s) => (
             <span key={s.key} className="cw-chart-legend-item">
@@ -227,6 +295,14 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
               <span>{s.label}</span>
             </span>
           ))}
+          {doseMarkers.length > 0 && (
+            <span className="cw-chart-legend-item cw-chart-legend-dose">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <polygon points="6,1 11,6 6,11 1,6" fill="#0f172a" stroke="#ffffff" strokeWidth="1" />
+              </svg>
+              <span>Logged Dose ({doseMarkers.length})</span>
+            </span>
+          )}
         </div>
       )}
 
@@ -236,7 +312,10 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
           className="cw-chart-svg"
           role="img"
           aria-label={cfg.title}
-          onMouseLeave={() => setHoveredIdx(null)}
+          onMouseLeave={() => {
+            setHoveredIdx(null);
+            setHoveredDoseIdx(null);
+          }}
         >
           {/* Horizontal gridlines + Y labels */}
           {ticks.map((tickVal, idx) => {
@@ -392,9 +471,60 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
                 width={Math.max(4, width)}
                 height={plotH}
                 fill="transparent"
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onClick={() => setHoveredIdx(idx)}
+                onMouseEnter={() => {
+                  setHoveredDoseIdx(null);
+                  setHoveredIdx(idx);
+                }}
+                onClick={() => {
+                  setHoveredDoseIdx(null);
+                  setHoveredIdx(idx);
+                }}
               />
+            );
+          })}
+
+          {/* Logged chemical dose event markers */}
+          {doseMarkers.map((marker, idx) => {
+            const isSelected = hoveredDoseIdx === idx;
+            const cy = pad.top + 8;
+            const r = isSelected ? 6.5 : 5;
+            return (
+              <g
+                key={`${marker.ts}-${idx}`}
+                className="cw-chart-dose-marker"
+                onMouseEnter={() => {
+                  setHoveredIdx(null);
+                  setHoveredDoseIdx(idx);
+                }}
+                onClick={() => {
+                  setHoveredIdx(null);
+                  setHoveredDoseIdx(idx);
+                }}
+              >
+                <line
+                  x1={marker.x}
+                  y1={pad.top}
+                  x2={marker.x}
+                  y2={H - pad.bottom}
+                  stroke={isSelected ? '#0369a1' : '#0f172a'}
+                  strokeWidth={isSelected ? 2 : 1.35}
+                  strokeDasharray="3 3"
+                  opacity={isSelected ? 0.95 : 0.6}
+                />
+                <polygon
+                  points={`${marker.x},${cy - r} ${marker.x + r},${cy} ${marker.x},${cy + r} ${marker.x - r},${cy}`}
+                  fill={isSelected ? '#0369a1' : '#0f172a'}
+                  stroke="#ffffff"
+                  strokeWidth="1.5"
+                />
+                <rect
+                  x={marker.x - 10}
+                  y={pad.top - 4}
+                  width="20"
+                  height="26"
+                  fill="transparent"
+                />
+              </g>
             );
           })}
 
@@ -415,7 +545,16 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
       </div>
 
       <div className="cw-chart-readout">
-        {hoveredPoint ? (
+        {hoveredDose ? (
+          <span className="cw-chart-dose-readout">
+            <strong>Dose Logged &middot; {formatPoolTimestamp(hoveredDose.ts)}</strong>
+            {' \u2014 '}
+            {hoveredDose.record.chemical}
+            {hoveredDose.record.amount ? ` (${hoveredDose.record.amount})` : ''}
+            {hoveredDose.record.completedBy ? ` \u00b7 by ${hoveredDose.record.completedBy}` : ''}
+            {hoveredDose.record.comment ? ` \u00b7 "${hoveredDose.record.comment}"` : ''}
+          </span>
+        ) : hoveredPoint ? (
           <>
             <strong>{formatPoolTimestamp(hoveredPoint.ts, hoveredPoint.label)}</strong>
             <span>
@@ -428,16 +567,24 @@ function SingleChartCard({ cfg, points }: { cfg: ChartConfig; points: ChartPoint
             </span>
           </>
         ) : (
-          <span className="cw-chart-readout-hint">Hover or tap any point to inspect reading details.</span>
+          <span className="cw-chart-readout-hint">
+            Hover or tap any point{doseMarkers.length > 0 ? ' or dose diamond (\u25c6)' : ''} to
+            inspect details.
+          </span>
         )}
       </div>
     </div>
   );
 }
 
-export function ChartsSection({ chartRows, poolName }: ChartsSectionProps) {
+export function ChartsSection({
+  chartRows,
+  poolName,
+  completions = [],
+}: ChartsSectionProps) {
   const [selectedDays, setSelectedDays] = useState<number>(365);
   const [selectedFcMode, setSelectedFcMode] = useState<FcMode>('auto');
+  const [showDoses, setShowDoses] = useState<boolean>(true);
 
   const allPoints = useMemo(
     () => (Array.isArray(chartRows?.points) ? chartRows.points : []),
@@ -634,6 +781,17 @@ export function ChartsSection({ chartRows, poolName }: ChartsSectionProps) {
             ))}
           </div>
 
+          <div className="cw-toolbar-group" role="group" aria-label="Dose markers overlay">
+            <button
+              type="button"
+              className={`cw-seg-btn${showDoses ? ' active' : ''}`}
+              aria-pressed={showDoses}
+              onClick={() => setShowDoses((prev) => !prev)}
+            >
+              &#9670; Show Doses{completions.length > 0 ? ` (${completions.length})` : ''}
+            </button>
+          </div>
+
           <div className="cw-points-summary">
             {filteredPoints.length} reading{filteredPoints.length === 1 ? '' : 's'}
             {latestShortDate ? ` \u00b7 Latest: ${latestShortDate}` : ''}
@@ -648,7 +806,13 @@ export function ChartsSection({ chartRows, poolName }: ChartsSectionProps) {
         ) : (
           <div className="cw-charts-grid">
             {chartConfigs.map((cfg) => (
-              <SingleChartCard key={cfg.id} cfg={cfg} points={filteredPoints} />
+              <SingleChartCard
+                key={cfg.id}
+                cfg={cfg}
+                points={filteredPoints}
+                completions={completions}
+                showDoses={showDoses}
+              />
             ))}
           </div>
         )}

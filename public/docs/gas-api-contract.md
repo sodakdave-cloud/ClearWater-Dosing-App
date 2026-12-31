@@ -37,13 +37,15 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 | `saveReorderLinks` | `admin` only (Dave, Tim) | `links` (JSON array string), `token` or `passcode` | `{ "ok": true, "links": [ ... ] }` |
 | `getTestCards` (optional) | Public | none | `{ "ok": true, "cards": [ { "id", "section", "fn", "desc" } ] }` |
 | `saveTestCards` (optional) | `admin` only (Dave, Tim) | `cards` (JSON array string), `token` or `passcode` | `{ "ok": true, "cards": [ ... ] }` |
+| `saveContentOverride` (optional) | `admin` only (Dave, Tim) | `key` (string, e.g. `chem-note:fc`, `maint-why:spring-filter-rinse`, `maint-reminders:v1`), `value` (empty string to reset), `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "contentOverrides": { ... } }` |
 
-### `Dosing_Completions`, `Maintenance_Completions` & `Equipment_History` Sheet Schemas
+### `Dosing_Completions`, `Maintenance_Completions`, `Equipment_History` & `Content_Overrides` Sheet Schemas
 
 - **`Dosing_Completions` Tab:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` | `Completed_By` (`"Dave"`, `"Tim"`, or `"Paul"`) | `Comment` | `Logged_At_ISO`
 - **`Maintenance_Completions` Tab:** `Year` | `Task_ID` | `Season` | `Task_Title` | `Completed_At_ISO` | `Completed_By` | `Notes` | `Logged_At_ISO`
 - **`Equipment_History` Tab:** `Entry_ID` | `Equipment_ID` | `Equipment_Name` | `Part_Replaced` | `Replaced_Date` (`YYYY-MM-DD`) | `Replaced_By` | `Warranty_Expires` (`YYYY-MM-DD`) | `Notes` | `Logged_By` | `Logged_At_ISO`
-- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, `equipmentHistory: getEquipmentHistory_()`, and `hiddenLogRows: getHiddenLogRowKeys_()` at the top level of `?format=json&env=staging` so page reloads reflect all completions, equipment replacements, and Admin-hidden log rows.
+- **`Content_Overrides` Tab (optional):** `Key` | `Value` | `Updated_By` | `Updated_At_ISO` (stores Admin-edited "Why It Matters" / "Info" / "Instructions" overrides and synced maintenance reminder settings; the portal falls back seamlessly to local browser storage if not yet deployed in `Code.gs`).
+- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, `equipmentHistory: getEquipmentHistory_()`, `hiddenLogRows: getHiddenLogRowKeys_()`, and optional `contentOverrides: getContentOverrides_()` at the top level of `?format=json&env=staging` so page reloads reflect all completions, equipment replacements, Admin-hidden log rows, and custom copy overrides.
 
 ## 4. First-Sign-In Password Setup, Roles (`admin` vs `dosing`) & Remembered Device Sessions
 

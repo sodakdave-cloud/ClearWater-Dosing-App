@@ -11,16 +11,23 @@ import { createPortal } from 'react-dom';
 import { ArrowUpRight, FlaskConical, Mail, RotateCcw, Sparkles } from 'lucide-react';
 import { formatPoolTimestamp, toPacificDateTimeLocalValue } from '../utils/time';
 import {
+  readEditTargetFromPencil,
   sanitizeReportHtml,
   stripChemistryRangesSection,
   tagInactiveCardBars,
 } from '../utils/sanitize';
+import type { ContentEditTarget } from '../utils/contentOverrides';
 import { buildSimulatedProductionReportHtml } from '../utils/simulatedReportHtml';
 import type { DoseCompletionRecord } from '../services/reorderApi';
+import type { PostDoseEvaluation } from '../utils/dosingAnalytics';
+import type { DosingWaitSeverity } from '../utils/dosingWait';
+import { isSkippedText } from '../utils/skippedStatus';
 import {
   MarkAllCompleteButton,
   MarkAllCompleteForm,
+  MixingWindowBanner,
   StepCompletionControl,
+  WaitCountdownBadge,
   type ParsedDosingStep,
 } from './DoseCompletionControls';
 
@@ -640,14 +647,27 @@ interface SandboxMountedStepSlot extends ParsedDosingStep {
   cardEl: HTMLElement;
 }
 
+interface SandboxMountedWaitTimerSlot {
+  slotEl: HTMLElement;
+  prevStep: number;
+  nextStep: number;
+  waitMinutes: number;
+  severity: DosingWaitSeverity;
+}
+
 export function SimulatedReportPreview({
   report,
   poolName = 'Backyard Pool',
   enableSandboxCompletion = false,
+  isUnlocked = true,
   editorName = 'Sandbox User',
   showAllCardDetails,
   onToggleShowAllCardDetails,
   controlledCompletions,
+  postDoseEvaluation,
+  isAdmin = false,
+  contentOverrides,
+  onEditContent,
   onSaveSingle,
   onUndoSingle,
   onSaveAll,
@@ -655,10 +675,15 @@ export function SimulatedReportPreview({
   report: SimulatedReportResult;
   poolName?: string;
   enableSandboxCompletion?: boolean;
+  isUnlocked?: boolean;
   editorName?: string;
   showAllCardDetails?: boolean;
   onToggleShowAllCardDetails?: (checked: boolean) => void;
   controlledCompletions?: Record<number, DoseCompletionRecord>;
+  postDoseEvaluation?: PostDoseEvaluation | null;
+  isAdmin?: boolean;
+  contentOverrides?: Record<string, string>;
+  onEditContent?: (target: ContentEditTarget) => void;
   onSaveSingle?: (
     step: ParsedDosingStep,
     completedAtISO: string,
@@ -693,9 +718,11 @@ export function SimulatedReportPreview({
   const [sandboxMarkAllOpen, setSandboxMarkAllOpen] = useState(false);
 
   const [legendToggleSlot, setLegendToggleSlot] = useState<HTMLElement | null>(null);
+  const [mixingWindowSlot, setMixingWindowSlot] = useState<HTMLElement | null>(null);
   const [markAllSlot, setMarkAllSlot] = useState<HTMLElement | null>(null);
   const [markAllFormSlot, setMarkAllFormSlot] = useState<HTMLElement | null>(null);
   const [stepSlots, setStepSlots] = useState<SandboxMountedStepSlot[]>([]);
+  const [waitTimerSlots, setWaitTimerSlots] = useState<SandboxMountedWaitTimerSlot[]>([]);
 
   const processedHtml = useMemo(() => {
     const rawHtml = buildSimulatedProductionReportHtml(report, poolName);
@@ -704,22 +731,25 @@ export function SimulatedReportPreview({
       {
         latestTempF: report.parsedValues.tempF,
         consecutiveSummerDays: report.activeSeason === 'Summer' ? 4 : 0,
+        contentOverrides,
       }
     );
     // Prefix slot IDs so sandbox portals never collide with hidden live-report DOM IDs
     return tagged.replace(/\bid="cw-/g, 'id="cw-sb-');
-  }, [report, poolName]);
+  }, [report, poolName, contentOverrides]);
 
   const markup = useMemo(() => ({ __html: processedHtml }), [processedHtml]);
 
   useLayoutEffect(() => {
     const root = containerRef.current;
     setLegendToggleSlot(root?.querySelector<HTMLElement>('.cw-legend-toggle-slot') ?? null);
+    setMixingWindowSlot(root?.querySelector<HTMLElement>('#cw-sb-mixing-window-slot') ?? null);
     setMarkAllSlot(root?.querySelector<HTMLElement>('.cw-dosing-all-slot') ?? null);
     setMarkAllFormSlot(root?.querySelector<HTMLElement>('.cw-dosing-all-form-slot') ?? null);
 
     if (!root) {
       setStepSlots([]);
+      setWaitTimerSlots([]);
       return;
     }
 
@@ -738,37 +768,75 @@ export function SimulatedReportPreview({
       });
     }
     setStepSlots(discovered);
+
+    const timerEls = Array.from(root.querySelectorAll<HTMLElement>('.cw-dosing-wait-timer-slot'));
+    const discoveredTimers: SandboxMountedWaitTimerSlot[] = [];
+    for (const slotEl of timerEls) {
+      const prevStep = parseInt(slotEl.getAttribute('data-prev-step') || '', 10);
+      const nextStep = parseInt(slotEl.getAttribute('data-next-step') || '', 10);
+      const waitMinutes = parseInt(slotEl.getAttribute('data-wait-minutes') || '', 10);
+      const rawSeverity = slotEl.getAttribute('data-wait-severity');
+      const severity: DosingWaitSeverity =
+        rawSeverity === 'critical' || rawSeverity === 'caution' ? rawSeverity : 'standard';
+      if (!Number.isFinite(prevStep) || !Number.isFinite(waitMinutes) || waitMinutes <= 0) {
+        continue;
+      }
+      discoveredTimers.push({
+        slotEl,
+        prevStep,
+        nextStep: Number.isFinite(nextStep) ? nextStep : prevStep + 1,
+        waitMinutes,
+        severity,
+      });
+    }
+    setWaitTimerSlots(discoveredTimers);
   }, [processedHtml]);
 
   useEffect(() => {
     for (const slot of stepSlots) {
-      const isDone = Boolean(sandboxCompletions[slot.stepNumber]);
+      const comp = sandboxCompletions[slot.stepNumber];
+      const isSkipped = Boolean(comp && isSkippedText(comp.comment));
+      const isDone = Boolean(comp) && !isSkipped;
       slot.cardEl.classList.toggle('cw-dosing-card-completed', isDone);
+      slot.cardEl.classList.toggle('cw-dosing-card-skipped', isSkipped);
     }
   }, [stepSlots, sandboxCompletions]);
 
-  const handleReportClick = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement | null;
+  const handleReportClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
 
-    const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
-    if (instrBtn) {
-      const card = instrBtn.closest('.cw-dosing-card');
+      const pencilBtn = target?.closest<HTMLButtonElement>('.cw-admin-edit-pencil');
+      if (pencilBtn) {
+        if (!isAdmin || !onEditContent) return;
+        const editTarget = readEditTargetFromPencil(pencilBtn);
+        if (editTarget) {
+          onEditContent(editTarget);
+        }
+        return;
+      }
+
+      const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
+      if (instrBtn) {
+        const card = instrBtn.closest('.cw-dosing-card');
+        if (!card) return;
+        const isOpen = card.classList.toggle('cw-instructions-open');
+        instrBtn.setAttribute('aria-expanded', String(isOpen));
+        return;
+      }
+
+      const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
+      if (!btn) return;
+      const card = btn.closest(
+        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+      );
       if (!card) return;
-      const isOpen = card.classList.toggle('cw-instructions-open');
-      instrBtn.setAttribute('aria-expanded', String(isOpen));
-      return;
-    }
-
-    const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
-    if (!btn) return;
-    const card = btn.closest(
-      '.cw-chem-card, .cw-safeguard-card, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
-    );
-    if (!card) return;
-    const isOpen = card.classList.toggle('cw-info-open');
-    btn.setAttribute('aria-expanded', String(isOpen));
-    btn.setAttribute('title', isOpen ? 'Hide info' : 'More info');
-  }, []);
+      const isOpen = card.classList.toggle('cw-info-open');
+      btn.setAttribute('aria-expanded', String(isOpen));
+      btn.setAttribute('title', isOpen ? 'Hide info' : 'More info');
+    },
+    [isAdmin, onEditContent]
+  );
 
   const handleSandboxSaveSingle = useCallback(
     async (
@@ -847,22 +915,29 @@ export function SimulatedReportPreview({
     <>
       <div
         ref={containerRef}
-        className={`cw-report-wrap${effectiveShowPaused ? '' : ' cw-hide-inactive-bars'}`}
+        className={`cw-report-wrap${effectiveShowPaused ? '' : ' cw-hide-inactive-bars'}${isAdmin ? ' cw-is-admin' : ''}`}
         onClick={handleReportClick}
         dangerouslySetInnerHTML={markup}
       />
+      {mixingWindowSlot && postDoseEvaluation && postDoseEvaluation.status !== 'none'
+        ? createPortal(
+            <MixingWindowBanner evaluation={postDoseEvaluation} />,
+            mixingWindowSlot
+          )
+        : null}
       {enableSandboxCompletion && markAllSlot && stepSlots.length >= 2
         ? createPortal(
             <MarkAllCompleteButton
               allCompleted={allCompleted}
               isOpen={sandboxMarkAllOpen}
               isBusy={false}
+              isGuestDisabled={!isUnlocked}
               onToggleOpen={() => setSandboxMarkAllOpen((prev) => !prev)}
             />,
             markAllSlot
           )
         : null}
-      {enableSandboxCompletion && markAllFormSlot && sandboxMarkAllOpen && stepSlots.length >= 2
+      {enableSandboxCompletion && isUnlocked && markAllFormSlot && sandboxMarkAllOpen && stepSlots.length >= 2
         ? createPortal(
             <MarkAllCompleteForm
               stepCount={stepSlots.length}
@@ -875,13 +950,28 @@ export function SimulatedReportPreview({
           )
         : null}
       {enableSandboxCompletion &&
+        waitTimerSlots.map((timerSlot) => {
+          const prevCompletion = sandboxCompletions[timerSlot.prevStep];
+          if (!prevCompletion || isSkippedText(prevCompletion.comment)) return null;
+          return createPortal(
+            <WaitCountdownBadge
+              key={`sandbox-wait-${report.generatedAtLabel}-${timerSlot.prevStep}-${timerSlot.nextStep}`}
+              prevCompletedAtISO={prevCompletion.completedAtISO}
+              waitMinutes={timerSlot.waitMinutes}
+              severity={timerSlot.severity}
+              nextAlreadyCompleted={Boolean(sandboxCompletions[timerSlot.nextStep])}
+            />,
+            timerSlot.slotEl
+          );
+        })}
+      {enableSandboxCompletion &&
         stepSlots.map((slot) =>
           createPortal(
             <StepCompletionControl
               key={`sandbox-${report.generatedAtLabel}-step-${slot.stepNumber}`}
               step={slot}
               completion={sandboxCompletions[slot.stepNumber]}
-              isUnlocked={true}
+              isUnlocked={isUnlocked}
               isBusy={false}
               onRequestUnlock={async () => true}
               onSave={handleSandboxSaveSingle}

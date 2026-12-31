@@ -957,3 +957,76 @@ export async function sendSandboxReportEmailAction(params: {
   };
 }
 
+export function normalizeContentOverrides(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, string> = {};
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const k = String(obj.key ?? obj.Key ?? '').trim();
+      const v = String(obj.value ?? obj.Value ?? obj.text ?? obj.Text ?? '');
+      if (k && v.trim()) {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === 'string' && typeof v === 'string' && k.trim() && v.trim()) {
+      out[k.trim()] = v;
+    }
+  }
+  return out;
+}
+
+export async function saveContentOverrideAction(params: {
+  auth: AuthCredential;
+  key: string;
+  value: string | null;
+  label?: string;
+}): Promise<
+  | {
+      ok: true;
+      editor?: string;
+      role?: EditorRole;
+      overrides: Record<string, string> | null;
+    }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const reqParams: Record<string, string> = {
+    ...buildAuthParams(params.auth),
+    key: params.key.trim().slice(0, 120),
+    value: params.value === null ? '' : params.value.trim().slice(0, 4000),
+  };
+  if (params.label?.trim()) {
+    reqParams.label = params.label.trim().slice(0, 160);
+  }
+  if (params.value === null) {
+    reqParams.remove = '1';
+  }
+
+  const res = await callGasAction('saveContentOverride', reqParams);
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+
+  const data = res.data as {
+    editor?: unknown;
+    role?: unknown;
+    contentOverrides?: unknown;
+    overrides?: unknown;
+  };
+  const editor = typeof data.editor === 'string' ? data.editor.trim() : undefined;
+  const role = typeof data.role === 'string' ? normalizeEditorRole(data.role) : undefined;
+  const rawOverrides = data.contentOverrides ?? data.overrides;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
+    overrides: rawOverrides ? normalizeContentOverrides(rawOverrides) : null,
+  };
+}
+
+

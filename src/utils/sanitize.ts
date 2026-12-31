@@ -1,4 +1,9 @@
 import DOMPurify from 'dompurify';
+import {
+  slugifyOverrideKey,
+  type ContentEditKind,
+  type ContentEditTarget,
+} from './contentOverrides';
 import { formatPoolTimestamp, parseTimestampMs } from './time';
 import { getChemicalWhyItMatters, getDosingWaitGuidance } from './dosingWait';
 
@@ -216,6 +221,27 @@ function isOutOfSeasonOrPausedCard(headerEl: Element, barEls: Element[]): boolea
 export interface ReportTagOptions {
   latestTempF?: number | null;
   consecutiveSummerDays?: number | null;
+  contentOverrides?: Record<string, string>;
+}
+
+export function readEditTargetFromPencil(btn: HTMLButtonElement): ContentEditTarget | null {
+  const key = btn.getAttribute('data-edit-key') || '';
+  if (!key) return null;
+  const label = btn.getAttribute('data-edit-label') || 'Report Note';
+  const rawKind = btn.getAttribute('data-edit-kind');
+  const kind: ContentEditKind =
+    rawKind === 'instructions' || rawKind === 'info' ? rawKind : 'why';
+  const defaultValue = btn.getAttribute('data-edit-default') || '';
+  const container = btn.parentElement;
+  const textNode = container?.querySelector('.cw-editable-text');
+  const currentValue = (textNode?.textContent || defaultValue).trim();
+  return {
+    key,
+    label,
+    kind,
+    currentValue,
+    defaultValue,
+  };
 }
 
 /**
@@ -265,7 +291,7 @@ export function tagInactiveCardBars(
       dosingPlanHeading.parentNode.insertBefore(mixingSlot, dosingPlanHeading);
     }
 
-    if (!doc.body.querySelector('#cw-dosing-all-slot')) {
+    if (!doc.body.querySelector('.cw-dosing-plan-header')) {
       const headerRow = doc.createElement('div');
       headerRow.className = 'cw-dosing-plan-header';
 
@@ -274,17 +300,7 @@ export function tagInactiveCardBars(
       titleSpan.textContent = (dosingPlanHeading.textContent || '').trim();
       headerRow.appendChild(titleSpan);
 
-      const allSlot = doc.createElement('span');
-      allSlot.id = 'cw-dosing-all-slot';
-      allSlot.className = 'cw-dosing-all-slot';
-      headerRow.appendChild(allSlot);
-
-      const allFormSlot = doc.createElement('div');
-      allFormSlot.id = 'cw-dosing-all-form-slot';
-      allFormSlot.className = 'cw-dosing-all-form-slot';
-
       dosingPlanHeading.parentNode.insertBefore(headerRow, dosingPlanHeading);
-      dosingPlanHeading.parentNode.insertBefore(allFormSlot, dosingPlanHeading);
       dosingPlanHeading.remove();
     }
   } else if (!doc.body.querySelector('#cw-mixing-window-slot')) {
@@ -641,6 +657,12 @@ export function tagInactiveCardBars(
             const connector = doc.createElement('div');
             connector.className = `cw-dosing-wait-connector cw-wait-${wait.severity}`;
             connector.setAttribute('role', 'note');
+            const prevStepNum = prevCard.getAttribute('data-step-number') || '';
+            const nextStepNum = currentCard.getAttribute('data-step-number') || '';
+            connector.setAttribute('data-prev-step', prevStepNum);
+            connector.setAttribute('data-next-step', nextStepNum);
+            connector.setAttribute('data-wait-minutes', String(wait.waitMinutes));
+            connector.setAttribute('data-wait-severity', wait.severity);
 
             const svgNS = 'http://www.w3.org/2000/svg';
             const iconSvg = doc.createElementNS(svgNS, 'svg');
@@ -710,11 +732,19 @@ export function tagInactiveCardBars(
             summary.appendChild(sep);
             summary.appendChild(detailEl);
 
+            const waitTimerSlot = doc.createElement('div');
+            waitTimerSlot.className = 'cw-dosing-wait-timer-slot';
+            waitTimerSlot.setAttribute('data-prev-step', prevStepNum);
+            waitTimerSlot.setAttribute('data-next-step', nextStepNum);
+            waitTimerSlot.setAttribute('data-wait-minutes', String(wait.waitMinutes));
+            waitTimerSlot.setAttribute('data-wait-severity', wait.severity);
+
             const waitNote = doc.createElement('div');
             waitNote.className = 'cw-dosing-wait-note';
             waitNote.textContent = wait.whyItMatters;
 
             body.appendChild(summary);
+            body.appendChild(waitTimerSlot);
             body.appendChild(waitNote);
 
             connector.appendChild(iconSvg);
@@ -729,9 +759,101 @@ export function tagInactiveCardBars(
     priorChemicals.push(currentChem);
   }
 
-  // Insert pre-dosing Cleaning Mode instruction before Step 1 and post-dosing Skim & Brush card after the last step
+  // Insert Mark Complete reminder with "Why this matters" info icon, Cleaning Mode card before Step 1, and Skim & Brush card
   if (dosingCards.length > 0) {
     const firstCard = dosingCards[0];
+    const hasMultipleDosingSteps = dosingCards.length > 1;
+
+    if (firstCard.parentNode && !doc.body.querySelector('.cw-dosing-mark-tip')) {
+      const markTip = doc.createElement('div');
+      markTip.className = hasMultipleDosingSteps
+        ? 'cw-dosing-mark-tip cw-dosing-mark-tip-top'
+        : 'cw-dosing-mark-tip cw-dosing-mark-tip-inline';
+      markTip.setAttribute('role', 'note');
+
+      const tipRow = doc.createElement('div');
+      tipRow.className = 'cw-dosing-mark-tip-row';
+
+      const tipSummary = doc.createElement('div');
+      tipSummary.className = 'cw-dosing-mark-tip-summary';
+      tipSummary.appendChild(
+        doc.createTextNode(
+          hasMultipleDosingSteps
+            ? 'Tap Mark Complete after adding each chemical to log your '
+            : 'Tap Mark Complete after adding this chemical to log your '
+        )
+      );
+
+      const tipTail = doc.createElement('span');
+      tipTail.className = 'cw-inline-info-tail';
+      tipTail.appendChild(doc.createTextNode('dose'));
+
+      const tipInfoBtn = doc.createElement('button');
+      tipInfoBtn.type = 'button';
+      tipInfoBtn.className = 'cw-card-info-btn';
+      tipInfoBtn.setAttribute('aria-expanded', 'false');
+      tipInfoBtn.setAttribute('aria-label', 'Why marking doses complete matters');
+      tipInfoBtn.setAttribute('title', 'More info');
+      tipInfoBtn.textContent = 'i';
+
+      tipTail.appendChild(tipInfoBtn);
+      tipSummary.appendChild(tipTail);
+      tipRow.appendChild(tipSummary);
+
+      const tipNote = doc.createElement('div');
+      tipNote.className = 'cw-dosing-mark-tip-note';
+      tipNote.textContent =
+        'Why this matters: (1) Prevents double-dosing — everyone caring for the pool can see immediately that a step was already taken care of, by whom, and when. (2) Explains post-dose reading shifts — if a WaterGuru or manual test runs soon after dosing, the logged timestamp explains why temporary FC, pH, or alkalinity readings may look off while chemicals finish mixing.';
+
+      if (hasMultipleDosingSteps) {
+        const allSlot = doc.createElement('span');
+        allSlot.id = 'cw-dosing-all-slot';
+        allSlot.className = 'cw-dosing-all-slot';
+        tipRow.appendChild(allSlot);
+
+        const allFormSlot = doc.createElement('div');
+        allFormSlot.id = 'cw-dosing-all-form-slot';
+        allFormSlot.className = 'cw-dosing-all-form-slot';
+
+        markTip.appendChild(tipRow);
+        markTip.appendChild(tipNote);
+        markTip.appendChild(allFormSlot);
+
+        firstCard.parentNode.insertBefore(markTip, firstCard);
+      } else {
+        // Single-step plan: place the tip box inside Step 1's card with Step 1's Mark Complete slot inside it
+        const existingSlot = firstCard.querySelector('.cw-dosing-complete-slot');
+        const completeSlot = existingSlot ?? doc.createElement('div');
+        if (!existingSlot) {
+          completeSlot.className = 'cw-dosing-complete-slot';
+          completeSlot.setAttribute(
+            'data-step-slot',
+            firstCard.getAttribute('data-step-number') || '1'
+          );
+        }
+        completeSlot.classList.add('cw-dosing-complete-slot-in-tip');
+        tipRow.appendChild(completeSlot);
+
+        markTip.appendChild(tipRow);
+        markTip.appendChild(tipNote);
+
+        // Clean up empty actions row if no Instructions button exists
+        const actionsRow = firstCard.querySelector('.cw-dosing-actions');
+        const whyNote = firstCard.querySelector('.cw-dosing-why-note');
+        if (actionsRow && actionsRow.children.length === 0) {
+          actionsRow.remove();
+        }
+        const firstInstruction = firstCard.querySelector('.cw-dosing-instructions');
+        if (firstInstruction) {
+          firstCard.insertBefore(markTip, firstInstruction);
+        } else if (whyNote && whyNote.nextSibling) {
+          firstCard.insertBefore(markTip, whyNote.nextSibling);
+        } else {
+          firstCard.appendChild(markTip);
+        }
+      }
+    }
+
     if (firstCard.parentNode && !doc.body.querySelector('.cw-dosing-prep-card')) {
       const prepCard = doc.createElement('div');
       prepCard.className = 'cw-dosing-prep-card';
@@ -806,8 +928,9 @@ export function tagInactiveCardBars(
       firstCard.parentNode.insertBefore(prepCard, firstCard);
     }
 
-    const lastCard = dosingCards[dosingCards.length - 1];
-    if (lastCard.parentNode && !doc.body.querySelector('.cw-dosing-finish-card')) {
+    const hasMultipleSteps = dosingCards.length > 1;
+    const anchorCard = hasMultipleSteps ? dosingCards[1] : dosingCards[0];
+    if (anchorCard.parentNode && !doc.body.querySelector('.cw-dosing-finish-card')) {
       const finishCard = doc.createElement('div');
       finishCard.className = 'cw-dosing-finish-card';
 
@@ -816,7 +939,7 @@ export function tagInactiveCardBars(
 
       const badge = doc.createElement('span');
       badge.className = 'cw-dosing-finish-badge';
-      badge.textContent = 'Final Step';
+      badge.textContent = hasMultipleSteps ? 'While Waiting' : 'Final Step';
 
       const title = doc.createElement('span');
       title.className = 'cw-dosing-finish-title';
@@ -854,7 +977,88 @@ export function tagInactiveCardBars(
       finishCard.appendChild(prompt);
       finishCard.appendChild(note);
 
-      lastCard.parentNode.insertBefore(finishCard, lastCard.nextSibling);
+      if (hasMultipleSteps) {
+        anchorCard.parentNode.insertBefore(finishCard, anchorCard);
+      } else {
+        anchorCard.parentNode.insertBefore(finishCard, anchorCard.nextSibling);
+      }
+    }
+  } else if (!doc.body.querySelector('.cw-balanced-hero')) {
+    const fullBodyText = (doc.body.textContent || '').replace(/\s+/g, ' ');
+    const isSuspicious =
+      /SUSPICIOUS\s+(?:DATA|READING)|VERIFY\s+BEFORE\s+DOSING|DOSING\s+HELD/i.test(fullBodyText);
+    const dosingHeader = doc.body.querySelector('.cw-dosing-plan-header');
+    const hasChemCards = doc.body.querySelector('.cw-chem-card') !== null;
+
+    if (!isSuspicious && (dosingHeader || hasChemCards)) {
+      const BALANCED_BOX_RE =
+        /no\s+(?:chemical\s+)?(?:dosing|chemicals?)\s+(?:needed|required)|all\s+(?:chemistry|parameters)\s+(?:are\s+)?balanced|pool\s+(?:is\s+)?balanced|within\s+target/i;
+      let existingBalancedBox: Element | null = null;
+      let subtitleText = 'All chemistry readings are in target — no chemicals needed.';
+
+      if (dosingHeader?.nextElementSibling) {
+        const nextEl = dosingHeader.nextElementSibling;
+        const nextText = (nextEl.textContent || '').replace(/\s+/g, ' ').trim();
+        if (
+          nextEl.tagName.toUpperCase() === 'DIV' &&
+          !nextEl.querySelector('table, .cw-chem-card, .cw-safeguard-card') &&
+          BALANCED_BOX_RE.test(nextText)
+        ) {
+          existingBalancedBox = nextEl;
+          if (nextEl.children.length >= 2) {
+            const subCandidate = (nextEl.children[1].textContent || '').replace(/\s+/g, ' ').trim();
+            if (subCandidate && subCandidate.length <= 220) {
+              subtitleText = subCandidate;
+            }
+          }
+        }
+      }
+
+      const balancedHero = doc.createElement('div');
+      balancedHero.className = 'cw-balanced-hero';
+      balancedHero.setAttribute('role', 'status');
+      balancedHero.setAttribute('aria-label', 'Pool chemistry balanced — no chemicals needed');
+
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const iconWrap = doc.createElement('div');
+      iconWrap.className = 'cw-balanced-hero-icon-wrap';
+      iconWrap.setAttribute('aria-hidden', 'true');
+
+      const checkSvg = doc.createElementNS(svgNS, 'svg');
+      checkSvg.setAttribute('class', 'cw-balanced-hero-icon');
+      checkSvg.setAttribute('viewBox', '0 0 24 24');
+      checkSvg.setAttribute('fill', 'none');
+      checkSvg.setAttribute('stroke', 'currentColor');
+      checkSvg.setAttribute('stroke-width', '2.6');
+      checkSvg.setAttribute('stroke-linecap', 'round');
+      checkSvg.setAttribute('stroke-linejoin', 'round');
+
+      const checkPath = doc.createElementNS(svgNS, 'polyline');
+      checkPath.setAttribute('points', '20 6 9 17 4 12');
+      checkSvg.appendChild(checkPath);
+      iconWrap.appendChild(checkSvg);
+
+      const titleEl = doc.createElement('div');
+      titleEl.className = 'cw-balanced-hero-title';
+      titleEl.textContent = 'BALANCED';
+
+      const subEl = doc.createElement('div');
+      subEl.className = 'cw-balanced-hero-sub';
+      subEl.textContent = subtitleText;
+
+      balancedHero.appendChild(iconWrap);
+      balancedHero.appendChild(titleEl);
+      balancedHero.appendChild(subEl);
+
+      if (existingBalancedBox && existingBalancedBox.parentNode) {
+        existingBalancedBox.parentNode.replaceChild(balancedHero, existingBalancedBox);
+      } else if (dosingHeader && dosingHeader.parentNode) {
+        dosingHeader.parentNode.insertBefore(balancedHero, dosingHeader.nextSibling);
+      } else if (searchRoot !== doc.body && searchRoot.parentNode) {
+        searchRoot.parentNode.insertBefore(balancedHero, searchRoot);
+      } else {
+        doc.body.insertBefore(balancedHero, doc.body.firstChild);
+      }
     }
   }
 
@@ -1002,6 +1206,183 @@ export function tagInactiveCardBars(
       }
     }
   }
+
+  // Attach admin-only edit pencil buttons and apply any saved overrides to all
+  // "Why this matters", "Info", and "Instructions" blocks inside the report.
+  const overrides = options?.contentOverrides ?? {};
+  const svgNS = 'http://www.w3.org/2000/svg';
+
+  const makePencilButton = (
+    key: string,
+    label: string,
+    kind: ContentEditKind,
+    defaultText: string
+  ): HTMLButtonElement => {
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cw-admin-edit-pencil';
+    btn.setAttribute('data-edit-key', key);
+    btn.setAttribute('data-edit-label', label);
+    btn.setAttribute('data-edit-kind', kind);
+    btn.setAttribute('data-edit-default', defaultText);
+    btn.setAttribute('title', `Edit ${label} (Admin)`);
+    btn.setAttribute('aria-label', `Edit ${label}`);
+
+    const svg = doc.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const p1 = doc.createElementNS(svgNS, 'path');
+    p1.setAttribute(
+      'd',
+      'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'
+    );
+    const p2 = doc.createElementNS(svgNS, 'path');
+    p2.setAttribute('d', 'm15 5 4 4');
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    btn.appendChild(svg);
+    return btn;
+  };
+
+  const wireEditableBlock = (
+    el: Element | null,
+    key: string,
+    label: string,
+    kind: ContentEditKind
+  ) => {
+    if (!el || el.querySelector('.cw-admin-edit-pencil')) return;
+    const defaultText = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!defaultText) return;
+    const effectiveText = overrides[key]?.trim() || defaultText;
+
+    el.classList.add('cw-editable-note-block');
+    el.textContent = '';
+
+    const textSpan = doc.createElement('span');
+    textSpan.className = 'cw-editable-text';
+    textSpan.textContent = effectiveText;
+
+    el.appendChild(textSpan);
+    el.appendChild(makePencilButton(key, label, kind, defaultText));
+  };
+
+  // 1. Chemistry range card info notes
+  const chemCards = Array.from(doc.body.querySelectorAll('.cw-chem-card'));
+  for (const card of chemCards) {
+    const titleCell = card.querySelector('td') ?? card.firstElementChild;
+    const cardTitle =
+      (titleCell?.textContent || '')
+        .replace(/\s+/g, ' ')
+        .replace(/\bLive:.*$/i, '')
+        .trim() || 'Chemistry Card';
+    const noteEls = Array.from(card.querySelectorAll(':scope > .cw-card-note'));
+    if (noteEls.length === 0) continue;
+    // Merge multiple sibling note divs into the first so editing covers the whole info block cleanly
+    if (noteEls.length > 1) {
+      const combined = noteEls
+        .map((n) => (n.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join(' ');
+      noteEls[0].textContent = combined;
+      for (let idx = 1; idx < noteEls.length; idx += 1) {
+        noteEls[idx].remove();
+      }
+    }
+    wireEditableBlock(
+      noteEls[0],
+      `chem:${slugifyOverrideKey(cardTitle)}`,
+      `${cardTitle} Info`,
+      'info'
+    );
+  }
+
+  // 2. Safeguard & Season card info notes
+  const safeguardCards = Array.from(doc.body.querySelectorAll('.cw-safeguard-card'));
+  for (const card of safeguardCards) {
+    const titleText =
+      (card.querySelector('.cw-safeguard-title')?.textContent || '').trim() || 'Safeguard Info';
+    wireEditableBlock(
+      card.querySelector('.cw-safeguard-note'),
+      `safeguard:${slugifyOverrideKey(titleText)}`,
+      titleText,
+      'info'
+    );
+  }
+
+  // 3. Dosing card "Why this matters" & "Instructions"
+  const finalDosingCards = Array.from(doc.body.querySelectorAll('.cw-dosing-card'));
+  for (const card of finalDosingCards) {
+    const chemName = (card.getAttribute('data-chemical') || 'Dosing Step').trim();
+    const chemSlug = slugifyOverrideKey(chemName);
+    wireEditableBlock(
+      card.querySelector(':scope > .cw-dosing-why-note'),
+      `dose-why:${chemSlug}`,
+      `${chemName} — Why This Matters`,
+      'why'
+    );
+
+    const instrEls = Array.from(card.querySelectorAll(':scope > .cw-dosing-instructions'));
+    if (instrEls.length > 0) {
+      if (instrEls.length > 1) {
+        const combined = instrEls
+          .map((n) => (n.textContent || '').replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .join(' ');
+        instrEls[0].textContent = combined;
+        for (let idx = 1; idx < instrEls.length; idx += 1) {
+          instrEls[idx].remove();
+        }
+      }
+      wireEditableBlock(
+        instrEls[0],
+        `dose-instr:${chemSlug}`,
+        `${chemName} — Instructions`,
+        'instructions'
+      );
+    }
+  }
+
+  // 4. Wait card "Why this matters"
+  const waitCards = Array.from(doc.body.querySelectorAll('.cw-dosing-wait-connector'));
+  for (const waitEl of waitCards) {
+    const waitTitle = (waitEl.querySelector('.cw-dosing-wait-title')?.textContent || 'Wait').trim();
+    const waitDetail = (waitEl.querySelector('.cw-dosing-wait-detail')?.textContent || '').trim();
+    const waitKey = `wait-why:${slugifyOverrideKey(`${waitTitle}-${waitDetail.slice(0, 48)}`)}`;
+    wireEditableBlock(
+      waitEl.querySelector('.cw-dosing-wait-note'),
+      waitKey,
+      `${waitTitle} — Why This Matters`,
+      'why'
+    );
+  }
+
+  // 5. Cleaning Mode, Skim & Brush, and Mark Complete Tip "Why this matters"
+  wireEditableBlock(
+    doc.body.querySelector('.cw-dosing-prep-card .cw-dosing-prep-note'),
+    'prep-why',
+    'Cleaning Mode — Why This Matters',
+    'why'
+  );
+  wireEditableBlock(
+    doc.body.querySelector('.cw-dosing-finish-card .cw-dosing-finish-note'),
+    'finish-why',
+    'Skim & Brush — Why This Matters',
+    'why'
+  );
+  wireEditableBlock(
+    doc.body.querySelector('.cw-dosing-mark-tip .cw-dosing-mark-tip-note'),
+    'mark-tip-why',
+    'Mark Complete — Why This Matters',
+    'why'
+  );
 
   return doc.body.innerHTML;
 }

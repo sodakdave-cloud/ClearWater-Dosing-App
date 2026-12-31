@@ -273,7 +273,13 @@ export function buildSimulatedProductionReportHtml(
   const dosingHeadingHtml = `<div style="font-size:13px;font-weight:700;color:#0F172A;margin:0 0 8px;">Recommended Dosing Plan (${seasonLabel})</div>`;
 
   let dosingCardsHtml = '';
-  if (report.steps.length === 0) {
+  if (report.steps.length === 0 && report.suspiciousTriggered) {
+    dosingCardsHtml =
+      `<div style="border:1px solid #FECACA;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#FEF2F2;color:#991B1B;">` +
+      `<div style="font-size:14px;font-weight:700;">Dosing Held — Verify Reading Before Adding Chemicals</div>` +
+      `<div style="font-size:12px;margin-top:4px;line-height:1.5;color:#7F1D1D;">${escapeHtml(report.overallSummary)}</div>` +
+      `</div>`;
+  } else if (report.steps.length === 0) {
     dosingCardsHtml =
       `<div style="border:1px solid #BBF7D0;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#F0FDF4;color:#166534;">` +
       `<div style="font-size:14px;font-weight:700;">✓ All Chemistry Balanced — No Chemicals Needed</div>` +

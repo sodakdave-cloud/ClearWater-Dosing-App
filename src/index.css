@@ -101,7 +101,7 @@ body {
 
 .cw-nav-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
   justify-content: center;
   gap: 6px;
@@ -109,39 +109,42 @@ body {
 }
 
 #tab-report {
-  flex: 0 1 176px;
-  width: 176px;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
+  padding: 0 12px;
 }
 
 #cw-ref-dropdown {
-  flex: 0 1 98px;
-  width: 98px;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
 }
 
 #tab-help {
-  flex: 0 1 74px;
-  width: 74px;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
+  padding: 0 11px;
 }
 
 .cw-nav-row > .cw-dropdown > .cw-nav-btn {
-  width: 100%;
+  width: auto;
   height: 100%;
+  padding: 0 11px;
 }
 
 .cw-nav-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   background: #1e293b;
   color: #e2e8f0;
   border: 1px solid #334155;
   text-decoration: none;
   height: 40px;
-  padding: 0 6px;
+  padding: 0 10px;
   border-radius: 7px;
   font-family: inherit;
   font-size: 14px;
@@ -527,16 +530,32 @@ body {
   top: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
-  min-width: 195px;
+  min-width: 220px;
   background: #1e293b;
   border: 1px solid #334155;
-  border-radius: 8px;
-  padding: 6px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+  border-radius: 10px;
+  padding: 7px 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+}
+
+.cw-dropdown-group-label {
+  padding: 4px 10px 3px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  user-select: none;
+}
+
+.cw-dropdown-divider {
+  height: 1px;
+  margin: 5px 6px 4px;
+  background: #334155;
 }
 
 .cw-dropdown-menu a {
@@ -545,7 +564,7 @@ body {
   gap: 9px;
   color: #e2e8f0;
   text-decoration: none;
-  padding: 8px 12px;
+  padding: 8px 11px;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
@@ -933,6 +952,122 @@ body {
   color: #ffffff;
 }
 
+.cw-dosing-mark-tip {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12.5px;
+  line-height: 1.32;
+}
+
+.cw-dosing-mark-tip-inline {
+  margin: 7px 0 0;
+  padding: 6px 9px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.cw-dosing-card.cw-dosing-card-completed .cw-dosing-mark-tip-inline {
+  border-color: #86efac;
+  background: #ffffff;
+}
+
+.cw-dosing-mark-tip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 10px;
+}
+
+.cw-dosing-mark-tip-summary {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.32;
+}
+
+.cw-dosing-mark-tip .cw-dosing-all-slot {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.cw-dosing-mark-tip .cw-dosing-all-slot .cw-mark-all-btn,
+.cw-dosing-mark-tip .cw-dosing-complete-slot .cw-mark-complete-btn {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  width: auto;
+  white-space: nowrap;
+}
+
+.cw-dosing-mark-tip .cw-dosing-all-form-slot:empty {
+  display: none;
+}
+
+.cw-dosing-mark-tip .cw-dosing-all-form-slot:not(:empty) {
+  margin-top: 6px;
+}
+
+.cw-dosing-mark-tip .cw-dosing-complete-slot.cw-dosing-complete-slot-in-tip {
+  width: auto;
+  max-width: none;
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.cw-dosing-mark-tip .cw-dosing-complete-slot.cw-dosing-complete-slot-in-tip .cw-dose-action-row {
+  width: auto;
+}
+
+.cw-dosing-mark-tip .cw-dosing-complete-slot.cw-dosing-complete-slot-in-tip:has(.cw-dose-inline-form),
+.cw-dosing-mark-tip .cw-dosing-complete-slot.cw-dosing-complete-slot-in-tip:has(.cw-dose-completed-wrap) {
+  width: 100%;
+  flex: 1 1 100%;
+  display: block;
+  margin-left: 0;
+  margin-top: 2px;
+}
+
+@media (max-width: 560px) {
+  .cw-dosing-mark-tip-row {
+    justify-content: flex-start;
+  }
+
+  .cw-dosing-mark-tip .cw-dosing-all-slot,
+  .cw-dosing-mark-tip .cw-dosing-complete-slot.cw-dosing-complete-slot-in-tip {
+    margin-left: 0;
+  }
+}
+
+.cw-dosing-mark-tip-note {
+  display: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #1e293b;
+}
+
+.cw-dosing-mark-tip.cw-info-open > .cw-dosing-mark-tip-note {
+  display: flex;
+}
+
+.cw-dosing-mark-tip.cw-info-open > .cw-dosing-mark-tip-row .cw-card-info-btn {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
 .cw-dosing-prep-card {
   display: flex;
   align-items: flex-start;
@@ -1228,23 +1363,23 @@ body {
   color: #1e293b;
 }
 
-.cw-dosing-card.cw-info-open .cw-dosing-why-note {
-  display: block;
+.cw-dosing-card.cw-info-open > .cw-dosing-why-note {
+  display: flex;
 }
 
-.cw-dosing-card.cw-info-open .cw-card-info-btn {
+.cw-dosing-card.cw-info-open > .cw-dosing-step-header .cw-card-info-btn {
   background: #d97706;
   border-color: #d97706;
   color: #ffffff;
 }
 
-.cw-dosing-card.cw-dosing-card-completed .cw-dosing-why-note {
+.cw-dosing-card.cw-dosing-card-completed > .cw-dosing-why-note {
   border-top-color: #86efac;
 }
 
-.cw-dosing-card.cw-dosing-card-completed.cw-info-open .cw-card-info-btn {
-  background: #16a34a;
-  border-color: #16a34a;
+.cw-dosing-card.cw-dosing-card-completed.cw-info-open > .cw-dosing-step-header .cw-card-info-btn {
+  background: #0369a1;
+  border-color: #0369a1;
   color: #ffffff;
 }
 
@@ -1256,7 +1391,7 @@ body {
 }
 
 .cw-dosing-card.cw-instructions-open .cw-dosing-instructions {
-  display: block;
+  display: flex;
 }
 
 .cw-dose-top-status {
@@ -1268,20 +1403,39 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 11px 13px;
   margin-bottom: 12px;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #eff6ff;
-  border: 1px solid #93c5fd;
-  color: #1e3a8a;
+  border: 1.5px solid #0284c7;
+  border-left: 5px solid #0369a1;
+  color: #0f172a;
   font-size: 12.5px;
-  line-height: 1.45;
+  line-height: 1.48;
+}
+
+.cw-mixing-banner-expected {
+  background: #eff6ff;
+  border-color: #0284c7;
+  border-left-color: #0369a1;
+  color: #0f172a;
+}
+
+.cw-mixing-banner-alert {
+  background: #fef2f2;
+  border-color: #dc2626;
+  border-left-color: #b91c1c;
+  color: #7f1d1d;
+}
+
+.cw-mixing-banner-alert .cw-mixing-banner-icon {
+  color: #dc2626;
 }
 
 .cw-mixing-banner-icon {
   flex: 0 0 auto;
-  color: #0284c7;
-  margin-top: 1px;
+  color: #0369a1;
+  margin-top: 2px;
 }
 
 .cw-mixing-banner-body {
@@ -1296,7 +1450,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0 0 6px;
 }
 
 .cw-dosing-plan-title {
@@ -4899,6 +5053,34 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
     padding: 12px 6px;
   }
 
+  .cw-nav-row {
+    gap: 5px;
+  }
+
+  .cw-nav-btn {
+    font-size: 13px;
+    gap: 4px;
+    padding: 0 9px;
+  }
+
+  #tab-report {
+    padding: 0 9px;
+  }
+
+  #tab-help {
+    padding: 0 9px;
+  }
+
+  .cw-nav-row > .cw-dropdown > .cw-nav-btn {
+    padding: 0 9px;
+  }
+
+  .cw-sandbox-tab-pill {
+    margin-left: 2px;
+    padding: 1px 4px;
+    font-size: 8.5px;
+  }
+
   .cw-charts-grid {
     grid-template-columns: 1fr;
   }
@@ -4983,6 +5165,1794 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   margin: 0.5in;
 }
 
+/* ==========================================================================
+   Wait Countdowns, Dose Markers, Dosing Analytics, Comparison Spend,
+   Maintenance Upgrades/Reminders, Dosing Report Warning & Admin Edit Pencils
+   ========================================================================== */
+
+.cw-dosing-wait-timer-slot:not(:empty) {
+  margin-top: 7px;
+}
+
+.cw-wait-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.cw-wait-countdown.is-waiting {
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #0f172a;
+}
+
+.cw-wait-countdown.is-ready {
+  background: #0369a1;
+  color: #ffffff;
+  border: 1px solid #0c4a6e;
+}
+
+.cw-wait-countdown.on-dark.is-waiting {
+  background: #ffffff;
+  color: #991b1b;
+  border: 1px solid #ffffff;
+}
+
+.cw-wait-countdown.on-dark.is-ready {
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+}
+
+/* Charts: Dose Event Markers & Readout */
+.cw-chart-dose-marker {
+  cursor: pointer;
+}
+
+.cw-chart-dose-readout {
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1.5px solid #0369a1;
+  color: #0f172a;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.cw-chart-legend-dose {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: #0369a1;
+}
+
+/* WaterGuru & Dosing Log Sub-Tabs & Analytics */
+.cw-log-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px 10px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cw-log-subtab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-log-subtab-btn:hover {
+  border-color: #0369a1;
+  color: #0369a1;
+}
+
+.cw-log-subtab-btn.active {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.badge-post-dose {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #0369a1;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.badge-post-dose-subtle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.cw-dosing-analytics-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.cw-analytics-panel {
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 14px 16px;
+}
+
+.cw-analytics-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.cw-analytics-head h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cw-analytics-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.cw-analytics-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cw-analytics-reorder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1.5px solid #0369a1;
+  background: #0369a1;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cw-analytics-reorder-btn:hover {
+  background: #075985;
+  border-color: #075985;
+}
+
+.cw-usage-totals-banner {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cw-usage-total-stat {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cw-usage-total-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+.cw-usage-total-val {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cw-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+.cw-usage-card {
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cw-usage-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cw-usage-chem {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cw-usage-cost {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0369a1;
+}
+
+.cw-usage-qty {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.cw-usage-meta {
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.cw-demand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cw-demand-card {
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cw-demand-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #475569;
+}
+
+.cw-demand-primary {
+  font-size: 19px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cw-demand-sub,
+.cw-demand-meta {
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.cw-analytics-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1.5px solid #dc2626;
+  border-left: 5px solid #b91c1c;
+  background: #fef2f2;
+  color: #7f1d1d;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.cw-analytics-table-head {
+  margin-bottom: 8px;
+}
+
+.cw-analytics-empty {
+  padding: 14px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  color: #475569;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Pool Comparison: Actual Logged Chemical Spend Card */
+.cw-comp-actual-card {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1.5px solid #0284c7;
+  background: #f8fafc;
+}
+
+.cw-comp-actual-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.cw-comp-actual-head h2 {
+  margin: 0 0 3px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cw-comp-actual-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.cw-comp-actual-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cw-comp-actual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.cw-comp-actual-stat {
+  padding: 11px 13px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cw-comp-actual-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #475569;
+}
+
+.cw-comp-actual-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cw-comp-actual-sub {
+  font-size: 12px;
+  color: #334155;
+}
+
+.cw-comp-actual-empty {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px dashed #94a3b8;
+  color: #334155;
+  font-size: 13px;
+}
+
+/* Navigation & Dosing Report Maintenance Due Warning Icon & Banner */
+.cw-nav-warn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #ffffff;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.cw-nav-warn-badge.is-overdue {
+  background: #dc2626;
+}
+
+.cw-menu-warn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.cw-menu-warn-pill.is-overdue {
+  background: #dc2626;
+}
+
+.cw-maint-due-report-wrap {
+  max-width: 640px;
+  margin: 0 auto 12px;
+}
+
+.cw-maint-due-banner {
+  border-radius: 10px;
+  border: 2px solid #b45309;
+  border-left: 6px solid #b45309;
+  background: #fffbeb;
+  color: #0f172a;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.cw-maint-due-banner.is-overdue {
+  border-color: #dc2626;
+  border-left-color: #b91c1c;
+  background: #fef2f2;
+}
+
+.cw-maint-due-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding: 9px 12px;
+}
+
+.cw-maint-due-toggle {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cw-maint-due-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #b45309;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.cw-maint-due-banner.is-overdue .cw-maint-due-icon-badge {
+  background: #dc2626;
+}
+
+.cw-maint-due-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cw-maint-due-headline {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.cw-maint-due-banner.is-overdue .cw-maint-due-headline {
+  color: #991b1b;
+}
+
+.cw-maint-due-preview {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cw-maint-due-chevron {
+  color: #334155;
+  flex-shrink: 0;
+}
+
+.cw-maint-due-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1.5px solid #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cw-maint-due-open-btn:hover {
+  background: #0369a1;
+  border-color: #0369a1;
+}
+
+.cw-maint-due-list {
+  border-top: 1px solid rgba(180, 83, 9, 0.28);
+  padding: 10px 12px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cw-maint-due-banner.is-overdue .cw-maint-due-list {
+  border-top-color: rgba(220, 38, 38, 0.28);
+}
+
+.cw-maint-due-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.cw-maint-due-item-main {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.cw-maint-due-item-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.cw-maint-due-item-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-maint-due-item-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.cw-maint-due-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cw-maint-snooze-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cw-maint-snooze-btn:hover {
+  border-color: #0f172a;
+  background: #f1f5f9;
+}
+
+.cw-maint-go-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #0369a1;
+  background: #0369a1;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cw-maint-go-btn:hover {
+  background: #075985;
+}
+
+/* Seasonal Maintenance Upgrades: Summary, Status Pills, Tools Row, Why/Instructions, Video, Reminders */
+.cw-maint-summary-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  border: 1.5px solid #b45309;
+  border-left: 5px solid #b45309;
+  background: #fffbeb;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cw-maint-summary-alert.is-overdue {
+  border-color: #dc2626;
+  border-left-color: #b91c1c;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+
+.cw-maint-summary-alert-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #b45309;
+}
+
+.cw-maint-summary-alert.is-overdue .cw-maint-summary-alert-icon {
+  color: #dc2626;
+}
+
+.cw-maint-task-card.is-due {
+  border-color: #b45309;
+  border-left: 4px solid #b45309;
+  background: #fffdf7;
+}
+
+.cw-maint-task-card.is-overdue {
+  border-color: #dc2626;
+  border-left: 4px solid #b91c1c;
+  background: #fff8f8;
+}
+
+.cw-maint-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.cw-maint-status-pill.is-overdue {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.cw-maint-status-pill.is-due {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.cw-maint-status-pill.is-upcoming {
+  background: #0369a1;
+  color: #ffffff;
+}
+
+.cw-maint-status-pill.is-snoozed {
+  background: #475569;
+  color: #ffffff;
+}
+
+.cw-maint-status-pill.is-muted,
+.cw-maint-status-pill.is-scheduled {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.cw-maint-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cw-maint-instr-btn.is-open {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.cw-maint-video-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1.5px solid #b91c1c;
+  background: #ffffff;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  line-height: 1.25;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-maint-video-link:hover {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.cw-maint-reminder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1.5px solid #475569;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.cw-maint-reminder-btn:hover,
+.cw-maint-reminder-btn.is-open {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.cw-maint-reminder-btn.is-muted {
+  border-color: #94a3b8;
+  color: #475569;
+}
+
+.cw-maint-reminder-panel {
+  margin-top: 8px;
+  padding: 12px 13px;
+  border-radius: 8px;
+  border: 1.5px solid #94a3b8;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cw-maint-reminder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.cw-maint-reminder-head strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.cw-maint-reminder-sub {
+  font-size: 12px;
+  color: #475569;
+}
+
+.cw-maint-reminder-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cw-maint-reminder-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.cw-maint-reminder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.cw-maint-reminder-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cw-maint-reminder-field input,
+.cw-maint-reminder-field select {
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.cw-maint-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cw-maint-reminder-snooze-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cw-maint-why-note {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #0369a1;
+  background: #f0f9ff;
+  color: #0f172a;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cw-maint-instructions-box {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.cw-maint-instructions-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cw-maint-instructions-heading {
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0369a1;
+}
+
+.cw-maint-steps-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+/* Admin-Only Edit Pencil & ContentEditModal */
+.cw-editable-note-block {
+  position: relative;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cw-maint-why-note.cw-editable-note-block,
+.cw-chem-card.cw-info-open .cw-card-note.cw-editable-note-block,
+.cw-safeguard-card.cw-info-open .cw-safeguard-note.cw-editable-note-block,
+.cw-dosing-wait-connector.cw-info-open .cw-dosing-wait-note.cw-editable-note-block,
+.cw-dosing-prep-card.cw-info-open .cw-dosing-prep-note.cw-editable-note-block,
+.cw-dosing-finish-card.cw-info-open .cw-dosing-finish-note.cw-editable-note-block,
+.cw-dosing-mark-tip.cw-info-open > .cw-dosing-mark-tip-note.cw-editable-note-block,
+.cw-dosing-card.cw-info-open > .cw-dosing-why-note.cw-editable-note-block,
+.cw-dosing-card.cw-instructions-open .cw-dosing-instructions.cw-editable-note-block {
+  display: flex;
+}
+
+.cw-editable-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-line;
+}
+
+.cw-admin-edit-pencil {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid #0369a1;
+  background: #ffffff;
+  color: #0369a1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-admin-edit-pencil:hover {
+  background: #0369a1;
+  color: #ffffff;
+}
+
+.cw-report-wrap.cw-is-admin .cw-admin-edit-pencil,
+.cw-admin-edit-pencil-visible {
+  display: inline-flex;
+}
+
+.cw-dosing-prep-card .cw-admin-edit-pencil,
+.cw-dosing-wait-connector.cw-wait-caution .cw-admin-edit-pencil,
+.cw-dosing-wait-connector.cw-wait-critical .cw-admin-edit-pencil {
+  border-color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.cw-dosing-prep-card .cw-admin-edit-pencil:hover,
+.cw-dosing-wait-connector.cw-wait-caution .cw-admin-edit-pencil:hover,
+.cw-dosing-wait-connector.cw-wait-critical .cw-admin-edit-pencil:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0f172a;
+}
+
+.cw-content-edit-modal-card {
+  max-width: 560px;
+  width: 100%;
+}
+
+.cw-content-edit-subtitle {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.cw-content-edit-textarea {
+  width: 100%;
+  min-height: 130px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.cw-content-edit-textarea:focus {
+  outline: none;
+  border-color: #0369a1;
+  box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.16);
+}
+
+.cw-content-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cw-content-edit-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.cw-content-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  border: 1px solid #94a3b8;
+  background: #f8fafc;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cw-content-reset-btn:hover {
+  border-color: #0f172a;
+  background: #e2e8f0;
+}
+
+/* Skipped button & state styling (high-contrast slate — green-color-deficiency & outdoor sunlight safe) */
+.cw-dose-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1.5px solid #475569;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.cw-dose-skip-btn:hover:not(:disabled) {
+  background: #334155;
+  border-color: #1e293b;
+  color: #ffffff;
+}
+
+.cw-dose-skip-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cw-dose-completed-badge.is-skipped {
+  background: #475569;
+  border-color: #334155;
+  color: #ffffff;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped {
+  background: #f8fafc !important;
+  border: 1.5px solid #94a3b8 !important;
+  border-left: 5px solid #475569 !important;
+  box-shadow: 0 1px 4px rgba(51, 65, 85, 0.08) !important;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped .cw-dosing-step-badge {
+  background: #475569;
+  color: #ffffff;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped .cw-dosing-step-meta {
+  color: #334155;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped .cw-dosing-amount {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #1e293b !important;
+  box-shadow: none;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped .cw-instructions-btn {
+  border-color: #475569;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped .cw-instructions-btn:hover,
+.cw-dosing-card.cw-dosing-card-skipped.cw-instructions-open .cw-instructions-btn {
+  background: #475569;
+  border-color: #475569;
+  color: #ffffff;
+}
+
+.cw-dosing-card.cw-dosing-card-skipped .cw-dosing-instructions {
+  border-top-color: #cbd5e1;
+}
+
+.cw-maint-task-card.skipped {
+  border-color: #94a3b8;
+  border-left: 4px solid #475569;
+  background: #f8fafc;
+}
+
+.cw-maint-note-display.is-skipped {
+  border-left-color: #64748b;
+  color: #334155;
+}
+
+.badge-skipped {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #475569;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+/* Large, high-contrast BALANCED hero banner (full-width on mobile, Las Vegas sunlight + color-vision safe) */
+.cw-balanced-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 14px;
+  padding: 22px 20px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
+  border: 2px solid #075985;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(3, 105, 161, 0.24);
+}
+
+.cw-balanced-hero-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
+  margin-bottom: 10px;
+}
+
+.cw-balanced-hero-icon {
+  width: 30px;
+  height: 30px;
+  color: #ffffff;
+}
+
+.cw-balanced-hero-title {
+  font-size: clamp(30px, 5vw, 40px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+
+.cw-balanced-hero-sub {
+  margin-top: 8px;
+  max-width: 520px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #e0f2fe;
+}
+
+@media (max-width: 640px) {
+  .cw-balanced-hero {
+    width: calc(100% + 20px);
+    margin-left: -10px;
+    margin-right: -10px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    padding: 28px 16px;
+  }
+
+  .cw-balanced-hero-icon-wrap {
+    width: 60px;
+    height: 60px;
+    margin-bottom: 12px;
+  }
+
+  .cw-balanced-hero-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .cw-balanced-hero-title {
+    font-size: clamp(36px, 11.5vw, 48px);
+    letter-spacing: 0.09em;
+  }
+
+  .cw-balanced-hero-sub {
+    font-size: 14px;
+  }
+}
+
+/* Admin Non-Admin / Guest Role Emulation UI (high-contrast Las Vegas sunlight safe) */
+.cw-avatar-trigger.is-emulating {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+}
+
+.cw-avatar-menu-role-emulate {
+  color: #b45309 !important;
+  font-weight: 700 !important;
+}
+
+.cw-avatar-menu-emulate {
+  color: #0f172a;
+}
+
+.cw-avatar-menu-exit-emulate {
+  color: #9a3412;
+  font-weight: 700;
+}
+
+.cw-avatar-menu-exit-emulate:hover {
+  background: #ffedd5;
+  color: #7c2d12;
+}
+
+.cw-emulate-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 2px solid #d97706;
+  color: #0f172a;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.14);
+}
+
+.cw-emulate-strip-info {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.cw-emulate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cw-emulate-sub {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #451a03;
+}
+
+.cw-emulate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cw-emulate-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1.5px solid #b45309;
+  background: #ffffff;
+  color: #78350f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cw-emulate-mode-btn:hover {
+  background: #fef3c7;
+}
+
+.cw-emulate-mode-btn.is-active {
+  background: #92400e;
+  border-color: #78350f;
+  color: #ffffff;
+}
+
+.cw-emulate-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1.5px solid #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cw-emulate-exit-btn:hover {
+  background: #1e293b;
+}
+
+@media (max-width: 640px) {
+  .cw-emulate-strip {
+    padding: 10px 11px;
+    margin-bottom: 10px;
+  }
+
+  .cw-emulate-actions {
+    width: 100%;
+  }
+
+  .cw-emulate-exit-btn {
+    margin-left: auto;
+  }
+}
+
+/* Pool Chemistry 101 (Help Section) */
+.cw-chem101-block {
+  margin-top: 1.25rem;
+}
+
+.cw-chem101-block:first-of-type {
+  margin-top: 0.25rem;
+}
+
+.cw-chem101-subhead {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 0.75rem;
+}
+
+.cw-chem101-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.9rem;
+}
+
+.cw-chem101-card {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cw-chem101-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.cw-chem101-card-top h4 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-chem101-nickname {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #0369a1;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.cw-chem101-ideal {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #075985;
+}
+
+.cw-chem101-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.cw-chem101-extremes {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.81rem;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.cw-chem101-extremes strong {
+  color: #0f172a;
+}
+
+.cw-chem101-formula-box {
+  background: #f0f9ff;
+  border: 1.5px solid #7dd3fc;
+  border-left: 5px solid #0284c7;
+  border-radius: 10px;
+  padding: 0.9rem 1.05rem;
+  margin-bottom: 1rem;
+}
+
+.cw-chem101-formula-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #0369a1;
+  margin-bottom: 0.25rem;
+}
+
+.cw-chem101-formula-eq {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 0.35rem;
+}
+
+.cw-chem101-formula-note {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.cw-chem101-calc-card {
+  margin-top: 1rem;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+}
+
+.cw-chem101-calc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.cw-chem101-calc-head h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-chem101-calc-head span {
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.cw-chem101-calc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.cw-chem101-calc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1 1 250px;
+}
+
+.cw-chem101-calc-field.cw-chem101-calc-delta {
+  flex: 0 1 210px;
+}
+
+.cw-chem101-calc-field span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cw-chem101-calc-field select,
+.cw-chem101-calc-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.65rem;
+  border-radius: 7px;
+  border: 1.5px solid #94a3b8;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.cw-chem101-calc-field select:focus,
+.cw-chem101-calc-field input:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+}
+
+.cw-chem101-calc-result {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.cw-chem101-calc-dose {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.cw-chem101-calc-dose strong {
+  color: #7dd3fc;
+  font-weight: 800;
+}
+
+.cw-chem101-calc-eq {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cw-chem101-calc-note {
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  color: #fde68a;
+  line-height: 1.4;
+}
+
+.cw-chem101-safety-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.85rem;
+}
+
+.cw-chem101-safety-card {
+  background: #fffbeb;
+  border: 1.5px solid #f59e0b;
+  border-left: 5px solid #d97706;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+}
+
+.cw-chem101-safety-card h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #78350f;
+}
+
+.cw-chem101-safety-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #451a03;
+}
+
+@media (max-width: 640px) {
+  .cw-chem101-grid,
+  .cw-chem101-safety-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cw-chem101-calc-field,
+  .cw-chem101-calc-field.cw-chem101-calc-delta {
+    flex: 1 1 100%;
+  }
+}
+
+/* Grayed-out disabled styling for Mark Complete / Mark All Complete buttons when viewing as Guest */
+.cw-mark-complete-btn.is-guest-disabled,
+.cw-mark-all-btn.is-guest-disabled,
+.cw-mark-complete-btn.is-guest-disabled:hover,
+.cw-mark-all-btn.is-guest-disabled:hover {
+  background: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+  color: #64748b !important;
+  opacity: 0.78;
+  cursor: not-allowed;
+  box-shadow: none !important;
+}
+
+/* Mobile-First Ergonomics & Touch Polish (primary phone usage outdoors in Las Vegas) */
+button,
+a,
+summary,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+.cw-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  .cw-topbar {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+  }
+
+  .cw-main {
+    padding-bottom: calc(2.25rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Prevent iOS Safari auto-zoom when tapping any form field */
+  input[type='text'],
+  input[type='search'],
+  input[type='number'],
+  input[type='password'],
+  input[type='url'],
+  input[type='date'],
+  input[type='datetime-local'],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Keep dropdown menus comfortably inside narrow phone screens with generous tap rows */
+  .cw-dropdown-menu {
+    min-width: min(230px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+  }
+
+  .cw-dropdown-menu a,
+  .cw-avatar-menu-item {
+    min-height: 42px;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+
+  /* Thumb-friendly 40px+ buttons inside dosing cards, completion boxes, and maintenance cards */
+  .cw-mark-complete-btn,
+  .cw-mark-all-btn,
+  .cw-instructions-btn,
+  .cw-dose-save-btn,
+  .cw-dose-skip-btn,
+  .cw-dose-cancel-btn,
+  .cw-maint-tool-btn,
+  .cw-maint-mark-btn {
+    min-height: 40px;
+  }
+
+  .cw-dose-form-actions,
+  .cw-maint-inline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cw-dose-form-actions > button,
+  .cw-maint-inline-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  /* Horizontal swipe strip for Help category tabs so they don't eat half a phone screen */
+  .cw-help-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    max-width: 100%;
+  }
+
+  .cw-help-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cw-help-tabs .cw-seg-btn {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+
+  /* Keep modals scrollable and keyboard-safe on small screens */
+  .cw-modal-card {
+    max-height: 90dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 @media print {
   html,
   body {
@@ -5016,6 +6986,7 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   .cw-edit-only,
   .cw-edit-form-card,
   .cw-status-banner,
+  .cw-emulate-strip,
   .cw-modal-backdrop,
   .cw-reorder-actions,
   #cw-loading,
@@ -5086,6 +7057,7 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   /* Latest Report print polish */
   .cw-dosing-card .cw-dosing-instructions,
   .cw-dosing-card .cw-dosing-why-note,
+  .cw-dosing-mark-tip .cw-dosing-mark-tip-note,
   .cw-dosing-wait-connector .cw-dosing-wait-note,
   .cw-dosing-prep-card .cw-dosing-prep-note,
   .cw-dosing-finish-card .cw-dosing-finish-note {
@@ -5094,6 +7066,7 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
 
   .cw-chem-card,
   .cw-dosing-card,
+  .cw-dosing-mark-tip,
   .cw-dosing-wait-connector,
   .cw-dosing-prep-card,
   .cw-dosing-finish-card,
@@ -5282,6 +7255,12 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   .cw-maint-action-btn,
   .cw-maint-inline-form,
   .cw-maint-year-picker,
+  .cw-maint-tools-row,
+  .cw-maint-reminder-panel,
+  .cw-maint-due-open-btn,
+  .cw-maint-due-item-actions,
+  .cw-admin-edit-pencil,
+  .cw-log-subtabs,
   .cw-dose-completed-actions,
   .cw-equip-update-btn,
   .cw-equip-add-btn,

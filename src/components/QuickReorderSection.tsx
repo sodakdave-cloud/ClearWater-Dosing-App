@@ -85,7 +85,7 @@ export function QuickReorderSection({
   }, [isEditing]);
 
   const hasAdminAccess = isAdminSession(editorSession);
-  const canShowEditButton = !editorSession || hasAdminAccess;
+  const canShowEditButton = hasAdminAccess;
 
   // Auto-exit edit mode whenever the user navigates away from this tab or loses Admin access
   useEffect(() => {

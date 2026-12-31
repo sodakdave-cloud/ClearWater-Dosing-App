@@ -9,12 +9,15 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarCheck,
   ChevronDown,
   CircleHelp,
   ClipboardList,
   Droplets,
+  Eye,
+  EyeOff,
   Home,
   LayoutGrid,
   LineChart,
@@ -39,19 +42,24 @@ import {
   MarkAllCompleteForm,
   MixingWindowBanner,
   StepCompletionControl,
+  WaitCountdownBadge,
   type ParsedDosingStep,
 } from './components/DoseCompletionControls';
 import { EquipmentRosterSection } from './components/EquipmentRosterSection';
 import { HelpSection } from './components/HelpSection';
 import { getLogRowKey, LoggerSheetSection } from './components/LoggerSheetSection';
-import { PasscodeModal } from './components/PortalModals';
+import { ContentEditModal, PasscodeModal } from './components/PortalModals';
 import { QuickReorderSection } from './components/QuickReorderSection';
 import {
   SimulatedReportPreview,
   type SimulatedReportResult,
 } from './components/ReportSimulatorCard';
 import { SandboxEmailModal } from './components/SandboxEmailModal';
-import { SeasonalMaintenanceSection } from './components/SeasonalMaintenanceSection';
+import {
+  SEASONAL_MAINTENANCE_GROUPS,
+  SeasonalMaintenanceSection,
+} from './components/SeasonalMaintenanceSection';
+import { isSkippedText } from './utils/skippedStatus';
 import { TestPageSection } from './components/TestPageSection';
 import {
   isAuthFailureError,
@@ -59,12 +67,14 @@ import {
   logEquipmentReplacementAction,
   markDoseCompleteAction,
   markMaintenanceCompleteAction,
+  normalizeContentOverrides,
   normalizeDoseCompletions,
   normalizeEquipmentHistory,
   normalizeHiddenLogRowKeys,
   normalizeMaintenanceCompletions,
   normalizeReorderLinks,
   revokeSessionTokenAction,
+  saveContentOverrideAction,
   sendSandboxReportEmailAction,
   toggleHideLogRowAction,
   verifyPasscodeAction,
@@ -77,6 +87,21 @@ import {
   type SandboxEmailPayload,
 } from './services/reorderApi';
 import {
+  loadCachedContentOverrides,
+  saveCachedContentOverrides,
+  type ContentEditTarget,
+} from './utils/contentOverrides';
+import {
+  evaluateAllMaintenanceReminders,
+  loadCachedMaintenanceReminders,
+  MAINTENANCE_REMINDERS_OVERRIDE_KEY,
+  parseRemindersFromOverride,
+  saveCachedMaintenanceReminders,
+  type MaintenanceReminderConfig,
+  type MaintenanceReminderMap,
+} from './utils/maintenanceReminders';
+import {
+  readEditTargetFromPencil,
   sanitizeReportHtml,
   scaleReportTo13440Gallons,
   stripChemistryRangesSection,
@@ -93,6 +118,11 @@ import {
   type EditorSession,
 } from './utils/editorSession';
 import {
+  evaluatePostDoseReading,
+  summarizeChemicalUsage,
+} from './utils/dosingAnalytics';
+import type { DosingWaitSeverity } from './utils/dosingWait';
+import {
   formatPoolDayKey,
   formatPoolShortDate,
   formatPoolTimestamp,
@@ -100,6 +130,14 @@ import {
   toPacificDateTimeLocalValue,
   toPacificISOString,
 } from './utils/time';
+
+interface MountedWaitTimerSlot {
+  slotEl: HTMLElement;
+  prevStep: number;
+  nextStep: number;
+  waitMinutes: number;
+  severity: DosingWaitSeverity;
+}
 
 type TabName =
   | 'report'
@@ -130,6 +168,7 @@ interface PortalData {
   maintenanceCompletions?: unknown;
   equipmentHistory?: unknown;
   hiddenLogRows?: unknown;
+  contentOverrides?: unknown;
 }
 
 interface PortalResponse {
@@ -144,6 +183,7 @@ interface PortalResponse {
   maintenanceCompletions?: unknown;
   equipmentHistory?: unknown;
   hiddenLogRows?: unknown;
+  contentOverrides?: unknown;
 }
 
 const DOSE_COMPLETIONS_STORAGE_KEY = 'cw_dose_completions_v1';
@@ -534,8 +574,32 @@ export default function App() {
   const [poolName, setPoolName] = useState<string>('Backyard Pool');
   const [poolSubtitle, setPoolSubtitle] = useState<string>('Backyard Pool \u00b7 13,440 gal');
   const [reportMeta, setReportMeta] = useState<string>('');
-  const [reportHtml, setReportHtml] = useState<string>('');
+  const [rawReportHtml, setRawReportHtml] = useState<string>('');
+  const [reportSeasonStats, setReportSeasonStats] = useState<{
+    latestTempF: number | null;
+    consecutiveSummerDays: number | null;
+  }>({ latestTempF: null, consecutiveSummerDays: null });
+  const [contentOverrides, setContentOverrides] = useState<Record<string, string>>(() =>
+    loadCachedContentOverrides()
+  );
+  const [editingContentTarget, setEditingContentTarget] = useState<ContentEditTarget | null>(null);
+  const [isSavingContentOverride, setIsSavingContentOverride] = useState<boolean>(false);
+  const [contentOverrideStatus, setContentOverrideStatus] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [hasLoadedReport, setHasLoadedReport] = useState<boolean>(false);
+
+  const reportHtml = useMemo(
+    () =>
+      rawReportHtml
+        ? tagInactiveCardBars(rawReportHtml, {
+            ...reportSeasonStats,
+            contentOverrides,
+          })
+        : '',
+    [rawReportHtml, reportSeasonStats, contentOverrides]
+  );
 
   const [chartRows, setChartRows] = useState<ChartRowsPayload | null>(null);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
@@ -570,6 +634,18 @@ export default function App() {
   const [editorSession, setEditorSession] = useState<EditorSession | null>(() =>
     loadEditorSession()
   );
+  // Admin-only role emulation ('off' = normal Admin, 'dosing' = signed-in non-admin, 'guest' = signed-out visitor)
+  const [emulatedRole, setEmulatedRole] = useState<'off' | 'dosing' | 'guest'>('off');
+  const isRealAdmin = isAdminSession(editorSession);
+  const activeEmulatedRole: 'off' | 'dosing' | 'guest' = isRealAdmin ? emulatedRole : 'off';
+  const effectiveSession = useMemo<EditorSession | null>(() => {
+    if (!editorSession) return null;
+    if (activeEmulatedRole === 'guest') return null;
+    if (activeEmulatedRole === 'dosing') {
+      return { ...editorSession, role: 'dosing' };
+    }
+    return editorSession;
+  }, [editorSession, activeEmulatedRole]);
 
   // Dose completion state
   const [doseCompletions, setDoseCompletions] = useState<DoseCompletionRecord[]>(() =>
@@ -579,6 +655,9 @@ export default function App() {
   const [maintenanceCompletions, setMaintenanceCompletions] = useState<
     MaintenanceCompletionRecord[]
   >(() => loadCachedMaintenanceCompletions());
+  const [maintenanceReminders, setMaintenanceReminders] = useState<MaintenanceReminderMap>(() =>
+    loadCachedMaintenanceReminders()
+  );
   const [isSavingMaintenance, setIsSavingMaintenance] = useState<boolean>(false);
   const [maintenanceStatusMsg, setMaintenanceStatusMsg] = useState<{
     text: string;
@@ -641,12 +720,14 @@ export default function App() {
   const handleUnlockSession = useCallback((session: EditorSession) => {
     saveEditorSession(session);
     setEditorSession(session);
+    setEmulatedRole('off');
   }, []);
 
   const handleLockSession = useCallback(() => {
     const tokenToRevoke = editorSession?.token;
     clearEditorSession();
     setEditorSession(null);
+    setEmulatedRole('off');
     setIsMarkAllOpen(false);
     if (tokenToRevoke) {
       void revokeSessionTokenAction(tokenToRevoke);
@@ -690,6 +771,7 @@ export default function App() {
   const [markAllSlot, setMarkAllSlot] = useState<HTMLElement | null>(null);
   const [markAllFormSlot, setMarkAllFormSlot] = useState<HTMLElement | null>(null);
   const [stepSlots, setStepSlots] = useState<MountedStepSlot[]>([]);
+  const [waitTimerSlots, setWaitTimerSlots] = useState<MountedWaitTimerSlot[]>([]);
 
   const reportMarkup = useMemo(() => ({ __html: reportHtml }), [reportHtml]);
 
@@ -702,6 +784,7 @@ export default function App() {
 
     if (!root) {
       setStepSlots([]);
+      setWaitTimerSlots([]);
       return;
     }
 
@@ -720,6 +803,28 @@ export default function App() {
       });
     }
     setStepSlots(discovered);
+
+    const timerEls = Array.from(root.querySelectorAll<HTMLElement>('.cw-dosing-wait-timer-slot'));
+    const discoveredTimers: MountedWaitTimerSlot[] = [];
+    for (const slotEl of timerEls) {
+      const prevStep = parseInt(slotEl.getAttribute('data-prev-step') || '', 10);
+      const nextStep = parseInt(slotEl.getAttribute('data-next-step') || '', 10);
+      const waitMinutes = parseInt(slotEl.getAttribute('data-wait-minutes') || '', 10);
+      const rawSeverity = slotEl.getAttribute('data-wait-severity');
+      const severity: DosingWaitSeverity =
+        rawSeverity === 'critical' || rawSeverity === 'caution' ? rawSeverity : 'standard';
+      if (!Number.isFinite(prevStep) || !Number.isFinite(waitMinutes) || waitMinutes <= 0) {
+        continue;
+      }
+      discoveredTimers.push({
+        slotEl,
+        prevStep,
+        nextStep: Number.isFinite(nextStep) ? nextStep : prevStep + 1,
+        waitMinutes,
+        severity,
+      });
+    }
+    setWaitTimerSlots(discoveredTimers);
   }, [reportHtml, hasLoadedReport]);
 
   const currentReportCompletionsByStep = useMemo(() => {
@@ -733,11 +838,14 @@ export default function App() {
     return map;
   }, [doseCompletions, currentReportTimestamp]);
 
-  // Sync visual completed highlight on each dosing step card DOM node
+  // Sync visual completed / skipped highlight on each dosing step card DOM node
   useEffect(() => {
     for (const slot of stepSlots) {
-      const isDone = currentReportCompletionsByStep.has(slot.stepNumber);
+      const comp = currentReportCompletionsByStep.get(slot.stepNumber);
+      const isSkipped = Boolean(comp && isSkippedText(comp.comment));
+      const isDone = Boolean(comp) && !isSkipped;
       slot.cardEl.classList.toggle('cw-dosing-card-completed', isDone);
+      slot.cardEl.classList.toggle('cw-dosing-card-skipped', isSkipped);
     }
   }, [stepSlots, currentReportCompletionsByStep]);
 
@@ -749,15 +857,15 @@ export default function App() {
   }, []);
 
   const ensureEditorSession = useCallback(async (): Promise<EditorSession | null> => {
-    if (canMarkDoseComplete(editorSession)) {
-      return editorSession;
+    if (canMarkDoseComplete(effectiveSession) && effectiveSession) {
+      return effectiveSession;
     }
     const verified = await promptForEditorSession();
     if (verified) {
       handleUnlockSession(verified);
     }
     return verified;
-  }, [editorSession, handleUnlockSession, promptForEditorSession]);
+  }, [effectiveSession, handleUnlockSession, promptForEditorSession]);
 
   const handleRequestUnlock = useCallback(async (): Promise<boolean> => {
     const session = await ensureEditorSession();
@@ -1545,28 +1653,233 @@ export default function App() {
     };
   }, [doseCompletions, latestReadingMs]);
 
-  const handleReportClick = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement | null;
+  const latestPostDoseEvaluation = useMemo(() => {
+    const rawPts = Array.isArray(chartRows?.points) ? chartRows.points : [];
+    if (rawPts.length === 0 || doseCompletions.length === 0) return null;
+    const sorted = [...rawPts]
+      .filter((p) => Number.isFinite(p.ts) && !p.hidden)
+      .sort((a, b) => a.ts - b.ts);
+    if (sorted.length === 0) return null;
+    const latestPt = sorted[sorted.length - 1];
+    const prevPt = sorted.length >= 2 ? sorted[sorted.length - 2] : null;
+    const evalResult = evaluatePostDoseReading(latestPt, prevPt, doseCompletions);
+    return evalResult.status === 'none' ? null : evalResult;
+  }, [chartRows, doseCompletions]);
 
-    const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
-    if (instrBtn) {
-      const card = instrBtn.closest('.cw-dosing-card');
-      if (!card) return;
-      const isOpen = card.classList.toggle('cw-instructions-open');
-      instrBtn.setAttribute('aria-expanded', String(isOpen));
-      return;
-    }
-
-    const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
-    if (!btn) return;
-    const card = btn.closest(
-      '.cw-chem-card, .cw-safeguard-card, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+  const sandboxPostDoseEvaluation = useMemo(() => {
+    if (!sandboxChartPoint || effectiveDoseCompletions.length === 0) return null;
+    const livePts = Array.isArray(chartRows?.points)
+      ? [...chartRows.points]
+          .filter((p) => Number.isFinite(p.ts) && !p.hidden)
+          .sort((a, b) => a.ts - b.ts)
+      : [];
+    const prevPt = livePts.length > 0 ? livePts[livePts.length - 1] : null;
+    const evalResult = evaluatePostDoseReading(
+      sandboxChartPoint,
+      prevPt,
+      effectiveDoseCompletions
     );
-    if (!card) return;
-    const isOpen = card.classList.toggle('cw-info-open');
-    btn.setAttribute('aria-expanded', String(isOpen));
-    btn.setAttribute('title', isOpen ? 'Hide info' : 'More info');
-  }, []);
+    return evalResult.status === 'none' ? null : evalResult;
+  }, [chartRows, effectiveDoseCompletions, sandboxChartPoint]);
+
+  const comparisonUsageYtd = useMemo(
+    () => summarizeChemicalUsage(effectiveDoseCompletions, 'ytd'),
+    [effectiveDoseCompletions]
+  );
+
+  const comparisonUsageAll = useMemo(
+    () => summarizeChemicalUsage(effectiveDoseCompletions, 'all'),
+    [effectiveDoseCompletions]
+  );
+
+  const isAdminUser = isAdminSession(effectiveSession);
+
+  const handleSaveContentOverride = useCallback(
+    async (key: string, value: string, label: string): Promise<boolean> => {
+      if (!editorSession || !isAdminSession(editorSession)) {
+        setContentOverrideStatus({
+          text: 'Admin access (Dave or Tim) is required to edit notes and instructions.',
+          isError: true,
+        });
+        return false;
+      }
+
+      const previous = contentOverrides;
+      const optimistic = { ...previous, [key]: value };
+      setContentOverrides(optimistic);
+      saveCachedContentOverrides(optimistic);
+      setIsSavingContentOverride(true);
+      setContentOverrideStatus(null);
+
+      const res = await saveContentOverrideAction({
+        auth: { token: editorSession.token, passcode: editorSession.passcode },
+        key,
+        value,
+        label,
+      });
+
+      setIsSavingContentOverride(false);
+
+      if (res.ok) {
+        if (
+          (res.editor && res.editor !== editorSession.editor) ||
+          (res.role && res.role !== editorSession.role)
+        ) {
+          handleUnlockSession({
+            ...editorSession,
+            editor: res.editor || editorSession.editor,
+            role: res.role || editorSession.role,
+          });
+        }
+        const authoritative = res.overrides ?? optimistic;
+        setContentOverrides(authoritative);
+        saveCachedContentOverrides(authoritative);
+        return true;
+      }
+
+      if (res.notDeployed) {
+        return true;
+      }
+
+      if (isAuthFailureError(res.error)) {
+        handleLockSession();
+      }
+      setContentOverrides(previous);
+      saveCachedContentOverrides(previous);
+      setContentOverrideStatus({
+        text: res.error || 'Unable to save content edit.',
+        isError: true,
+      });
+      return false;
+    },
+    [contentOverrides, editorSession, handleLockSession, handleUnlockSession]
+  );
+
+  const handleResetContentOverride = useCallback(
+    async (key: string, label: string): Promise<boolean> => {
+      if (!editorSession || !isAdminSession(editorSession)) {
+        return false;
+      }
+
+      const previous = contentOverrides;
+      const optimistic = { ...previous };
+      delete optimistic[key];
+      setContentOverrides(optimistic);
+      saveCachedContentOverrides(optimistic);
+      setIsSavingContentOverride(true);
+      setContentOverrideStatus(null);
+
+      const res = await saveContentOverrideAction({
+        auth: { token: editorSession.token, passcode: editorSession.passcode },
+        key,
+        value: null,
+        label,
+      });
+
+      setIsSavingContentOverride(false);
+
+      if (res.ok) {
+        const authoritative = res.overrides ?? optimistic;
+        setContentOverrides(authoritative);
+        saveCachedContentOverrides(authoritative);
+        return true;
+      }
+
+      if (res.notDeployed) {
+        return true;
+      }
+
+      if (isAuthFailureError(res.error)) {
+        handleLockSession();
+      }
+      setContentOverrides(previous);
+      saveCachedContentOverrides(previous);
+      setContentOverrideStatus({
+        text: res.error || 'Unable to reset content override.',
+        isError: true,
+      });
+      return false;
+    },
+    [contentOverrides, editorSession, handleLockSession]
+  );
+
+  const activeMaintenanceCompletions = sandboxReport
+    ? sandboxMaintenanceCompletions
+    : maintenanceCompletions;
+
+  const maintenanceReminderSummary = useMemo(
+    () =>
+      evaluateAllMaintenanceReminders(
+        SEASONAL_MAINTENANCE_GROUPS,
+        activeMaintenanceCompletions,
+        maintenanceReminders
+      ),
+    [activeMaintenanceCompletions, maintenanceReminders]
+  );
+
+  const handleUpdateMaintenanceReminder = useCallback(
+    (taskId: string, config: MaintenanceReminderConfig | null) => {
+      setMaintenanceReminders((prev) => {
+        const next: MaintenanceReminderMap = { ...prev };
+        if (config === null) {
+          delete next[taskId];
+        } else {
+          next[taskId] = config;
+        }
+        saveCachedMaintenanceReminders(next);
+
+        if (effectiveSession && isAdminSession(effectiveSession)) {
+          void saveContentOverrideAction({
+            auth: { token: effectiveSession.token, passcode: effectiveSession.passcode },
+            key: MAINTENANCE_REMINDERS_OVERRIDE_KEY,
+            value: JSON.stringify(next),
+            label: 'Maintenance Reminders',
+          }).catch(() => {
+            // Local reminder settings already persisted
+          });
+        }
+        return next;
+      });
+    },
+    [effectiveSession]
+  );
+
+  const handleReportClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+
+      const pencilBtn = target?.closest<HTMLButtonElement>('.cw-admin-edit-pencil');
+      if (pencilBtn) {
+        if (!isAdminUser) return;
+        const editTarget = readEditTargetFromPencil(pencilBtn);
+        if (editTarget) {
+          setContentOverrideStatus(null);
+          setEditingContentTarget(editTarget);
+        }
+        return;
+      }
+
+      const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
+      if (instrBtn) {
+        const card = instrBtn.closest('.cw-dosing-card');
+        if (!card) return;
+        const isOpen = card.classList.toggle('cw-instructions-open');
+        instrBtn.setAttribute('aria-expanded', String(isOpen));
+        return;
+      }
+
+      const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
+      if (!btn) return;
+      const card = btn.closest(
+        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+      );
+      if (!card) return;
+      const isOpen = card.classList.toggle('cw-info-open');
+      btn.setAttribute('aria-expanded', String(isOpen));
+      btn.setAttribute('title', isOpen ? 'Hide info' : 'More info');
+    },
+    [isAdminUser]
+  );
 
   const closeDropdown = useCallback(() => {
     const dropdown = dropdownRef.current;
@@ -1585,6 +1898,22 @@ export default function App() {
       window.scrollTo(0, 0);
     },
     [closeDropdown]
+  );
+
+  const handleSetEmulatedRole = useCallback(
+    (mode: 'off' | 'dosing' | 'guest') => {
+      setEmulatedRole(mode);
+      if (mode !== 'off') {
+        setEditingContentTarget(null);
+        if (mode === 'guest') {
+          setIsMarkAllOpen(false);
+        }
+        if (currentTabRef.current === 'test') {
+          showTab('report');
+        }
+      }
+    },
+    [showTab]
   );
 
   const loadPortalData = useCallback(
@@ -1622,19 +1951,37 @@ export default function App() {
             (normalizedReportDate ? ' \u00b7 ' + normalizedReportDate : '')
         );
         const seasonStats = computeSeasonStats(data.chartRows?.points);
-        const processedHtml = p.latestReportHtml
-          ? tagInactiveCardBars(
-              scaleReportTo13440Gallons(
-                stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
-              ),
-              seasonStats
+        const baseSanitizedHtml = p.latestReportHtml
+          ? scaleReportTo13440Gallons(
+              stripChemistryRangesSection(sanitizeReportHtml(p.latestReportHtml))
             )
           : '';
-        setReportHtml(processedHtml);
+        setReportSeasonStats(seasonStats);
+        setRawReportHtml(baseSanitizedHtml);
         setHasLoadedReport(true);
 
+        const rawBackendOverrides = data.contentOverrides ?? p.contentOverrides;
+        if (rawBackendOverrides && typeof rawBackendOverrides === 'object') {
+          const normalizedOverrides = normalizeContentOverrides(rawBackendOverrides);
+          if (Object.keys(normalizedOverrides).length > 0) {
+            setContentOverrides((prev) => {
+              const merged = { ...prev, ...normalizedOverrides };
+              saveCachedContentOverrides(merged);
+              return merged;
+            });
+            const backendReminders = parseRemindersFromOverride(normalizedOverrides);
+            if (backendReminders && Object.keys(backendReminders).length > 0) {
+              setMaintenanceReminders((prev) => {
+                const mergedRem = { ...prev, ...backendReminders };
+                saveCachedMaintenanceReminders(mergedRem);
+                return mergedRem;
+              });
+            }
+          }
+        }
+
         const readingMs = extractReportReadingMs(
-          processedHtml,
+          baseSanitizedHtml,
           data.chartRows?.points,
           p.latestReportDate
         );
@@ -1803,29 +2150,37 @@ export default function App() {
                 type="button"
                 id="cw-user-avatar-btn"
                 className={`cw-avatar-trigger${
-                  editorSession
-                    ? editorSession.role === 'dosing'
+                  effectiveSession
+                    ? effectiveSession.role === 'dosing'
                       ? ' cw-avatar-dosing'
                       : ' cw-avatar-admin'
                     : ' cw-avatar-guest'
-                }${userMenuOpen ? ' is-open' : ''}${currentTab === 'test' ? ' is-test-active' : ''}`}
+                }${activeEmulatedRole !== 'off' ? ' is-emulating' : ''}${userMenuOpen ? ' is-open' : ''}${currentTab === 'test' ? ' is-test-active' : ''}`}
                 aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
                 aria-label={
-                  editorSession
-                    ? `${editorSession.editor} (${formatRoleLabel(editorSession.role)}) menu`
-                    : 'Account menu'
+                  activeEmulatedRole === 'dosing'
+                    ? `${editorSession?.editor || 'Admin'} (Emulating Non-Admin Dosing User) menu`
+                    : activeEmulatedRole === 'guest'
+                      ? `${editorSession?.editor || 'Admin'} (Emulating Guest) menu`
+                      : effectiveSession
+                        ? `${effectiveSession.editor} (${formatRoleLabel(effectiveSession.role)}) menu`
+                        : 'Account menu'
                 }
                 title={
-                  editorSession
-                    ? `${editorSession.editor} (${formatRoleLabel(editorSession.role)})`
-                    : 'Account menu — Sign In or open Tools & Simulator'
+                  activeEmulatedRole === 'dosing'
+                    ? 'Previewing Non-Admin (Dosing User)'
+                    : activeEmulatedRole === 'guest'
+                      ? 'Previewing Guest (Signed Out)'
+                      : effectiveSession
+                        ? `${effectiveSession.editor} (${formatRoleLabel(effectiveSession.role)})`
+                        : 'Account menu — Sign In or open Tools & Simulator'
                 }
                 onClick={() => setUserMenuOpen((prev) => !prev)}
               >
                 <span className="cw-avatar-circle" aria-hidden="true">
-                  {editorSession ? (
-                    editorSession.editor
+                  {effectiveSession ? (
+                    effectiveSession.editor
                       .trim()
                       .split(/\s+/)
                       .filter(Boolean)
@@ -1846,11 +2201,24 @@ export default function App() {
                   aria-label="User menu"
                 >
                   <div className="cw-avatar-menu-header">
-                    {editorSession ? (
+                    {activeEmulatedRole !== 'off' ? (
                       <>
-                        <div className="cw-avatar-menu-name">{editorSession.editor}</div>
+                        <div className="cw-avatar-menu-name">
+                          {activeEmulatedRole === 'guest'
+                            ? 'Guest (Preview)'
+                            : `${editorSession?.editor || 'User'} (Non-Admin)`}
+                        </div>
+                        <div className="cw-avatar-menu-role cw-avatar-menu-role-emulate">
+                          {activeEmulatedRole === 'guest'
+                            ? 'Emulating Signed-Out Guest'
+                            : 'Emulating Dosing Access'}
+                        </div>
+                      </>
+                    ) : effectiveSession ? (
+                      <>
+                        <div className="cw-avatar-menu-name">{effectiveSession.editor}</div>
                         <div className="cw-avatar-menu-role">
-                          {formatRoleLabel(editorSession.role)} Access
+                          {formatRoleLabel(effectiveSession.role)} Access
                         </div>
                       </>
                     ) : (
@@ -1888,7 +2256,7 @@ export default function App() {
                     <Printer size={15} aria-hidden="true" />
                     <span>Print {printViewTitles[currentTab]}</span>
                   </button>
-                  {(!editorSession || isAdminSession(editorSession)) && (
+                  {isAdminUser && (
                     <button
                       type="button"
                       role="menuitem"
@@ -1902,6 +2270,56 @@ export default function App() {
                       <SlidersHorizontal size={15} aria-hidden="true" />
                       <span>Tools &amp; Simulator</span>
                     </button>
+                  )}
+                  {isRealAdmin && (
+                    <>
+                      <div className="cw-avatar-menu-divider" role="separator" />
+                      {activeEmulatedRole !== 'dosing' && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          id="cw-emulate-dosing-btn"
+                          className="cw-avatar-menu-item cw-avatar-menu-emulate"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            handleSetEmulatedRole('dosing');
+                          }}
+                        >
+                          <Eye size={15} aria-hidden="true" />
+                          <span>View as Non-Admin</span>
+                        </button>
+                      )}
+                      {activeEmulatedRole !== 'guest' && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          id="cw-emulate-guest-btn"
+                          className="cw-avatar-menu-item cw-avatar-menu-emulate"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            handleSetEmulatedRole('guest');
+                          }}
+                        >
+                          <User size={15} aria-hidden="true" />
+                          <span>View as Guest</span>
+                        </button>
+                      )}
+                      {activeEmulatedRole !== 'off' && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          id="cw-exit-emulate-btn"
+                          className="cw-avatar-menu-item cw-avatar-menu-exit-emulate"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            handleSetEmulatedRole('off');
+                          }}
+                        >
+                          <EyeOff size={15} aria-hidden="true" />
+                          <span>Return to Admin View</span>
+                        </button>
+                      )}
+                    </>
                   )}
                   {editorSession ? (
                     <button
@@ -1954,21 +2372,20 @@ export default function App() {
               >
                 <LayoutGrid size={16} className="cw-nav-icon" aria-hidden="true" />
                 <span>Utilities &#9662;</span>
+                {maintenanceReminderSummary.dueItems.length > 0 && (
+                  <span
+                    className={`cw-nav-warn-badge${maintenanceReminderSummary.overdueCount > 0 ? ' is-overdue' : ''}`}
+                    title={`${maintenanceReminderSummary.dueItems.length} maintenance item${maintenanceReminderSummary.dueItems.length === 1 ? '' : 's'} due`}
+                    aria-label={`${maintenanceReminderSummary.dueItems.length} maintenance items due`}
+                  >
+                    <AlertTriangle size={11} aria-hidden="true" />
+                  </span>
+                )}
               </summary>
               <div className="cw-dropdown-menu">
-                {uploadFormUrl !== null && (
-                  <a
-                    id="nav-upload-link"
-                    href={uploadFormUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Upload Screenshot"
-                    onClick={() => closeDropdown()}
-                  >
-                    <Upload size={15} aria-hidden="true" />
-                    <span>Upload &#8599;</span>
-                  </a>
-                )}
+                <div className="cw-dropdown-group-label" role="presentation">
+                  Data &amp; History
+                </div>
                 <a
                   href="#charts"
                   id="tab-charts"
@@ -1982,6 +2399,36 @@ export default function App() {
                   <span>Charts</span>
                 </a>
                 <a
+                  href="#sheet"
+                  id="tab-sheet"
+                  className={currentTab === 'sheet' ? 'active' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    showTab('sheet');
+                  }}
+                >
+                  <ClipboardList size={15} aria-hidden="true" />
+                  <span>WaterGuru Log</span>
+                </a>
+                {uploadFormUrl !== null && (
+                  <a
+                    id="nav-upload-link"
+                    href={uploadFormUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Upload Screenshot"
+                    onClick={() => closeDropdown()}
+                  >
+                    <Upload size={15} aria-hidden="true" />
+                    <span>Upload &#8599;</span>
+                  </a>
+                )}
+
+                <div className="cw-dropdown-divider" role="separator" />
+                <div className="cw-dropdown-group-label" role="presentation">
+                  Care &amp; Hardware
+                </div>
+                <a
                   href="#maintenance"
                   id="tab-maintenance"
                   className={currentTab === 'maintenance' ? 'active' : undefined}
@@ -1992,6 +2439,14 @@ export default function App() {
                 >
                   <CalendarCheck size={15} aria-hidden="true" />
                   <span>Maintenance</span>
+                  {maintenanceReminderSummary.dueItems.length > 0 && (
+                    <span
+                      className={`cw-menu-warn-pill${maintenanceReminderSummary.overdueCount > 0 ? ' is-overdue' : ''}`}
+                    >
+                      <AlertTriangle size={11} aria-hidden="true" />
+                      <span>{maintenanceReminderSummary.dueItems.length}</span>
+                    </span>
+                  )}
                 </a>
                 <a
                   href="#equipment"
@@ -2006,18 +2461,6 @@ export default function App() {
                   <span>Equipment</span>
                 </a>
                 <a
-                  href="#sheet"
-                  id="tab-sheet"
-                  className={currentTab === 'sheet' ? 'active' : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    showTab('sheet');
-                  }}
-                >
-                  <ClipboardList size={15} aria-hidden="true" />
-                  <span>WaterGuru Log</span>
-                </a>
-                <a
                   href="#reorder"
                   id="tab-reorder"
                   className={currentTab === 'reorder' ? 'active' : undefined}
@@ -2029,6 +2472,11 @@ export default function App() {
                   <ShoppingCart size={15} aria-hidden="true" />
                   <span>Reorder Consumables</span>
                 </a>
+
+                <div className="cw-dropdown-divider" role="separator" />
+                <div className="cw-dropdown-group-label" role="presentation">
+                  Reference
+                </div>
                 <a
                   href="#comparison"
                   id="tab-comparison"
@@ -2071,6 +2519,53 @@ export default function App() {
         <div id="cw-error" className={`cw-error-box${errorMsg ? '' : ' cw-hidden'}`}>
           {errorMsg}
         </div>
+
+        {activeEmulatedRole !== 'off' && (
+          <div
+            className={`cw-emulate-strip${currentTab === 'report' ? ' cw-sandbox-report-strip-narrow' : ''}`}
+            role="status"
+          >
+            <div className="cw-emulate-strip-info">
+              <span className="cw-emulate-pill">
+                <Eye size={13} aria-hidden="true" />
+                <span>
+                  {activeEmulatedRole === 'guest'
+                    ? 'PREVIEWING GUEST (SIGNED OUT)'
+                    : 'PREVIEWING NON-ADMIN (DOSING USER)'}
+                </span>
+              </span>
+              <p className="cw-emulate-sub">
+                {activeEmulatedRole === 'guest'
+                  ? 'Viewing as a signed-out guest. All edit controls are hidden and Mark Complete buttons are grayed out.'
+                  : 'Admin edit pencils, WaterGuru Log row hiding, Quick Reorder editing, and Tools & Simulator are hidden.'}
+              </p>
+            </div>
+            <div className="cw-emulate-actions">
+              <button
+                type="button"
+                className={`cw-emulate-mode-btn${activeEmulatedRole === 'dosing' ? ' is-active' : ''}`}
+                onClick={() => handleSetEmulatedRole('dosing')}
+              >
+                Dosing User
+              </button>
+              <button
+                type="button"
+                className={`cw-emulate-mode-btn${activeEmulatedRole === 'guest' ? ' is-active' : ''}`}
+                onClick={() => handleSetEmulatedRole('guest')}
+              >
+                Guest
+              </button>
+              <button
+                type="button"
+                className="cw-emulate-exit-btn"
+                onClick={() => handleSetEmulatedRole('off')}
+              >
+                <EyeOff size={14} aria-hidden="true" />
+                <span>Return to Admin</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {sandboxReport && (
           <div
@@ -2131,7 +2626,11 @@ export default function App() {
           id="view-charts"
           className={`cw-view${activeView === 'charts' ? ' active' : ''}`}
         >
-          <ChartsSection chartRows={visibleChartRows} poolName={poolName} />
+          <ChartsSection
+            chartRows={visibleChartRows}
+            poolName={poolName}
+            completions={effectiveDoseCompletions}
+          />
         </section>
 
         <section
@@ -2142,7 +2641,7 @@ export default function App() {
             poolName={poolName}
             initialTestMode={initialTestMode}
             isActive={activeView === 'test'}
-            editorSession={editorSession}
+            editorSession={effectiveSession}
             onUnlockSession={handleUnlockSession}
             onLockSession={handleLockSession}
             onNavigateToReport={() => showTab('report')}
@@ -2164,10 +2663,11 @@ export default function App() {
             sheetUrl={sheetUrl}
             completions={effectiveDoseCompletions}
             hiddenRowKeys={effectiveHiddenLogRowKeys}
-            isAdmin={isAdminSession(editorSession)}
+            isAdmin={isAdminUser}
             isBusy={isSavingHiddenRow}
             statusMessage={logStatusMsg}
             onToggleHideRow={handleToggleHideLogRow}
+            onNavigateToReorder={() => showTab('reorder')}
           />
         </section>
 
@@ -2182,10 +2682,18 @@ export default function App() {
                 report={sandboxReport.result}
                 poolName={poolName}
                 enableSandboxCompletion
-                editorName={editorSession?.editor || 'Sandbox'}
+                isUnlocked={Boolean(effectiveSession)}
+                editorName={effectiveSession?.editor || 'Sandbox'}
                 showAllCardDetails={showAllCardDetails}
                 onToggleShowAllCardDetails={handleToggleShowAllCardDetails}
                 controlledCompletions={sandboxCompletionsByStep}
+                postDoseEvaluation={sandboxPostDoseEvaluation}
+                isAdmin={isAdminUser}
+                contentOverrides={contentOverrides}
+                onEditContent={(target) => {
+                  setContentOverrideStatus(null);
+                  setEditingContentTarget(target);
+                }}
                 onSaveSingle={handleSandboxSaveSingleStep}
                 onUndoSingle={handleSandboxUndoSingleStep}
                 onSaveAll={handleSandboxSaveAllSteps}
@@ -2213,15 +2721,16 @@ export default function App() {
                 <div
                   ref={reportContainerRef}
                   id="cw-report-container"
-                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}`}
+                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}${isAdminUser ? ' cw-is-admin' : ''}`}
                   onClick={handleReportClick}
                   dangerouslySetInnerHTML={reportMarkup}
                 />
-              {mixingWindowSlot && mixingWindowInfo
+              {mixingWindowSlot && (latestPostDoseEvaluation || mixingWindowInfo)
                 ? createPortal(
                     <MixingWindowBanner
-                      completedAtISO={mixingWindowInfo.completedAtISO}
-                      completedBy={mixingWindowInfo.completedBy}
+                      completedAtISO={mixingWindowInfo?.completedAtISO}
+                      completedBy={mixingWindowInfo?.completedBy}
+                      evaluation={latestPostDoseEvaluation}
                     />,
                     mixingWindowSlot
                   )
@@ -2234,9 +2743,10 @@ export default function App() {
                       )}
                       isOpen={isMarkAllOpen}
                       isBusy={isSavingDose}
+                      isGuestDisabled={!effectiveSession}
                       onToggleOpen={() => {
                         void (async () => {
-                          if (!isMarkAllOpen && !editorSession) {
+                          if (!isMarkAllOpen && !effectiveSession) {
                             const unlocked = await handleRequestUnlock();
                             if (!unlocked) return;
                           }
@@ -2248,7 +2758,7 @@ export default function App() {
                     markAllSlot
                   )
                 : null}
-              {markAllFormSlot && isMarkAllOpen && editorSession && stepSlots.length >= 2
+              {markAllFormSlot && isMarkAllOpen && effectiveSession && stepSlots.length >= 2
                 ? createPortal(
                     <MarkAllCompleteForm
                       stepCount={stepSlots.length}
@@ -2261,13 +2771,27 @@ export default function App() {
                     markAllFormSlot
                   )
                 : null}
+              {waitTimerSlots.map((timerSlot) => {
+                const prevCompletion = currentReportCompletionsByStep.get(timerSlot.prevStep);
+                if (!prevCompletion || isSkippedText(prevCompletion.comment)) return null;
+                return createPortal(
+                  <WaitCountdownBadge
+                    key={`${currentReportTimestamp}-wait-${timerSlot.prevStep}-${timerSlot.nextStep}`}
+                    prevCompletedAtISO={prevCompletion.completedAtISO}
+                    waitMinutes={timerSlot.waitMinutes}
+                    severity={timerSlot.severity}
+                    nextAlreadyCompleted={currentReportCompletionsByStep.has(timerSlot.nextStep)}
+                  />,
+                  timerSlot.slotEl
+                );
+              })}
               {stepSlots.map((slot) =>
                 createPortal(
                   <StepCompletionControl
                     key={`${currentReportTimestamp}-step-${slot.stepNumber}`}
                     step={slot}
                     completion={currentReportCompletionsByStep.get(slot.stepNumber)}
-                    isUnlocked={Boolean(editorSession)}
+                    isUnlocked={Boolean(effectiveSession)}
                     isBusy={isSavingDose}
                     onRequestUnlock={handleRequestUnlock}
                     onSave={handleSaveSingleStep}
@@ -2860,6 +3384,79 @@ export default function App() {
                 </tbody>
               </table>
             </div>
+
+            <div className="cw-comp-actual-card">
+              <div className="cw-comp-actual-head">
+                <div>
+                  <h2>Your Logged Chemical Spend (Actuals)</h2>
+                  <p>
+                    Calculated directly from your logged <strong>Mark Complete</strong> chemical
+                    doses alongside the Las Vegas benchmark estimates above.
+                  </p>
+                </div>
+                <div className="cw-comp-actual-actions">
+                  <button
+                    type="button"
+                    className="cw-sheet-open-btn"
+                    onClick={() => showTab('sheet')}
+                  >
+                    Open Dosing History &rarr;
+                  </button>
+                  <button
+                    type="button"
+                    className="cw-sheet-open-btn"
+                    onClick={() => showTab('reorder')}
+                  >
+                    Reorder Consumables
+                  </button>
+                </div>
+              </div>
+
+              {comparisonUsageAll.totalDoses === 0 ? (
+                <div className="cw-comp-actual-empty">
+                  No chemical doses have been logged yet. Tap <strong>Mark Complete</strong> on
+                  your Dosing Report steps and your real YTD and annualized chemical spend will
+                  track here automatically.
+                </div>
+              ) : (
+                <div className="cw-comp-actual-grid">
+                  <div className="cw-comp-actual-stat">
+                    <span className="cw-comp-actual-label">YTD Logged Spend</span>
+                    <strong className="cw-comp-actual-val">
+                      ${comparisonUsageYtd.totalEstimatedCost.toFixed(2)}
+                    </strong>
+                    <span className="cw-comp-actual-sub">
+                      {comparisonUsageYtd.totalDoses}{' '}
+                      {comparisonUsageYtd.totalDoses === 1 ? 'dose' : 'doses'} logged this year
+                    </span>
+                  </div>
+                  <div className="cw-comp-actual-stat">
+                    <span className="cw-comp-actual-label">All-Time Logged Spend</span>
+                    <strong className="cw-comp-actual-val">
+                      ${comparisonUsageAll.totalEstimatedCost.toFixed(2)}
+                    </strong>
+                    <span className="cw-comp-actual-sub">
+                      {comparisonUsageAll.totalDoses}{' '}
+                      {comparisonUsageAll.totalDoses === 1 ? 'dose' : 'doses'} across{' '}
+                      {comparisonUsageAll.spanDays} day{comparisonUsageAll.spanDays === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <div className="cw-comp-actual-stat">
+                    <span className="cw-comp-actual-label">Projected Annual Chemicals</span>
+                    <strong className="cw-comp-actual-val">
+                      {comparisonUsageAll.annualizedCostEstimate !== null
+                        ? `~$${comparisonUsageAll.annualizedCostEstimate}/yr`
+                        : 'Collecting data'}
+                    </strong>
+                    <span className="cw-comp-actual-sub">
+                      {comparisonUsageAll.annualizedCostEstimate !== null
+                        ? 'Excludes cassettes & UV lamps (~$160/yr)'
+                        : 'Available after 14+ days of logged doses'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </section>
 
@@ -2869,8 +3466,8 @@ export default function App() {
         >
           <EquipmentRosterSection
             history={sandboxReport ? sandboxEquipmentHistory : equipmentHistory}
-            isUnlocked={canMarkDoseComplete(editorSession)}
-            currentEditorName={editorSession?.editor}
+            isUnlocked={canMarkDoseComplete(effectiveSession)}
+            currentEditorName={effectiveSession?.editor}
             isBusy={isSavingEquipment}
             statusMessage={equipmentStatusMsg}
             onRequestUnlock={handleRequestUnlock}
@@ -2886,9 +3483,17 @@ export default function App() {
         >
           <SeasonalMaintenanceSection
             completions={sandboxReport ? sandboxMaintenanceCompletions : maintenanceCompletions}
-            isUnlocked={canMarkDoseComplete(editorSession)}
+            reminders={maintenanceReminders}
+            onUpdateReminder={handleUpdateMaintenanceReminder}
+            isUnlocked={canMarkDoseComplete(effectiveSession)}
+            isAdmin={isAdminUser}
             isBusy={isSavingMaintenance}
             statusMessage={maintenanceStatusMsg}
+            contentOverrides={contentOverrides}
+            onEditContent={(target) => {
+              setContentOverrideStatus(null);
+              setEditingContentTarget(target);
+            }}
             onRequestUnlock={handleRequestUnlock}
             onSaveTask={handleSaveMaintenanceTask}
             onUndoTask={handleUndoMaintenanceTask}
@@ -2905,7 +3510,7 @@ export default function App() {
             isActive={activeView === 'reorder'}
             isSandbox={Boolean(sandboxReport)}
             onLinksChange={sandboxReport ? setSandboxReorderLinks : setReorderLinks}
-            editorSession={editorSession}
+            editorSession={effectiveSession}
             onUnlockSession={handleUnlockSession}
             onLockSession={handleLockSession}
           />
@@ -2926,6 +3531,18 @@ export default function App() {
         onVerify={verifyPasscodeAction}
         onSuccess={handleReportPasscodeSuccess}
         onCancel={handleReportPasscodeCancel}
+      />
+
+      <ContentEditModal
+        target={editingContentTarget}
+        isBusy={isSavingContentOverride}
+        statusMessage={contentOverrideStatus}
+        onSave={handleSaveContentOverride}
+        onReset={handleResetContentOverride}
+        onCancel={() => {
+          setEditingContentTarget(null);
+          setContentOverrideStatus(null);
+        }}
       />
 
       <SandboxEmailModal

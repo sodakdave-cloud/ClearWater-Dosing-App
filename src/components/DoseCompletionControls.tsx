@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DoseCompletionRecord } from '../services/reorderApi';
+import { computeWaitCountdown, type PostDoseEvaluation } from '../utils/dosingAnalytics';
+import type { DosingWaitSeverity } from '../utils/dosingWait';
+import { formatSkippedText, isSkippedText, stripSkippedPrefix } from '../utils/skippedStatus';
 import {
   formatPoolTimestamp,
   pacificDateTimeLocalToISO,
@@ -13,11 +16,80 @@ export interface ParsedDosingStep {
 }
 
 interface MixingWindowBannerProps {
-  completedAtISO: string;
+  completedAtISO?: string;
   completedBy?: string;
+  evaluation?: PostDoseEvaluation | null;
 }
 
-export function MixingWindowBanner({ completedAtISO, completedBy }: MixingWindowBannerProps) {
+export function MixingWindowBanner({
+  completedAtISO,
+  completedBy,
+  evaluation,
+}: MixingWindowBannerProps) {
+  if (evaluation && evaluation.status !== 'none') {
+    const toneClass =
+      evaluation.status === 'expected_post_dose'
+        ? ' cw-mixing-banner-expected'
+        : evaluation.status === 'opposite_direction'
+          ? ' cw-mixing-banner-alert'
+          : '';
+
+    return (
+      <div className={`cw-mixing-banner${toneClass}`} role="status">
+        <div className="cw-mixing-banner-icon" aria-hidden="true">
+          {evaluation.status === 'expected_post_dose' ? (
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          ) : evaluation.status === 'opposite_direction' ? (
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          ) : (
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+          )}
+        </div>
+        <div className="cw-mixing-banner-body">
+          <strong>{evaluation.headline}:</strong> {evaluation.summary}
+        </div>
+      </div>
+    );
+  }
+
+  if (!completedAtISO) return null;
   const formattedTime = formatPoolTimestamp(completedAtISO, completedAtISO);
 
   return (
@@ -48,6 +120,87 @@ export function MixingWindowBanner({ completedAtISO, completedBy }: MixingWindow
         ) : null}
         . Allow full high-speed circulation before acting on transient FC/pH shifts.
       </div>
+    </div>
+  );
+}
+
+interface WaitCountdownBadgeProps {
+  prevCompletedAtISO: string;
+  waitMinutes: number;
+  severity: DosingWaitSeverity;
+  nextAlreadyCompleted?: boolean;
+}
+
+export function WaitCountdownBadge({
+  prevCompletedAtISO,
+  waitMinutes,
+  severity,
+  nextAlreadyCompleted = false,
+}: WaitCountdownBadgeProps) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  if (nextAlreadyCompleted) {
+    return null;
+  }
+
+  const countdown = computeWaitCountdown(prevCompletedAtISO, waitMinutes, nowMs);
+  if (!countdown) return null;
+
+  const isOnRed = severity === 'critical' || severity === 'caution';
+
+  return (
+    <div
+      className={`cw-wait-countdown${countdown.isReady ? ' is-ready' : ' is-waiting'}${isOnRed ? ' on-dark' : ''}`}
+      role="status"
+    >
+      {countdown.isReady ? (
+        <>
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <span>
+            Wait complete &middot; Safe to dose (since {countdown.readyAtLabel})
+          </span>
+        </>
+      ) : (
+        <>
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>
+            Safe to dose at <strong>{countdown.readyAtLabel}</strong> &middot;{' '}
+            <strong>{countdown.remainingLabel}</strong>
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -87,7 +240,7 @@ export function StepCompletionControl({
         ? toPacificDateTimeLocalValue(completion.completedAtISO)
         : toPacificDateTimeLocalValue(new Date())
     );
-    setCommentVal(completion?.comment || '');
+    setCommentVal(stripSkippedPrefix(completion?.comment));
     setIsEditing(true);
   };
 
@@ -96,8 +249,7 @@ export function StepCompletionControl({
     setIsEditing(false);
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const saveWithMode = async (skipped: boolean) => {
     if (isBusy) return;
     const iso = pacificDateTimeLocalToISO(dateTimeVal);
     if (!iso) {
@@ -105,10 +257,18 @@ export function StepCompletionControl({
       return;
     }
     setLocalError(null);
-    const saved = await onSave(step, iso, commentVal.trim());
+    const finalComment = skipped
+      ? formatSkippedText(commentVal)
+      : stripSkippedPrefix(commentVal);
+    const saved = await onSave(step, iso, finalComment);
     if (saved) {
       setIsEditing(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await saveWithMode(false);
   };
 
   if (isEditing && isUnlocked) {
@@ -132,7 +292,7 @@ export function StepCompletionControl({
             type="text"
             className="cw-dose-comment-input"
             aria-label="Completion comment (optional)"
-            placeholder="Comment (optional, e.g. split dose, pump on high)"
+            placeholder="Comment or skip reason (optional)"
             value={commentVal}
             onChange={(e) => setCommentVal(e.target.value)}
             maxLength={200}
@@ -140,6 +300,14 @@ export function StepCompletionControl({
           />
           <button type="submit" className="cw-dose-save-btn" disabled={isBusy}>
             {isBusy ? 'Saving...' : 'Save'}
+          </button>
+          <button
+            type="button"
+            className="cw-dose-skip-btn"
+            disabled={isBusy}
+            onClick={() => void saveWithMode(true)}
+          >
+            Skipped
           </button>
           <button
             type="button"
@@ -160,50 +328,72 @@ export function StepCompletionControl({
   }
 
   if (completion) {
+    const skipped = isSkippedText(completion.comment);
+    const displayComment = stripSkippedPrefix(completion.comment);
     return (
       <div className="cw-dose-completed-wrap">
         <div className="cw-dose-completed-bar">
-          <span className="cw-dose-completed-badge">
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
+          <span className={`cw-dose-completed-badge${skipped ? ' is-skipped' : ''}`}>
+            {skipped ? (
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+              </svg>
+            ) : (
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            )}
             <span>
-              Completed &middot; {formatPoolTimestamp(completion.completedAtISO)}
+              {skipped ? 'Skipped' : 'Completed'} &middot;{' '}
+              {formatPoolTimestamp(completion.completedAtISO)}
               {completion.completedBy ? ` \u00b7 by ${completion.completedBy}` : ''}
             </span>
           </span>
-          <div className="cw-dose-completed-actions">
-            <button
-              type="button"
-              className="cw-dose-link-btn"
-              disabled={isBusy}
-              onClick={() => void openForm()}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              className="cw-dose-link-btn cw-dose-undo-btn"
-              disabled={isBusy}
-              onClick={() => void onUndo(step)}
-            >
-              Undo
-            </button>
-          </div>
+          {isUnlocked && (
+            <div className="cw-dose-completed-actions">
+              <button
+                type="button"
+                className="cw-dose-link-btn"
+                disabled={isBusy}
+                onClick={() => void openForm()}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className="cw-dose-link-btn cw-dose-undo-btn"
+                disabled={isBusy}
+                onClick={() => void onUndo(step)}
+              >
+                Undo
+              </button>
+            </div>
+          )}
         </div>
-        {completion.comment && (
+        {displayComment && (
           <div className="cw-dose-completed-comment">
-            <strong>Comment:</strong> {completion.comment}
+            <strong>{skipped ? 'Reason:' : 'Comment:'}</strong> {displayComment}
           </div>
         )}
       </div>
@@ -214,9 +404,14 @@ export function StepCompletionControl({
     <div className="cw-dose-action-row">
       <button
         type="button"
-        className="cw-mark-complete-btn"
-        disabled={isBusy}
-        onClick={() => void openForm()}
+        className={`cw-mark-complete-btn${!isUnlocked ? ' is-guest-disabled' : ''}`}
+        disabled={isBusy || !isUnlocked}
+        aria-disabled={!isUnlocked || undefined}
+        title={!isUnlocked ? 'Sign in to mark complete' : undefined}
+        onClick={() => {
+          if (!isUnlocked) return;
+          void openForm();
+        }}
       >
         <svg
           width="15"
@@ -241,6 +436,7 @@ interface MarkAllCompleteButtonProps {
   allCompleted: boolean;
   isOpen: boolean;
   isBusy: boolean;
+  isGuestDisabled?: boolean;
   onToggleOpen: () => void;
 }
 
@@ -248,15 +444,21 @@ export function MarkAllCompleteButton({
   allCompleted,
   isOpen,
   isBusy,
+  isGuestDisabled = false,
   onToggleOpen,
 }: MarkAllCompleteButtonProps) {
   return (
     <button
       type="button"
-      className={`cw-mark-all-btn${allCompleted ? ' completed' : ''}`}
-      disabled={isBusy}
+      className={`cw-mark-all-btn${allCompleted ? ' completed' : ''}${isGuestDisabled ? ' is-guest-disabled' : ''}`}
+      disabled={isBusy || isGuestDisabled}
+      aria-disabled={isGuestDisabled || undefined}
+      title={isGuestDisabled ? 'Sign in to mark complete' : undefined}
       aria-expanded={isOpen}
-      onClick={onToggleOpen}
+      onClick={() => {
+        if (isGuestDisabled) return;
+        onToggleOpen();
+      }}
     >
       <svg
         width="15"
@@ -297,8 +499,7 @@ export function MarkAllCompleteForm({
   const [commentVal, setCommentVal] = useState<string>('');
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const saveAllWithMode = async (skipped: boolean) => {
     if (isBusy) return;
     const iso = pacificDateTimeLocalToISO(dateTimeVal);
     if (!iso) {
@@ -306,7 +507,15 @@ export function MarkAllCompleteForm({
       return;
     }
     setLocalError(null);
-    await onSaveAll(iso, commentVal.trim());
+    const finalComment = skipped
+      ? formatSkippedText(commentVal)
+      : stripSkippedPrefix(commentVal);
+    await onSaveAll(iso, finalComment);
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await saveAllWithMode(false);
   };
 
   return (
@@ -329,7 +538,7 @@ export function MarkAllCompleteForm({
           type="text"
           className="cw-dose-comment-input"
           aria-label="Comment for all steps (optional)"
-          placeholder="Comment (optional)"
+          placeholder="Comment or skip reason (optional)"
           value={commentVal}
           onChange={(e) => setCommentVal(e.target.value)}
           maxLength={200}
@@ -337,6 +546,14 @@ export function MarkAllCompleteForm({
         />
         <button type="submit" className="cw-dose-save-btn" disabled={isBusy}>
           {isBusy ? 'Saving...' : 'Save All'}
+        </button>
+        <button
+          type="button"
+          className="cw-dose-skip-btn"
+          disabled={isBusy}
+          onClick={() => void saveAllWithMode(true)}
+        >
+          Skipped
         </button>
         <button
           type="button"

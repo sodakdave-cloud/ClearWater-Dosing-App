@@ -2,13 +2,14 @@ export type DosingWaitSeverity = 'critical' | 'caution' | 'standard';
 
 export interface DosingWaitGuidance {
   duration: string;
+  waitMinutes: number;
   title: string;
   detail: string;
   whyItMatters: string;
   severity: DosingWaitSeverity;
 }
 
-type ChemicalKind =
+export type ChemicalKind =
   | 'acid'
   | 'chlorine'
   | 'soda_ash'
@@ -19,7 +20,7 @@ type ChemicalKind =
   | 'non_chemical'
   | 'other_chemical';
 
-function classifyChemical(chemicalText: string): ChemicalKind {
+export function classifyChemical(chemicalText: string): ChemicalKind {
   const lower = chemicalText.toLowerCase();
 
   if (
@@ -106,6 +107,7 @@ export function getDosingWaitGuidance(
   ) {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min (Mandatory)',
       detail:
         'Keep pump running on high between Muriatic Acid and Liquid Chlorine — never mix or pour in the same spot.',
@@ -125,6 +127,7 @@ export function getDosingWaitGuidance(
   if (nextKind === 'calcium' && hadAlkOrPhRaiser) {
     return {
       duration: 'Wait 4 hours',
+      waitMinutes: 240,
       title: 'Wait 4 hours',
       detail:
         'Keep pump circulating after pH/alkalinity raisers before adding Calcium Chloride to prevent cloudy calcium precipitation.',
@@ -137,6 +140,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'calcium' && (nextKind === 'soda_ash' || nextKind === 'baking_soda')) {
     return {
       duration: 'Wait 4 hours',
+      waitMinutes: 240,
       title: 'Wait 4 hours',
       detail:
         'Keep pump circulating after Calcium Chloride before adding pH/alkalinity raisers to prevent cloudy calcium precipitation.',
@@ -150,6 +154,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'soda_ash' && nextKind === 'chlorine') {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min',
       detail:
         'Run pump on high so pH circulates and stabilizes before adding Liquid Chlorine; rinse bucket thoroughly.',
@@ -162,6 +167,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'soda_ash' && nextKind === 'baking_soda') {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min',
       detail:
         'Run pump on high so Soda Ash circulates completely before raising Carbonate Alkalinity; rinse bucket thoroughly.',
@@ -174,6 +180,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'acid') {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min',
       detail:
         'Run pump on high so Muriatic Acid disperses completely before adding the next chemical; rinse bucket thoroughly.',
@@ -186,6 +193,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'chlorine') {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min',
       detail:
         'Run pump on high so Liquid Chlorine disperses completely before adding the next chemical; rinse bucket thoroughly.',
@@ -198,6 +206,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'calcium') {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min',
       detail:
         'Run pump on high so Calcium Chloride disperses completely before adding the next chemical; rinse bucket thoroughly.',
@@ -210,6 +219,7 @@ export function getDosingWaitGuidance(
   if (prevKind === 'cya') {
     return {
       duration: 'Wait 30 min',
+      waitMinutes: 30,
       title: 'Wait 30 min',
       detail:
         'Run pump on high so Liquid Stabilizer circulates completely before adding the next chemical; rinse bucket thoroughly.',
@@ -221,6 +231,7 @@ export function getDosingWaitGuidance(
 
   return {
     duration: 'Wait 30 min',
+    waitMinutes: 30,
     title: 'Wait 30 min',
     detail:
       'Run pump on high between separate chemical additions and rinse the 5-gallon bucket thoroughly.',
