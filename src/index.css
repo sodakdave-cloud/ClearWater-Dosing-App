@@ -119,14 +119,153 @@ body {
   color: #dcfce7;
 }
 
+.cw-lock-session-btn.cw-role-dosing {
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.22);
+  color: #e0f2fe;
+}
+
 .cw-lock-session-btn:hover {
   background: rgba(220, 38, 38, 0.3);
   border-color: #f87171;
   color: #ffffff;
 }
 
+.cw-signin-btn {
+  border-color: #475569;
+  background: rgba(51, 65, 85, 0.55);
+  color: #f1f5f9;
+}
+
+.cw-signin-btn:hover {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
 .cw-keychain-username {
   display: none;
+}
+
+.cw-remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #475569;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cw-remember-row input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+
+.cw-role-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.cw-user-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cw-user-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cw-user-chip:hover {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+
+.cw-user-chip.active {
+  border-color: #0284c7;
+  background: #e0f2fe;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
+}
+
+.cw-user-chip-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-user-chip-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.cw-user-chip-setup {
+  color: #0369a1;
+  font-weight: 700;
+}
+
+.cw-first-signin-banner {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0c4a6e;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.cw-auth-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cw-lock-panel .cw-modal-form {
+  max-width: 420px;
+}
+
+.cw-lock-panel .cw-modal-actions {
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+.cw-auth-mode-toggle {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #0369a1;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cw-auth-mode-toggle:hover {
+  color: #0c4a6e;
 }
 
 .cw-dropdown {
@@ -1516,7 +1655,8 @@ body.cw-reorder-editing .cw-edit-form-card {
   gap: 10px;
 }
 
-.cw-sheet-wrap .header h1 {
+.cw-sheet-wrap .header h1,
+.cw-sheet-wrap .header h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
@@ -1671,6 +1811,320 @@ body.cw-reorder-editing .cw-edit-form-card {
 
 .cw-sheet-wrap .btn:hover {
   background: var(--accent-hover);
+}
+
+.cw-equipment-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cw-equipment-card {
+  margin-bottom: 0;
+}
+
+.cw-roster-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cw-roster-table thead th {
+  white-space: nowrap;
+}
+
+.cw-roster-table tbody td {
+  vertical-align: top;
+  line-height: 1.48;
+  padding: 13px 16px;
+}
+
+.cw-roster-model {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.cw-active-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+
+.cw-seasonal-panel {
+  padding: 18px 22px;
+}
+
+.cw-seasonal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cw-seasonal-list li {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #1e293b;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cw-seasonal-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.cw-maint-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cw-maint-year-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cw-maint-year-label {
+  opacity: 0.9;
+}
+
+.cw-maint-year-picker select {
+  background: transparent;
+  color: #ffffff;
+  border: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.cw-maint-year-picker select option {
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.cw-maint-panel {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cw-maint-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.cw-maint-season-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cw-maint-season-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cw-maint-season-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cw-maint-season-title-row h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-maint-season-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.cw-season-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.cw-season-spring {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.cw-season-late-spring {
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+.cw-season-summer {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cw-season-fall {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.cw-season-winter {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.cw-maint-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cw-maint-task-card {
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cw-maint-task-card.completed {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.cw-maint-task-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cw-maint-task-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.cw-maint-task-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cw-maint-task-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cw-maint-cadence {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cw-maint-task-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.cw-maint-completed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.cw-maint-note-display {
+  font-size: 12.5px;
+  color: #166534;
+  background: rgba(255, 255, 255, 0.7);
+  border-left: 3px solid #22c55e;
+  padding: 5px 9px;
+  border-radius: 4px;
+  margin-top: 2px;
+}
+
+.cw-maint-inline-form {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cw-maint-inline-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cw-maint-note-input {
+  flex: 1 1 220px;
+  min-width: 180px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.cw-rules-header {
+  background: linear-gradient(135deg, #92400e 0%, #b45309 100%) !important;
+}
+
+.cw-rules-header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #ffffff;
 }
 
 .cw-hidden {
@@ -2828,8 +3282,40 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   .cw-help-guide-item,
   .cw-faq-item,
   .cw-doc-prose pre,
-  .cw-doc-prose table {
+  .cw-doc-prose table,
+  .cw-seasonal-list li,
+  .cw-maint-task-card {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .cw-sheet-wrap .header h2 {
+    font-size: 13pt !important;
+    color: #0f172a !important;
+  }
+
+  .cw-equipment-stack,
+  .cw-maint-stack {
+    gap: 12px !important;
+  }
+
+  .cw-seasonal-panel,
+  .cw-maint-panel {
+    padding: 10px 12px !important;
+  }
+
+  .cw-maint-action-btn,
+  .cw-maint-inline-form,
+  .cw-maint-year-picker,
+  .cw-dose-completed-actions {
+    display: none !important;
+  }
+
+  .cw-rules-header {
+    background: none !important;
+  }
+
+  .cw-rules-header-title {
+    color: #0f172a !important;
   }
 }

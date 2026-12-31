@@ -14,117 +14,384 @@ All requests use `GET` with query parameters (`env=staging`, `redirect: "follow"
 
 ### Portal Data Feed (`?format=json&env=staging`)
 
-Returns the complete initial payload for the portal in a single request:
+Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, and `maintenanceCompletions`).
 
-```json
-{
-  "ok": true,
-  "portalData": {
-    "poolName": "Backyard Pool",
-    "volumeGallons": "13,440",
-    "testMode": false,
-    "latestReportName": "Latest Report",
-    "latestReportDate": "Dec 28, 2026 · 10:29 AM",
-    "latestReportHtml": "<div>...</div>",
-    "sheetUrl": "https://docs.google.com/spreadsheets/d/...",
-    "uploadFormUrl": "https://docs.google.com/forms/d/e/..."
-  },
-  "chartRows": {
-    "hasSheet": true,
-    "windowDays": 365,
-    "points": [
-      {
-        "ts": 1798482564000,
-        "label": "Dec 28, 2026 · 10:29 AM",
-        "shortDate": "Dec 28",
-        "season": "Winter",
-        "fc": 1.8,
-        "ph": 8.0,
-        "ta": 105,
-        "carbAlk": 87,
-        "ch": 311,
-        "cya": 42,
-        "tempF": 43,
-        "lsi": 0.11,
-        "flow": 12,
-        "lowFlow": false,
-        "suspicious": false
-      }
-    ],
-    "targets": {
-      "fcWinterMin": 1,
-      "fcWinterMax": 3,
-      "fcSummerMin": 2.5,
-      "fcSummerMax": 4.5,
-      "phMin": 7.2,
-      "phIdeal": 7.5,
-      "phMax": 7.7,
-      "taMin": 70,
-      "taIdeal": 80,
-      "taMax": 100,
-      "chMin": 240,
-      "chIdeal": 270,
-      "chMax": 300,
-      "cyaMin": 30,
-      "cyaIdeal": 40,
-      "cyaMax": 50
-    }
-  },
-  "reorderLinks": [
-    {
-      "category": "WaterGuru Cassettes",
-      "label": "WaterGuru Cassette C5+ (3-Pack — Direct)",
-      "url": "https://waterguru.com/..."
-    }
-  ]
-}
-```
+## 3. Role-Based Action Endpoints (`?action=...&env=staging`)
 
-## 3. Action Endpoints (`?action=...&env=staging`)
+Every authenticated endpoint accepts **either** a 30-day revocable device `token` (preferred) **or** a personal `passcode` (with optional `user`).
 
-| Action | Auth Required | Parameters | Response |
+| Action | Role Required | Parameters | Response |
 | --- | --- | --- | --- |
-| `authCheck` | Named Passcode | `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim" }` or `{ "ok": false, "error": "Unauthorized: ..." }` |
-| `verifyTestPageAccess` | Named Passcode | `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim" }` or `{ "ok": false, "error": "Unauthorized: ..." }` |
-| `runTest` | Named Passcode | `functionName`, `passcode` | `{ "ok": true, "result": ..., "completedAt": "...", "testMode": false }` |
+| `getAuthUsers` | Public (safe summary only — never returns passwords/hashes) | none | `{ "ok": true, "users": [{ "name": "Dave", "role": "admin", "hasPassword": false }, ...], "setupCodeRequired": false }` |
+| `setInitialPassword` | One-time First Sign-In (locks itself permanently once set) | `user`, `password` (min 6 chars), optional `remember=1`, optional `setupCode` | `{ "ok": true, "editor": "Dave" \| "Tim" \| "Paul", "role": "admin" \| "dosing", "token": "...", "expiresAt": "..." }` |
+| `authCheck` | Any User (`admin` or `dosing`) | `passcode` (with optional `user` & `remember=1`) **or** `token` | `{ "ok": true, "editor": "Dave" \| "Tim" \| "Paul", "role": "admin" \| "dosing", "token": "...", "expiresAt": "..." }` |
+| `revokeSession` | Valid Token | `token` | `{ "ok": true }` (invalidates the device token immediately) |
+| `markDoseComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `reportTimestamp`, `steps` (JSON array), `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "completions": [ ... ] }` |
+| `markMaintenanceComplete` | `admin` or `dosing` (Dave, Tim, Paul) | `year`, `taskId`, `season`, `taskTitle`, `completedAtISO` (empty to undo), optional `notes`, `token` or `passcode` | `{ "ok": true, "editor": "...", "role": "...", "maintenanceCompletions": [ ... ] }` |
+| `verifyTestPageAccess` | `admin` only (Dave, Tim) | `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin" }` |
+| `runTest` | `admin` only (Dave, Tim) | `functionName`, `token` or `passcode` | `{ "ok": true, "result": ..., "completedAt": "...", "testMode": false }` |
 | `getReorderLinks` | Public | none | `{ "ok": true, "links": [ { "category", "label", "url" } ] }` |
-| `saveReorderLinks` | Named Passcode | `links` (JSON array string), `passcode` | `{ "ok": true, "links": [ ... ] }` |
-| `markDoseComplete` | Named Passcode | `reportTimestamp`, `steps` (JSON array of `{ stepNumber, chemical, amount, completedAtISO }`), `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "completions": [ ... ] }` |
+| `saveReorderLinks` | `admin` only (Dave, Tim) | `links` (JSON array string), `token` or `passcode` | `{ "ok": true, "links": [ ... ] }` |
 | `getTestCards` (optional) | Public | none | `{ "ok": true, "cards": [ { "id", "section", "fn", "desc" } ] }` |
-| `saveTestCards` (optional) | Named Passcode | `cards` (JSON array string), `passcode` | `{ "ok": true, "cards": [ ... ] }` |
+| `saveTestCards` (optional) | `admin` only (Dave, Tim) | `cards` (JSON array string), `token` or `passcode` | `{ "ok": true, "cards": [ ... ] }` |
 
-### `Dosing_Completions` Sheet Schema (`markDoseComplete`)
+### `Dosing_Completions` & `Maintenance_Completions` Sheet Schemas
 
-- **Sheet Tab:** `Dosing_Completions`
-- **Columns:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` (explicit offset, e.g. `2026-12-30T19:00:00-08:00`) | `Completed_By` (`"Dave"` or `"Tim"`) | `Logged_At_ISO`
-- **Upsert & Undo:** Acquires `LockService.getScriptLock()`, resolves the named editor from `EDITOR_PASSCODES`, upserts matching `(Report_Timestamp, Step_Number)` rows when `completedAtISO` is non-empty, deletes matching rows when `completedAtISO` is `null` or empty (Undo), and returns `{ "ok": true, "editor": "Dave", "completions": [...] }`.
-- **Read Payload:** Include `completions: getDoseCompletions_()` at the top level of `?format=json&env=staging` so page reloads immediately reflect completed step cards, Mixing-Window Guard banners, and WaterGuru Cloud Log `Dosed` badges.
+- **`Dosing_Completions` Tab:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` | `Completed_By` (`"Dave"`, `"Tim"`, or `"Paul"`) | `Logged_At_ISO`
+- **`Maintenance_Completions` Tab:** `Year` | `Task_ID` | `Season` | `Task_Title` | `Completed_At_ISO` | `Completed_By` | `Notes` | `Logged_At_ISO`
+- **Read Payload:** Include both `completions: getDoseCompletions_()` and `maintenanceCompletions: getMaintenanceCompletions_()` at the top level of `?format=json&env=staging` so page reloads immediately reflect completed dosing steps and seasonal maintenance tasks.
 
-## 4. Named Passcode Authentication (`EDITOR_PASSCODES`) & `Code.gs` Reference
+## 4. First-Sign-In Password Setup, Roles (`admin` vs `dosing`) & Remembered Device Sessions
 
-- **Script Property:** Store a JSON map in Apps Script **Project Settings → Script Properties** under **`EDITOR_PASSCODES`**, e.g.:
-  `{"CODE_1": "Dave", "CODE_2": "Tim"}`
-- **Server-Side Verification:** Every write action (`markDoseComplete`, `saveReorderLinks`, `runTest`, `saveTestCards`) and `authCheck` validates the submitted `passcode` against `EDITOR_PASSCODES` on the server and rejects unmatched passcodes with `{ "ok": false, "error": "Unauthorized: Invalid passcode." }`.
-- **Tab Session & Keychain:** The frontend stores `{ passcode, editor }` in tab-scoped `sessionStorage` (persisting across page reloads and tab switches until the browser tab/window closes or the user clicks `Lock (Dave)` / `Lock (Tim)` in the header) and uses a semantic `<form autocomplete="on">` for Safari / iOS iCloud Keychain + Touch ID / Face ID autofill.
-- **Auth Failure Detection:** Whenever an error matches `/unauthorized|passcode|invalid password|forbidden/i`, the frontend clears `sessionStorage` and prompts the user to re-authenticate.
+- **Zero Pre-Configured Passwords Needed:**
+  - By default, `Code.gs` initializes the three named accounts — **Dave** (`admin`), **Tim** (`admin`), and **Paul** (`dosing`) — with no password set yet (`hasPassword: false`).
+  - The first time **Dave**, **Tim**, or **Paul** clicks **Sign In** and selects their name, the app prompts them to **create their own personal password** (min 6 characters + confirmation) and signs them in immediately!
+  - Each password is stored only as a **per-user salted SHA-256 hash** inside Script Properties (`EDITOR_ACCOUNTS`) — never in plaintext — and `setInitialPassword` locks itself atomically (`LockService`) once claimed so nobody can overwrite an already-claimed account.
+- **Optional One-Time Setup Code (`FIRST_SIGNIN_CODE`):**
+  - If you want to prevent strangers on the public URL from claiming an unclaimed account before Tim or Paul visits, add an optional Script Property named **`FIRST_SIGNIN_CODE`** (e.g., a short phrase you text to Tim & Paul). When present, the app automatically displays a Setup Code box during first-time password creation. Leave it unset if you don't need one.
+- **Resetting a Forgotten Password:**
+  - Run `resetUserPassword('Paul')` (or `'Tim'` / `'Dave'`) directly from the Apps Script editor whenever someone forgets their password — this clears their saved hash and revokes their active device tokens so they can set a fresh password on their next sign-in.
+- **Stay Signed In (30-Day Device Cookie):**
+  - Checking **"Stay signed in on this device (30 days)"** saves only a random, server-issued, revocable session token (`SameSite=Strict; Secure` cookie, SHA-256 hashed on the server in `EDITOR_SESSIONS`). Clicking **Sign Out** in the top header calls `revokeSession` immediately and deletes the cookie.
 
 ### Reference `Code.gs` Handlers
 
 ```javascript
-function resolveEditorFromPasscode_(passcode) {
+var SESSION_TTL_MS_ = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+var DEFAULT_ACCOUNTS_ = [
+  { name: 'Dave', role: 'admin' },
+  { name: 'Tim', role: 'admin' },
+  { name: 'Paul', role: 'dosing' },
+];
+
+function sha256Hex_(value) {
+  var bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(value || ''),
+    Utilities.Charset.UTF_8
+  );
+  return bytes
+    .map(function (b) {
+      var v = (b < 0 ? b + 256 : b).toString(16);
+      return v.length === 1 ? '0' + v : v;
+    })
+    .join('');
+}
+
+function timingSafeEquals_(a, b) {
+  var sa = String(a || '');
+  var sb = String(b || '');
+  if (sa.length !== sb.length) return false;
+  var diff = 0;
+  for (var i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function normalizeRole_(rawRole) {
+  var r = String(rawRole || '').trim().toLowerCase();
+  return r === 'dosing' || r === 'completer' || r === 'limited' ? 'dosing' : 'admin';
+}
+
+function readAccountsMap_() {
+  var props = PropertiesService.getScriptProperties();
+  var raw = props.getProperty('EDITOR_ACCOUNTS');
+  var accounts = {};
+
+  DEFAULT_ACCOUNTS_.forEach(function (def) {
+    accounts[def.name.toLowerCase()] = {
+      name: def.name,
+      role: def.role,
+      salt: '',
+      passwordHash: '',
+    };
+  });
+
+  if (raw) {
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        Object.keys(parsed).forEach(function (key) {
+          var rec = parsed[key];
+          if (!rec || typeof rec !== 'object' || !rec.name) return;
+          var k = String(rec.name).trim().toLowerCase();
+          accounts[k] = {
+            name: String(rec.name).trim(),
+            role: normalizeRole_(rec.role),
+            salt: String(rec.salt || ''),
+            passwordHash: String(rec.passwordHash || ''),
+          };
+        });
+      }
+    } catch (e) {}
+  }
+
+  return accounts;
+}
+
+function writeAccountsMap_(accounts) {
+  PropertiesService.getScriptProperties().setProperty('EDITOR_ACCOUNTS', JSON.stringify(accounts));
+}
+
+function handleGetAuthUsers_() {
+  var accounts = readAccountsMap_();
+  var setupCode = String(
+    PropertiesService.getScriptProperties().getProperty('FIRST_SIGNIN_CODE') || ''
+  ).trim();
+  var users = Object.keys(accounts).map(function (key) {
+    var rec = accounts[key];
+    return {
+      name: rec.name,
+      role: rec.role,
+      hasPassword: Boolean(rec.passwordHash && rec.salt),
+    };
+  });
+  return { ok: true, users: users, setupCodeRequired: Boolean(setupCode) };
+}
+
+function handleSetInitialPassword_(params) {
+  var userName = String(params.user || '').trim();
+  var password = String(params.password || '').trim();
+  var suppliedSetupCode = String(params.setupCode || '').trim();
+
+  if (!userName || password.length < 6) {
+    return { ok: false, error: 'Choose a valid account and a password with at least 6 characters.' };
+  }
+
+  var requiredSetupCode = String(
+    PropertiesService.getScriptProperties().getProperty('FIRST_SIGNIN_CODE') || ''
+  ).trim();
+  if (requiredSetupCode && !timingSafeEquals_(suppliedSetupCode, requiredSetupCode)) {
+    return { ok: false, error: 'Invalid setup code.' };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  var claimedUser = null;
+  try {
+    var accounts = readAccountsMap_();
+    var key = userName.toLowerCase();
+    var rec = accounts[key];
+    if (!rec) {
+      return { ok: false, error: 'Unknown user account.' };
+    }
+    if (rec.passwordHash && rec.salt) {
+      return {
+        ok: false,
+        error: 'Password is already set for ' + rec.name + '. Please sign in normally.',
+      };
+    }
+
+    var salt = Utilities.getUuid().replace(/-/g, '');
+    rec.salt = salt;
+    rec.passwordHash = sha256Hex_(salt + ':' + password);
+    accounts[key] = rec;
+    writeAccountsMap_(accounts);
+    claimedUser = { editor: rec.name, role: rec.role };
+  } finally {
+    lock.releaseLock();
+  }
+
+  var issued = issueSessionToken_(claimedUser);
+  return {
+    ok: true,
+    editor: claimedUser.editor,
+    role: claimedUser.role,
+    token: issued.token,
+    expiresAt: issued.expiresAt,
+  };
+}
+
+function resolveUserFromPasscode_(passcode, userHint) {
   var code = String(passcode || '').trim();
   if (!code) return null;
+
+  // 1. Check salted hashes in EDITOR_ACCOUNTS (created via first-sign-in)
+  var accounts = readAccountsMap_();
+  var hintKey = String(userHint || '').trim().toLowerCase();
+  var keysToCheck = hintKey && accounts[hintKey] ? [hintKey] : Object.keys(accounts);
+
+  for (var i = 0; i < keysToCheck.length; i++) {
+    var rec = accounts[keysToCheck[i]];
+    if (rec && rec.salt && rec.passwordHash) {
+      var candidate = sha256Hex_(rec.salt + ':' + code);
+      if (timingSafeEquals_(candidate, rec.passwordHash)) {
+        return { editor: rec.name, role: rec.role };
+      }
+    }
+  }
+
+  // 2. Optional legacy fallback: EDITOR_PASSCODES JSON map
   var rawMap = PropertiesService.getScriptProperties().getProperty('EDITOR_PASSCODES');
   if (rawMap) {
     try {
       var parsed = JSON.parse(rawMap);
       if (parsed && typeof parsed === 'object' && Object.prototype.hasOwnProperty.call(parsed, code)) {
-        var name = String(parsed[code] || '').trim();
-        return name || 'Editor';
+        var entry = parsed[code];
+        if (typeof entry === 'string') {
+          return { editor: entry.trim() || 'Editor', role: 'admin' };
+        }
+        if (entry && typeof entry === 'object') {
+          var name = String(entry.name || entry.editor || '').trim();
+          return { editor: name || 'Editor', role: normalizeRole_(entry.role) };
+        }
       }
     } catch (e) {}
   }
   return null;
+}
+
+function resetUserPassword(userName) {
+  // Run manually in the Apps Script editor (e.g. resetUserPassword('Paul')) to let a user set a new password
+  var key = String(userName || '').trim().toLowerCase();
+  if (!key) throw new Error('Provide a user name (Dave, Tim, or Paul).');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var accounts = readAccountsMap_();
+    if (!accounts[key]) throw new Error('Unknown user: ' + userName);
+    accounts[key].salt = '';
+    accounts[key].passwordHash = '';
+    writeAccountsMap_(accounts);
+
+    // Revoke any active remembered tokens for that user
+    var store = readSessionStore_();
+    Object.keys(store).forEach(function (hash) {
+      if (store[hash] && String(store[hash].editor || '').toLowerCase() === key) {
+        delete store[hash];
+      }
+    });
+    writeSessionStore_(store);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readSessionStore_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('EDITOR_SESSIONS');
+  if (!raw) return {};
+  try {
+    var parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeSessionStore_(store) {
+  var now = Date.now();
+  var pruned = {};
+  Object.keys(store).forEach(function (hash) {
+    var rec = store[hash];
+    if (rec && Number(rec.expiresAtMs) > now) {
+      pruned[hash] = rec;
+    }
+  });
+  PropertiesService.getScriptProperties().setProperty('EDITOR_SESSIONS', JSON.stringify(pruned));
+}
+
+function issueSessionToken_(user) {
+  var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  var hash = sha256Hex_(token);
+  var expiresAtMs = Date.now() + SESSION_TTL_MS_;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var store = readSessionStore_();
+    store[hash] = { editor: user.editor, role: user.role, expiresAtMs: expiresAtMs };
+    writeSessionStore_(store);
+  } finally {
+    lock.releaseLock();
+  }
+  return { token: token, expiresAt: new Date(expiresAtMs).toISOString() };
+}
+
+function resolveUserFromToken_(token) {
+  var clean = String(token || '').trim();
+  if (!clean) return null;
+  var hash = sha256Hex_(clean);
+  var store = readSessionStore_();
+  var rec = store[hash];
+  if (!rec || Number(rec.expiresAtMs) <= Date.now()) {
+    return null;
+  }
+  return {
+    editor: String(rec.editor || 'Editor'),
+    role: normalizeRole_(rec.role),
+    expiresAt: new Date(Number(rec.expiresAtMs)).toISOString(),
+  };
+}
+
+function resolveAuthCaller_(params) {
+  if (params.token) {
+    var fromToken = resolveUserFromToken_(params.token);
+    if (fromToken) return fromToken;
+  }
+  if (params.passcode) {
+    return resolveUserFromPasscode_(params.passcode, params.user);
+  }
+  return null;
+}
+
+function requireAdminCaller_(params) {
+  var caller = resolveAuthCaller_(params);
+  if (!caller) {
+    return { ok: false, error: 'Unauthorized: Invalid password or expired session.' };
+  }
+  if (caller.role !== 'admin') {
+    return { ok: false, error: 'Forbidden: Admin access required (Dave or Tim).' };
+  }
+  return { ok: true, caller: caller };
+}
+
+function handleAuthCheck_(params) {
+  if (params.token) {
+    var fromToken = resolveUserFromToken_(params.token);
+    if (!fromToken) {
+      return { ok: false, error: 'Unauthorized: Session expired. Please sign in again.' };
+    }
+    return {
+      ok: true,
+      editor: fromToken.editor,
+      role: fromToken.role,
+      token: String(params.token).trim(),
+      expiresAt: fromToken.expiresAt,
+    };
+  }
+
+  var fromPasscode = resolveUserFromPasscode_(params.passcode, params.user);
+  if (!fromPasscode) {
+    return { ok: false, error: 'Unauthorized: Invalid password.' };
+  }
+
+  var issued = issueSessionToken_(fromPasscode);
+  return {
+    ok: true,
+    editor: fromPasscode.editor,
+    role: fromPasscode.role,
+    token: issued.token,
+    expiresAt: issued.expiresAt,
+  };
+}
+
+function handleRevokeSession_(params) {
+  var clean = String(params.token || '').trim();
+  if (!clean) return { ok: true };
+  var hash = sha256Hex_(clean);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var store = readSessionStore_();
+    if (Object.prototype.hasOwnProperty.call(store, hash)) {
+      delete store[hash];
+      writeSessionStore_(store);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true };
 }
 
 function getOrCreateDosingCompletionsSheet_() {
@@ -168,9 +435,9 @@ function getDoseCompletions_() {
 }
 
 function handleMarkDoseComplete_(params) {
-  var editor = resolveEditorFromPasscode_(params.passcode);
-  if (!editor) {
-    return { ok: false, error: 'Unauthorized: Invalid passcode.' };
+  var caller = resolveAuthCaller_(params);
+  if (!caller) {
+    return { ok: false, error: 'Unauthorized: Invalid password or expired session.' };
   }
   var reportTimestamp = String(params.reportTimestamp || '').trim();
   var steps = typeof params.steps === 'string' ? JSON.parse(params.steps) : params.steps;
@@ -203,7 +470,7 @@ function handleMarkDoseComplete_(params) {
           String(step.chemical || '').trim(),
           String(step.amount || '').trim(),
           completedAtISO,
-          editor,
+          caller.editor,
           loggedAtISO,
         ];
         if (idx !== -1) existing[idx] = nextRow;
@@ -217,7 +484,116 @@ function handleMarkDoseComplete_(params) {
     if (existing.length > 0) {
       sheet.getRange(2, 1, existing.length, 7).setValues(existing);
     }
-    return { ok: true, editor: editor, completions: getDoseCompletions_() };
+    return {
+      ok: true,
+      editor: caller.editor,
+      role: caller.role,
+      completions: getDoseCompletions_(),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getOrCreateMaintenanceCompletionsSheet_() {
+  var ss = getWaterGuruSpreadsheet_();
+  var sheet = ss.getSheetByName('Maintenance_Completions');
+  if (!sheet) {
+    sheet = ss.insertSheet('Maintenance_Completions');
+    sheet.appendRow([
+      'Year',
+      'Task_ID',
+      'Season',
+      'Task_Title',
+      'Completed_At_ISO',
+      'Completed_By',
+      'Notes',
+      'Logged_At_ISO',
+    ]);
+  }
+  return sheet;
+}
+
+function getMaintenanceCompletions_() {
+  var ss = getWaterGuruSpreadsheet_();
+  var sheet = ss.getSheetByName('Maintenance_Completions');
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues();
+  return values
+    .map(function (r) {
+      return {
+        year: Number(r[0]),
+        taskId: String(r[1] || '').trim(),
+        season: String(r[2] || '').trim(),
+        taskTitle: String(r[3] || '').trim(),
+        completedAtISO: String(r[4] || '').trim(),
+        completedBy: String(r[5] || '').trim(),
+        notes: String(r[6] || '').trim(),
+        loggedAtISO: String(r[7] || '').trim(),
+      };
+    })
+    .filter(function (c) {
+      return c.year >= 2020 && c.taskId && c.completedAtISO;
+    });
+}
+
+function handleMarkMaintenanceComplete_(params) {
+  var caller = resolveAuthCaller_(params);
+  if (!caller) {
+    return { ok: false, error: 'Unauthorized: Invalid password or expired session.' };
+  }
+  var year = Number(params.year);
+  var taskId = String(params.taskId || '').trim();
+  if (!year || year < 2020 || !taskId) {
+    return { ok: false, error: 'Missing year or taskId.' };
+  }
+  var completedAtISO = String(params.completedAtISO || '').trim();
+  var season = String(params.season || '').trim();
+  var taskTitle = String(params.taskTitle || '').trim();
+  var notes = String(params.notes || '').trim().slice(0, 200);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sheet = getOrCreateMaintenanceCompletionsSheet_();
+    var existing = sheet.getLastRow() >= 2
+      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues()
+      : [];
+    var loggedAtISO = Utilities.formatDate(new Date(), 'America/Los_Angeles', "yyyy-MM-dd'T'HH:mm:ssXXX");
+
+    var idx = existing.findIndex(function (row) {
+      return Number(row[0]) === year && String(row[1] || '').trim() === taskId;
+    });
+
+    if (!completedAtISO) {
+      if (idx !== -1) existing.splice(idx, 1);
+    } else {
+      var nextRow = [
+        year,
+        taskId,
+        season,
+        taskTitle,
+        completedAtISO,
+        caller.editor,
+        notes,
+        loggedAtISO,
+      ];
+      if (idx !== -1) existing[idx] = nextRow;
+      else existing.push(nextRow);
+    }
+
+    if (sheet.getLastRow() >= 2) {
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).clearContent();
+    }
+    if (existing.length > 0) {
+      sheet.getRange(2, 1, existing.length, 8).setValues(existing);
+    }
+    return {
+      ok: true,
+      editor: caller.editor,
+      role: caller.role,
+      maintenanceCompletions: getMaintenanceCompletions_(),
+    };
   } finally {
     lock.releaseLock();
   }

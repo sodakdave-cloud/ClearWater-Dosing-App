@@ -1,83 +1,417 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getAuthUsersAction,
+  setInitialPasswordAction,
+  verifyPasscodeAction,
+  type AuthCheckSuccess,
+  type AuthUserSummary,
+} from '../services/reorderApi';
+import { formatRoleLabel, type EditorSession } from '../utils/editorSession';
 
-interface PasscodeModalProps {
-  open: boolean;
-  title?: string;
-  description?: string;
-  onVerify: (
-    passcode: string
-  ) => Promise<{ ok: true; editor?: string } | { ok: false; error: string }>;
-  onSuccess: (passcode: string, editor: string) => void;
-  onCancel: () => void;
+export interface AuthSignInFormProps {
+  /** Whether the form is currently visible/active (triggers focus & user list refresh). */
+  active: boolean;
+  /** Restrict user picker to Admin accounts (Dave & Tim) when appropriate. */
+  adminOnly?: boolean;
+  submitLabel?: string;
+  showCancel?: boolean;
+  onVerify?: (
+    passcode: string,
+    rememberDevice: boolean,
+    user?: string
+  ) => Promise<AuthCheckSuccess | { ok: false; error: string }>;
+  onSuccess: (session: EditorSession) => void;
+  onCancel?: () => void;
 }
 
-export function PasscodeModal({
-  open,
-  title = 'Owner Passcode Required',
-  description = 'Enter your ClearWater passcode to unlock editing.',
-  onVerify,
+const DEFAULT_AUTH_USERS: AuthUserSummary[] = [
+  { name: 'Dave', role: 'admin', hasPassword: true },
+  { name: 'Tim', role: 'admin', hasPassword: true },
+  { name: 'Paul', role: 'dosing', hasPassword: true },
+];
+
+export function AuthSignInForm({
+  active,
+  adminOnly = false,
+  submitLabel = 'Sign In',
+  showCancel = false,
+  onVerify = verifyPasscodeAction,
   onSuccess,
   onCancel,
-}: PasscodeModalProps) {
-  const [value, setValue] = useState('');
+}: AuthSignInFormProps) {
+  const [users, setUsers] = useState<AuthUserSummary[]>(DEFAULT_AUTH_USERS);
+  const [backendSupportsAccounts, setBackendSupportsAccounts] = useState<boolean>(false);
+  const [manualSetupMode, setManualSetupMode] = useState<boolean>(false);
+  const [setupCodeRequired, setSetupCodeRequired] = useState(false);
+  const [selectedUserName, setSelectedUserName] = useState<string>('Dave');
+
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [setupCode, setSetupCode] = useState('');
+  const [rememberDevice, setRememberDevice] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isChecking, setIsChecking] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const primaryInputRef = useRef<HTMLInputElement | null>(null);
+
+  const visibleUsers = useMemo(() => {
+    const source = users.length > 0 ? users : DEFAULT_AUTH_USERS;
+    if (!adminOnly) return source;
+    const admins = source.filter((u) => u.role === 'admin');
+    return admins.length > 0 ? admins : source;
+  }, [users, adminOnly]);
+
+  const selectedUser = useMemo(() => {
+    return (
+      visibleUsers.find((u) => u.name.toLowerCase() === selectedUserName.toLowerCase()) ??
+      visibleUsers[0]
+    );
+  }, [visibleUsers, selectedUserName]);
+
+  const isFirstSignIn = Boolean(
+    selectedUser && (backendSupportsAccounts ? !selectedUser.hasPassword : manualSetupMode)
+  );
 
   useEffect(() => {
-    if (!open) {
-      setValue('');
+    if (!active) {
+      setPassword('');
+      setConfirmPassword('');
+      setSetupCode('');
+      setManualSetupMode(false);
       setError(null);
       setIsChecking(false);
       return;
     }
-    const timer = window.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 20);
-    return () => window.clearTimeout(timer);
-  }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isChecking) {
-        onCancel();
+    let mounted = true;
+    void getAuthUsersAction().then((res) => {
+      if (!mounted) return;
+      if (res.ok && res.users.length > 0) {
+        setUsers(res.users);
+        setBackendSupportsAccounts(true);
+        setSetupCodeRequired(res.setupCodeRequired);
+        setSelectedUserName((prev) => {
+          const candidates = adminOnly ? res.users.filter((u) => u.role === 'admin') : res.users;
+          const pool = candidates.length > 0 ? candidates : res.users;
+          if (prev && pool.some((u) => u.name.toLowerCase() === prev.toLowerCase())) {
+            return prev;
+          }
+          return pool[0]?.name ?? 'Dave';
+        });
+      } else {
+        setUsers(DEFAULT_AUTH_USERS);
+        setBackendSupportsAccounts(false);
+        setSetupCodeRequired(false);
       }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, isChecking, onCancel]);
+    });
 
-  if (!open) {
-    return null;
-  }
+    const timer = window.setTimeout(() => {
+      primaryInputRef.current?.focus();
+    }, 25);
+
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
+    };
+  }, [active, adminOnly]);
+
+  const handleSelectUser = (name: string) => {
+    setSelectedUserName(name);
+    setPassword('');
+    setConfirmPassword('');
+    setSetupCode('');
+    setError(null);
+    window.setTimeout(() => {
+      primaryInputRef.current?.focus();
+    }, 15);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isChecking) return;
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setError('Please enter your passcode.');
-      inputRef.current?.focus();
+
+    const trimmedPassword = password.trim();
+
+    if (isFirstSignIn && selectedUser) {
+      if (trimmedPassword.length < 6) {
+        setError('Please choose a password with at least 6 characters.');
+        primaryInputRef.current?.focus();
+        return;
+      }
+      if (trimmedPassword !== confirmPassword.trim()) {
+        setError('Passwords do not match. Please re-enter to confirm.');
+        return;
+      }
+      if (setupCodeRequired && !setupCode.trim()) {
+        setError('Please enter the one-time setup code.');
+        return;
+      }
+
+      setIsChecking(true);
+      setError(null);
+      const result = await setInitialPasswordAction({
+        user: selectedUser.name,
+        password: trimmedPassword,
+        rememberDevice,
+        setupCode: setupCodeRequired ? setupCode.trim() : undefined,
+      });
+      setIsChecking(false);
+
+      if (result.ok) {
+        const session: EditorSession = {
+          editor: result.editor || selectedUser.name,
+          role: result.role,
+          ...(result.token ? { token: result.token } : { passcode: trimmedPassword }),
+          ...(result.expiresAt ? { expiresAt: result.expiresAt } : {}),
+          rememberDevice: Boolean(rememberDevice && result.token),
+        };
+        onSuccess(session);
+        return;
+      }
+
+      const rawErr = result.error || 'Unable to set initial password.';
+      if (/unknown action|returned html instead of json/i.test(rawErr)) {
+        setError(
+          'First-time password setup is not deployed in Apps Script yet. Copy the updated Code.gs handlers from Help → Design Docs → GAS API and redeploy.'
+        );
+      } else {
+        setError(rawErr);
+      }
+      return;
+    }
+
+    if (!trimmedPassword) {
+      setError('Please enter your password.');
+      primaryInputRef.current?.focus();
       return;
     }
 
     setIsChecking(true);
     setError(null);
-    const result = await onVerify(trimmed);
+    const result = await onVerify(trimmedPassword, rememberDevice, selectedUser?.name);
     setIsChecking(false);
 
     if (result.ok) {
-      onSuccess(trimmed, result.editor || 'Editor');
+      const resolvedEditor =
+        result.editor && result.editor !== 'Owner' && result.editor !== 'Editor'
+          ? result.editor
+          : selectedUser?.name || result.editor || 'Editor';
+      const resolvedRole =
+        !backendSupportsAccounts && selectedUser?.role === 'dosing' ? 'dosing' : result.role;
+      const session: EditorSession = {
+        editor: resolvedEditor,
+        role: resolvedRole,
+        ...(result.token ? { token: result.token } : { passcode: trimmedPassword }),
+        ...(result.expiresAt ? { expiresAt: result.expiresAt } : {}),
+        rememberDevice: Boolean(rememberDevice && result.token),
+      };
+      onSuccess(session);
       return;
     }
 
-    setError(result.error || 'Incorrect passcode.');
+    setError(result.error || 'Incorrect password.');
     window.setTimeout(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      primaryInputRef.current?.focus();
+      primaryInputRef.current?.select();
     }, 10);
   };
+
+  const keychainUsername = selectedUser
+    ? `clearwater-${selectedUser.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`
+    : 'clearwater-editor';
+
+  return (
+    <form onSubmit={handleSubmit} className="cw-modal-form" autoComplete="on">
+      <div className="cw-user-picker" role="radiogroup" aria-label="Select user">
+        {visibleUsers.map((user) => {
+          const isSelected = selectedUser?.name === user.name;
+          return (
+            <button
+              key={user.name}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              disabled={isChecking}
+              className={`cw-user-chip${isSelected ? ' active' : ''}`}
+              onClick={() => handleSelectUser(user.name)}
+            >
+              <span className="cw-user-chip-name">{user.name}</span>
+              <span className="cw-user-chip-meta">
+                {formatRoleLabel(user.role)}
+                {backendSupportsAccounts && !user.hasPassword && (
+                  <span className="cw-user-chip-setup"> &middot; Set up</span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {isFirstSignIn && selectedUser && (
+        <div className="cw-first-signin-banner" role="status">
+          <strong>First sign-in for {selectedUser.name}:</strong> Create your personal password
+          below ({formatRoleLabel(selectedUser.role)} access).
+        </div>
+      )}
+
+      <input
+        type="text"
+        name="username"
+        autoComplete="username"
+        value={keychainUsername}
+        readOnly
+        className="cw-keychain-username"
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+
+      <div className="cw-auth-field-stack">
+        {isFirstSignIn && setupCodeRequired && (
+          <input
+            type="text"
+            name="setupCode"
+            className="cw-edit-input"
+            value={setupCode}
+            onChange={(e) => setSetupCode(e.target.value)}
+            placeholder="Enter one-time setup code"
+            autoComplete="one-time-code"
+            disabled={isChecking}
+            required
+          />
+        )}
+
+        <input
+          ref={primaryInputRef}
+          type="password"
+          name={isFirstSignIn ? 'new-password' : 'password'}
+          className="cw-edit-input"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={
+            isFirstSignIn
+              ? 'Create a new password (min 6 characters)'
+              : selectedUser
+                ? `Enter ${selectedUser.name}'s password`
+                : 'Enter your passcode'
+          }
+          autoComplete={isFirstSignIn ? 'new-password' : 'current-password'}
+          minLength={isFirstSignIn ? 6 : undefined}
+          disabled={isChecking}
+          required
+        />
+
+        {isFirstSignIn && (
+          <input
+            type="password"
+            name="confirm-password"
+            className="cw-edit-input"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Confirm your new password"
+            autoComplete="new-password"
+            minLength={6}
+            disabled={isChecking}
+            required
+          />
+        )}
+      </div>
+
+      <label className="cw-remember-row">
+        <input
+          type="checkbox"
+          checked={rememberDevice}
+          onChange={(e) => setRememberDevice(e.target.checked)}
+          disabled={isChecking}
+        />
+        <span>Stay signed in on this device (30 days)</span>
+      </label>
+
+      {!backendSupportsAccounts && (
+        <button
+          type="button"
+          className="cw-auth-mode-toggle"
+          disabled={isChecking}
+          onClick={() => {
+            setManualSetupMode((prev) => !prev);
+            setPassword('');
+            setConfirmPassword('');
+            setError(null);
+          }}
+        >
+          {manualSetupMode
+            ? 'Already have a password? Sign in'
+            : `First time signing in as ${selectedUser?.name}? Set your password`}
+        </button>
+      )}
+
+      {error && (
+        <div className="cw-modal-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="cw-modal-actions">
+        {showCancel && onCancel && (
+          <button
+            type="button"
+            className="cw-refresh-btn"
+            disabled={isChecking}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="cw-btn-primary" disabled={isChecking}>
+          {isChecking
+            ? isFirstSignIn
+              ? 'Saving...'
+              : 'Checking...'
+            : isFirstSignIn
+              ? 'Set Password & Sign In'
+              : submitLabel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+interface PasscodeModalProps {
+  open: boolean;
+  title?: string;
+  description?: string;
+  adminOnly?: boolean;
+  onVerify?: (
+    passcode: string,
+    rememberDevice: boolean,
+    user?: string
+  ) => Promise<AuthCheckSuccess | { ok: false; error: string }>;
+  onSuccess: (session: EditorSession) => void;
+  onCancel: () => void;
+}
+
+export function PasscodeModal({
+  open,
+  title = 'ClearWater Sign In',
+  description = 'Select your name to sign in or set your password on first visit.',
+  adminOnly = false,
+  onVerify = verifyPasscodeAction,
+  onSuccess,
+  onCancel,
+}: PasscodeModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, onCancel]);
+
+  if (!open) {
+    return null;
+  }
 
   return (
     <div
@@ -87,7 +421,7 @@ export function PasscodeModal({
       aria-modal="true"
       aria-labelledby="passcode-modal-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isChecking) {
+        if (e.target === e.currentTarget) {
           onCancel();
         }
       }}
@@ -95,48 +429,14 @@ export function PasscodeModal({
       <div className="cw-modal-card">
         <h2 id="passcode-modal-title">{title}</h2>
         <p>{description}</p>
-        <form onSubmit={handleSubmit} className="cw-modal-form" autoComplete="on">
-          <input
-            type="text"
-            name="username"
-            autoComplete="username"
-            value="clearwater-editor"
-            readOnly
-            className="cw-keychain-username"
-            tabIndex={-1}
-            aria-hidden="true"
-          />
-          <input
-            ref={inputRef}
-            type="password"
-            name="password"
-            className="cw-edit-input"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Enter passcode"
-            autoComplete="current-password"
-            disabled={isChecking}
-            required
-          />
-          {error && (
-            <div className="cw-modal-error" role="alert">
-              {error}
-            </div>
-          )}
-          <div className="cw-modal-actions">
-            <button
-              type="button"
-              className="cw-refresh-btn"
-              disabled={isChecking}
-              onClick={onCancel}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="cw-btn-primary" disabled={isChecking}>
-              {isChecking ? 'Checking...' : 'Unlock'}
-            </button>
-          </div>
-        </form>
+        <AuthSignInForm
+          active={open}
+          adminOnly={adminOnly}
+          showCancel
+          onVerify={onVerify}
+          onSuccess={onSuccess}
+          onCancel={onCancel}
+        />
       </div>
     </div>
   );

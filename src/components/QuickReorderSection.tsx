@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isAuthFailureError,
+  isForbiddenAdminError,
+  type AuthCredential,
   type ReorderLinkItem,
   saveReorderLinksAction,
   verifyPasscodeAction,
 } from '../services/reorderApi';
 import { toSafeHttpUrl } from '../utils/sanitize';
-import type { EditorSession } from '../utils/editorSession';
+import { isAdminSession, type EditorSession } from '../utils/editorSession';
 import { ConfirmModal, PasscodeModal } from './PortalModals';
 import { PrintButton } from './PrintButton';
 
@@ -81,12 +83,15 @@ export function QuickReorderSection({
     };
   }, [isEditing]);
 
-  // Auto-exit edit mode whenever the user navigates away from this tab or locks the session
+  const hasAdminAccess = isAdminSession(editorSession);
+  const canShowEditButton = !editorSession || hasAdminAccess;
+
+  // Auto-exit edit mode whenever the user navigates away from this tab or loses Admin access
   useEffect(() => {
-    if ((!isActive || !editorSession) && isEditing) {
+    if ((!isActive || !hasAdminAccess) && isEditing) {
       exitEditMode();
     }
-  }, [isActive, editorSession, isEditing, exitEditMode]);
+  }, [isActive, hasAdminAccess, isEditing, exitEditMode]);
 
   const promptForPasscode = useCallback((): Promise<EditorSession | null> => {
     return new Promise((resolve) => {
@@ -95,16 +100,30 @@ export function QuickReorderSection({
     });
   }, []);
 
-  const getPasscode = useCallback(async (): Promise<string | null> => {
-    if (editorSession?.passcode) {
-      return editorSession.passcode;
+  const getAdminCredential = useCallback(async (): Promise<AuthCredential | null> => {
+    if (isAdminSession(editorSession) && editorSession) {
+      return { token: editorSession.token, passcode: editorSession.passcode };
+    }
+    if (editorSession && !isAdminSession(editorSession)) {
+      setStatusMsg({
+        text: `Signed in as ${editorSession.editor} (Dosing access). Editing Quick Reorder links requires Admin access (Dave or Tim).`,
+        isError: true,
+      });
+      return null;
     }
     const verified = await promptForPasscode();
-    if (verified) {
-      onUnlockSession(verified);
-      return verified.passcode;
+    if (!verified) {
+      return null;
     }
-    return null;
+    onUnlockSession(verified);
+    if (!isAdminSession(verified)) {
+      setStatusMsg({
+        text: `Signed in as ${verified.editor} (Dosing access). Editing Quick Reorder links requires Admin access (Dave or Tim).`,
+        isError: true,
+      });
+      return null;
+    }
+    return { token: verified.token, passcode: verified.passcode };
   }, [editorSession, onUnlockSession, promptForPasscode]);
 
   const showConfirmModal = useCallback((message: string): Promise<boolean> => {
@@ -121,12 +140,12 @@ export function QuickReorderSection({
       return;
     }
 
-    const passcode = await getPasscode();
-    if (!passcode) {
+    const auth = await getAdminCredential();
+    if (!auth) {
       return;
     }
     setIsEditing(true);
-  }, [exitEditMode, getPasscode, isEditing]);
+  }, [exitEditMode, getAdminCredential, isEditing]);
 
   const openAddForm = useCallback(() => {
     setStatusMsg(null);
@@ -155,12 +174,14 @@ export function QuickReorderSection({
 
   const handleApiError = useCallback(
     (errorText: string) => {
-      if (isAuthFailureError(errorText)) {
+      if (isForbiddenAdminError(errorText)) {
+        exitEditMode();
+      } else if (isAuthFailureError(errorText)) {
         onLockSession();
       }
       setStatusMsg({ text: errorText, isError: true });
     },
-    [onLockSession]
+    [exitEditMode, onLockSession]
   );
 
   const handleFormSubmit = useCallback(
@@ -183,8 +204,8 @@ export function QuickReorderSection({
         return;
       }
 
-      const passcode = await getPasscode();
-      if (!passcode) return;
+      const auth = await getAdminCredential();
+      if (!auth) return;
 
       const updating = editingItemId !== null;
       const nextList = updating
@@ -198,7 +219,7 @@ export function QuickReorderSection({
       setIsSubmitting(true);
       setStatusMsg({ text: updating ? 'Updating...' : 'Saving...', isError: false });
 
-      const result = await saveReorderLinksAction(nextList, passcode);
+      const result = await saveReorderLinksAction(nextList, auth);
 
       setIsSubmitting(false);
 
@@ -214,7 +235,7 @@ export function QuickReorderSection({
     [
       categoryInput,
       editingItemId,
-      getPasscode,
+      getAdminCredential,
       handleApiError,
       isSubmitting,
       items,
@@ -230,13 +251,13 @@ export function QuickReorderSection({
       const confirmed = await showConfirmModal(`Delete "${item.label}"?`);
       if (!confirmed) return;
 
-      const passcode = await getPasscode();
-      if (!passcode) return;
+      const auth = await getAdminCredential();
+      if (!auth) return;
 
       const nextList = items.filter((existing) => existing.id !== item.id);
 
       setStatusMsg({ text: 'Deleting...', isError: false });
-      const result = await saveReorderLinksAction(nextList, passcode);
+      const result = await saveReorderLinksAction(nextList, auth);
       if (!result.ok) {
         handleApiError(result.error);
         return;
@@ -250,7 +271,7 @@ export function QuickReorderSection({
     },
     [
       editingItemId,
-      getPasscode,
+      getAdminCredential,
       handleApiError,
       items,
       onLinksChange,
@@ -279,14 +300,14 @@ export function QuickReorderSection({
       // Optimistic local reorder
       onLinksChange(next);
 
-      const passcode = await getPasscode();
-      if (!passcode) {
+      const auth = await getAdminCredential();
+      if (!auth) {
         onLinksChange(previous);
         return;
       }
 
       setStatusMsg({ text: 'Saving order...', isError: false });
-      const result = await saveReorderLinksAction(next, passcode);
+      const result = await saveReorderLinksAction(next, auth);
 
       if (!result.ok) {
         onLinksChange(previous);
@@ -297,7 +318,7 @@ export function QuickReorderSection({
       onLinksChange(result.links);
       setStatusMsg({ text: 'Order saved.', isError: false });
     },
-    [getPasscode, handleApiError, items, onLinksChange]
+    [getAdminCredential, handleApiError, items, onLinksChange]
   );
 
   const groupedItems = useMemo(() => {
@@ -319,9 +340,9 @@ export function QuickReorderSection({
     return groups;
   }, [items]);
 
-  const handlePasscodeSuccess = useCallback((passcode: string, editor: string) => {
+  const handlePasscodeSuccess = useCallback((session: EditorSession) => {
     setPasscodeModalOpen(false);
-    passcodeResolverRef.current?.({ passcode, editor });
+    passcodeResolverRef.current?.(session);
     passcodeResolverRef.current = null;
   }, []);
 
@@ -354,21 +375,25 @@ export function QuickReorderSection({
           </p>
         </div>
         <div className="cw-header-actions">
-          <button
-            type="button"
-            className="cw-btn-primary cw-edit-only"
-            onClick={openAddForm}
-          >
-            + Add New
-          </button>
-          <button
-            type="button"
-            id="toggle-edit-reorder-btn"
-            className="cw-refresh-btn"
-            onClick={toggleEditMode}
-          >
-            {isEditing ? 'Done Editing' : 'Edit Links'}
-          </button>
+          {hasAdminAccess && (
+            <button
+              type="button"
+              className="cw-btn-primary cw-edit-only"
+              onClick={openAddForm}
+            >
+              + Add New
+            </button>
+          )}
+          {canShowEditButton && (
+            <button
+              type="button"
+              id="toggle-edit-reorder-btn"
+              className="cw-refresh-btn"
+              onClick={toggleEditMode}
+            >
+              {isEditing ? 'Done Editing' : 'Edit Links'}
+            </button>
+          )}
           <PrintButton label="Print List" />
         </div>
       </div>
@@ -575,6 +600,9 @@ export function QuickReorderSection({
 
       <PasscodeModal
         open={passcodeModalOpen}
+        title="Admin Access Required"
+        description="Select an Admin account (Dave or Tim) to sign in or set your password on first visit."
+        adminOnly
         onVerify={verifyPasscodeAction}
         onSuccess={handlePasscodeSuccess}
         onCancel={handlePasscodeCancel}

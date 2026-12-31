@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isAuthFailureError,
+  isForbiddenAdminError,
   listTestCardsAction,
   normalizeTestCards,
   runTestFunctionAction,
   saveTestCardsAction,
   type TestCardItem,
-  verifyPasscodeAction,
 } from '../services/reorderApi';
-import type { EditorSession } from '../utils/editorSession';
-import { ConfirmModal } from './PortalModals';
+import { isAdminSession, type EditorSession } from '../utils/editorSession';
+import { AuthSignInForm, ConfirmModal } from './PortalModals';
 
 interface TestPageSectionProps {
   poolName: string;
@@ -18,6 +18,7 @@ interface TestPageSectionProps {
   editorSession: EditorSession | null;
   onUnlockSession: (session: EditorSession) => void;
   onLockSession: () => void;
+  onNavigateToReport?: () => void;
 }
 
 const LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
@@ -197,10 +198,10 @@ export function TestPageSection({
   editorSession,
   onUnlockSession,
   onLockSession,
+  onNavigateToReport,
 }: TestPageSectionProps) {
-  const unlocked = Boolean(editorSession?.passcode);
-  const [passcodeInput, setPasscodeInput] = useState('');
-  const [unlocking, setUnlocking] = useState(false);
+  const unlocked = isAdminSession(editorSession);
+  const isSignedInNonAdmin = Boolean(editorSession && !unlocked);
   const [lockError, setLockError] = useState<string | null>(null);
 
   const [testMode, setTestMode] = useState(initialTestMode);
@@ -235,7 +236,6 @@ export function TestPageSection({
   });
   const confirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
 
-  const lockInputRef = useRef<HTMLInputElement | null>(null);
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const firstFormInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -312,42 +312,9 @@ export function TestPageSection({
       onLockSession();
       exitEditMode();
       setEditStatusMsg(null);
-      setPasscodeInput('');
       setLockError(message || null);
     },
     [exitEditMode, onLockSession]
-  );
-
-  const handleUnlockSubmit = useCallback(
-    async (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
-      if (unlocking) return;
-
-      const value = passcodeInput.trim();
-      if (!value) {
-        setLockError('Please enter your Test Page passcode.');
-        lockInputRef.current?.focus();
-        return;
-      }
-
-      setUnlocking(true);
-      setLockError(null);
-      const res = await verifyPasscodeAction(value);
-      setUnlocking(false);
-
-      if (!res.ok) {
-        setLockError(res.error || 'Unable to unlock Test Page.');
-        window.setTimeout(() => {
-          lockInputRef.current?.focus();
-          lockInputRef.current?.select();
-        }, 0);
-        return;
-      }
-
-      onUnlockSession({ passcode: value, editor: res.editor });
-      setPasscodeInput('');
-    },
-    [onUnlockSession, passcodeInput, unlocking]
   );
 
   const persistCards = useCallback(
@@ -355,13 +322,15 @@ export function TestPageSection({
       nextCards: TestCardItem[],
       successLabel: string
     ): Promise<{ ok: true; cards: TestCardItem[] } | { ok: false }> => {
-      const passcode = editorSession?.passcode ?? '';
-      if (!passcode) {
-        lockTestPage('Please unlock the Test Page first.');
+      if (!isAdminSession(editorSession) || !editorSession) {
+        lockTestPage('Admin access (Dave or Tim) is required to modify test cards.');
         return { ok: false };
       }
 
-      const res = await saveTestCardsAction(nextCards, passcode);
+      const res = await saveTestCardsAction(nextCards, {
+        token: editorSession.token,
+        passcode: editorSession.passcode,
+      });
       if (!res.ok) {
         if (res.notDeployed) {
           saveCachedCards(nextCards);
@@ -371,6 +340,11 @@ export function TestPageSection({
             isError: false,
           });
           return { ok: true, cards: nextCards };
+        }
+        if (isForbiddenAdminError(res.error)) {
+          exitEditMode();
+          setEditStatusMsg({ text: res.error, isError: true });
+          return { ok: false };
         }
         if (isAuthFailureError(res.error)) {
           lockTestPage(res.error);
@@ -385,7 +359,7 @@ export function TestPageSection({
       setEditStatusMsg({ text: successLabel, isError: false });
       return { ok: true, cards: res.cards };
     },
-    [lockTestPage]
+    [editorSession, exitEditMode, lockTestPage]
   );
 
   const toggleEditCards = useCallback(() => {
@@ -542,9 +516,8 @@ export function TestPageSection({
   const runTest = useCallback(
     async (fnName: string) => {
       if (isRunning) return;
-      const passcode = editorSession?.passcode ?? '';
-      if (!passcode) {
-        lockTestPage('Please unlock the Test Page first.');
+      if (!isAdminSession(editorSession) || !editorSession) {
+        lockTestPage('Admin access (Dave or Tim) is required to run diagnostic functions.');
         return;
       }
 
@@ -553,10 +526,19 @@ export function TestPageSection({
       setRunStatus('running');
       setOutputLog('Executing on Apps Script server...');
 
-      const res = await runTestFunctionAction(fnName, passcode);
+      const res = await runTestFunctionAction(fnName, {
+        token: editorSession.token,
+        passcode: editorSession.passcode,
+      });
       setIsRunning(false);
 
       if (!res.ok) {
+        if (isForbiddenAdminError(res.error)) {
+          setOutputTitle(`${fnName}() blocked`);
+          setRunStatus('err');
+          setOutputLog(res.error);
+          return;
+        }
         if (isAuthFailureError(res.error)) {
           lockTestPage(res.error);
           return;
@@ -653,44 +635,54 @@ export function TestPageSection({
         </div>
       </div>
 
-      {!unlocked ? (
+      {isSignedInNonAdmin ? (
         <div className="cw-test-panel cw-lock-panel">
-          <h2 className="cw-lock-title">Owner Access Required</h2>
+          <h2 className="cw-lock-title">Admin Access Required</h2>
           <p className="cw-lock-note">
-            Enter your ClearWater passcode to view and run diagnostic functions.
+            You are signed in as <strong>{editorSession?.editor}</strong> (Dosing access). The
+            Test &amp; Diagnostics Runner is restricted to Admins (Dave and Tim). You can mark
+            dosing steps complete on the Latest Report.
           </p>
-          <form className="cw-lock-form" autoComplete="on" onSubmit={handleUnlockSubmit}>
-            <input
-              type="text"
-              name="username"
-              autoComplete="username"
-              value="clearwater-editor"
-              readOnly
-              className="cw-keychain-username"
-              tabIndex={-1}
-              aria-hidden="true"
-            />
-            <input
-              ref={lockInputRef}
-              type="password"
-              name="password"
-              className="cw-lock-input"
-              placeholder="Enter ClearWater passcode"
-              autoComplete="current-password"
-              value={passcodeInput}
-              onChange={(e) => setPasscodeInput(e.target.value)}
-              disabled={unlocking}
-              required
-            />
-            <button type="submit" className="cw-lock-btn" disabled={unlocking}>
-              {unlocking ? 'Checking...' : 'Unlock Test Page'}
+          <div className="cw-role-notice-actions">
+            {onNavigateToReport && (
+              <button
+                type="button"
+                className="cw-btn-primary"
+                onClick={onNavigateToReport}
+              >
+                Go to Latest Report
+              </button>
+            )}
+            <button
+              type="button"
+              className="cw-refresh-btn"
+              onClick={() => lockTestPage()}
+            >
+              Switch Account
             </button>
-          </form>
+          </div>
+        </div>
+      ) : !unlocked ? (
+        <div className="cw-test-panel cw-lock-panel">
+          <h2 className="cw-lock-title">Admin Access Required</h2>
+          <p className="cw-lock-note">
+            Select an Admin account (Dave or Tim) to sign in—or create your password on first
+            visit—to view and run diagnostic functions.
+          </p>
           {lockError && (
             <div className="cw-lock-error" role="alert">
               {lockError}
             </div>
           )}
+          <AuthSignInForm
+            active={isActive && !unlocked && !isSignedInNonAdmin}
+            adminOnly
+            submitLabel="Unlock Test Page"
+            onSuccess={(session) => {
+              setLockError(null);
+              onUnlockSession(session);
+            }}
+          />
         </div>
       ) : (
         <div className="cw-test-panel">

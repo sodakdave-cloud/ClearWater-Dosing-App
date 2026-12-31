@@ -25,15 +25,21 @@ import { LoggerSheetSection } from './components/LoggerSheetSection';
 import { PasscodeModal } from './components/PortalModals';
 import { PrintButton } from './components/PrintButton';
 import { QuickReorderSection } from './components/QuickReorderSection';
+import { SeasonalMaintenanceSection } from './components/SeasonalMaintenanceSection';
 import { TestPageSection } from './components/TestPageSection';
 import {
   isAuthFailureError,
   markDoseCompleteAction,
+  markMaintenanceCompleteAction,
   normalizeDoseCompletions,
+  normalizeMaintenanceCompletions,
   normalizeReorderLinks,
+  revokeSessionTokenAction,
   verifyPasscodeAction,
+  verifySessionTokenAction,
   type DoseCompletionRecord,
   type DoseCompletionStepInput,
+  type MaintenanceCompletionRecord,
   type ReorderLinkItem,
 } from './services/reorderApi';
 import {
@@ -44,7 +50,10 @@ import {
   toSafeHttpUrl,
 } from './utils/sanitize';
 import {
+  canMarkDoseComplete,
   clearEditorSession,
+  formatRoleLabel,
+  isAdminSession,
   loadEditorSession,
   saveEditorSession,
   type EditorSession,
@@ -62,6 +71,7 @@ type TabName =
   | 'charts'
   | 'comparison'
   | 'equipment'
+  | 'maintenance'
   | 'sheet'
   | 'reorder'
   | 'test'
@@ -82,6 +92,7 @@ interface PortalData {
   uploadFormUrl?: string;
   completions?: unknown;
   doseCompletions?: unknown;
+  maintenanceCompletions?: unknown;
 }
 
 interface PortalResponse {
@@ -93,9 +104,11 @@ interface PortalResponse {
   reorder_links?: unknown;
   completions?: unknown;
   doseCompletions?: unknown;
+  maintenanceCompletions?: unknown;
 }
 
 const DOSE_COMPLETIONS_STORAGE_KEY = 'cw_dose_completions_v1';
+const MAINT_COMPLETIONS_STORAGE_KEY = 'cw_maintenance_completions_v1';
 const MIXING_WINDOW_MS = 4 * 60 * 60 * 1000;
 const REPORT_MATCH_TOLERANCE_MS = 5 * 60 * 1000;
 
@@ -112,6 +125,24 @@ function loadCachedCompletions(): DoseCompletionRecord[] {
 function saveCachedCompletions(records: DoseCompletionRecord[]): void {
   try {
     window.localStorage.setItem(DOSE_COMPLETIONS_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
+}
+
+function loadCachedMaintenanceCompletions(): MaintenanceCompletionRecord[] {
+  try {
+    const raw = window.localStorage.getItem(MAINT_COMPLETIONS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeMaintenanceCompletions(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedMaintenanceCompletions(records: MaintenanceCompletionRecord[]): void {
+  try {
+    window.localStorage.setItem(MAINT_COMPLETIONS_STORAGE_KEY, JSON.stringify(records));
   } catch {
     // Ignore storage errors in restricted browsing modes
   }
@@ -187,7 +218,7 @@ const GAS_HOST = 'script.google.com';
 const CW_STAGING_ID = 'AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U';
 const API_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?format=json&env=staging';
 
-const SUBMENU_TABS: TabName[] = ['comparison', 'equipment', 'sheet', 'reorder'];
+const SUBMENU_TABS: TabName[] = ['comparison', 'equipment', 'maintenance', 'sheet', 'reorder'];
 
 function formatPoolGallons(rawVolume: string | number | undefined): string {
   const normalized = String(rawVolume ?? '').replace(/,/g, '').trim();
@@ -464,6 +495,15 @@ export default function App() {
   const [doseCompletions, setDoseCompletions] = useState<DoseCompletionRecord[]>(() =>
     loadCachedCompletions()
   );
+  // Seasonal maintenance completion state
+  const [maintenanceCompletions, setMaintenanceCompletions] = useState<
+    MaintenanceCompletionRecord[]
+  >(() => loadCachedMaintenanceCompletions());
+  const [isSavingMaintenance, setIsSavingMaintenance] = useState<boolean>(false);
+  const [maintenanceStatusMsg, setMaintenanceStatusMsg] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [currentReportTimestamp, setCurrentReportTimestamp] = useState<string>('');
   const [latestReadingMs, setLatestReadingMs] = useState<number | null>(null);
   const [isSavingDose, setIsSavingDose] = useState<boolean>(false);
@@ -483,10 +523,46 @@ export default function App() {
   }, []);
 
   const handleLockSession = useCallback(() => {
+    const tokenToRevoke = editorSession?.token;
     clearEditorSession();
     setEditorSession(null);
     setIsMarkAllOpen(false);
-  }, []);
+    if (tokenToRevoke) {
+      void revokeSessionTokenAction(tokenToRevoke);
+    }
+  }, [editorSession]);
+
+  // Verify remembered device token against Apps Script on load so revoked/expired sessions clear automatically
+  const verifiedInitialTokenRef = useRef<string | null>(null);
+  useEffect(() => {
+    const initialToken = editorSession?.token;
+    if (!initialToken || verifiedInitialTokenRef.current === initialToken) {
+      return;
+    }
+    verifiedInitialTokenRef.current = initialToken;
+    let active = true;
+    void verifySessionTokenAction(initialToken).then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        const refreshed: EditorSession = {
+          editor: res.editor,
+          role: res.role,
+          token: res.token || initialToken,
+          ...(res.expiresAt ? { expiresAt: res.expiresAt } : {}),
+          rememberDevice: Boolean(editorSession?.rememberDevice),
+        };
+        saveEditorSession(refreshed);
+        setEditorSession(refreshed);
+      } else if (!res.notDeployed && isAuthFailureError(res.error)) {
+        clearEditorSession();
+        setEditorSession(null);
+        setIsMarkAllOpen(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [editorSession?.token, editorSession?.rememberDevice]);
 
   const [legendToggleSlot, setLegendToggleSlot] = useState<HTMLElement | null>(null);
   const [mixingWindowSlot, setMixingWindowSlot] = useState<HTMLElement | null>(null);
@@ -552,7 +628,7 @@ export default function App() {
   }, []);
 
   const ensureEditorSession = useCallback(async (): Promise<EditorSession | null> => {
-    if (editorSession?.passcode) {
+    if (canMarkDoseComplete(editorSession)) {
       return editorSession;
     }
     const verified = await promptForEditorSession();
@@ -567,9 +643,9 @@ export default function App() {
     return Boolean(session);
   }, [ensureEditorSession]);
 
-  const handleReportPasscodeSuccess = useCallback((passcode: string, editor: string) => {
+  const handleReportPasscodeSuccess = useCallback((session: EditorSession) => {
     setPasscodeModalOpen(false);
-    passcodeResolverRef.current?.({ passcode, editor });
+    passcodeResolverRef.current?.(session);
     passcodeResolverRef.current = null;
   }, []);
 
@@ -603,7 +679,7 @@ export default function App() {
       setDoseStatusMsg(null);
 
       const res = await markDoseCompleteAction({
-        passcode: session.passcode,
+        auth: { token: session.token, passcode: session.passcode },
         reportTimestamp: currentReportTimestamp,
         steps: updates,
       });
@@ -611,8 +687,15 @@ export default function App() {
       setIsSavingDose(false);
 
       if (res.ok) {
-        if (res.editor && res.editor !== session.editor) {
-          handleUnlockSession({ passcode: session.passcode, editor: res.editor });
+        if (
+          (res.editor && res.editor !== session.editor) ||
+          (res.role && res.role !== session.role)
+        ) {
+          handleUnlockSession({
+            ...session,
+            editor: res.editor || session.editor,
+            role: res.role || session.role,
+          });
         }
         const authoritative = res.completions ?? optimistic;
         setDoseCompletions(authoritative);
@@ -688,6 +771,115 @@ export default function App() {
       return ok;
     },
     [stepSlots, submitDoseCompletionUpdates]
+  );
+
+  const submitMaintenanceCompletion = useCallback(
+    async (params: {
+      year: number;
+      taskId: string;
+      season: string;
+      taskTitle: string;
+      completedAtISO: string | null;
+      notes?: string;
+    }): Promise<boolean> => {
+      const session = await ensureEditorSession();
+      if (!session) {
+        return false;
+      }
+
+      const previous = maintenanceCompletions;
+      const kept = previous.filter(
+        (rec) => !(rec.year === params.year && rec.taskId === params.taskId)
+      );
+      const loggedAtISO = toPacificISOString(new Date()) ?? new Date().toISOString();
+      const optimistic: MaintenanceCompletionRecord[] = params.completedAtISO
+        ? [
+            ...kept,
+            {
+              year: params.year,
+              taskId: params.taskId,
+              season: params.season,
+              taskTitle: params.taskTitle,
+              completedAtISO: params.completedAtISO,
+              completedBy: session.editor,
+              ...(params.notes?.trim() ? { notes: params.notes.trim() } : {}),
+              loggedAtISO,
+            },
+          ]
+        : kept;
+
+      setMaintenanceCompletions(optimistic);
+      saveCachedMaintenanceCompletions(optimistic);
+      setIsSavingMaintenance(true);
+      setMaintenanceStatusMsg(null);
+
+      const res = await markMaintenanceCompleteAction({
+        auth: { token: session.token, passcode: session.passcode },
+        year: params.year,
+        taskId: params.taskId,
+        season: params.season,
+        taskTitle: params.taskTitle,
+        completedAtISO: params.completedAtISO,
+        notes: params.notes,
+      });
+
+      setIsSavingMaintenance(false);
+
+      if (res.ok) {
+        if (
+          (res.editor && res.editor !== session.editor) ||
+          (res.role && res.role !== session.role)
+        ) {
+          handleUnlockSession({
+            ...session,
+            editor: res.editor || session.editor,
+            role: res.role || session.role,
+          });
+        }
+        const authoritative = res.completions ?? optimistic;
+        setMaintenanceCompletions(authoritative);
+        saveCachedMaintenanceCompletions(authoritative);
+        return true;
+      }
+
+      if (res.notDeployed) {
+        setMaintenanceStatusMsg({
+          text: `Saved in this browser (${session.editor}) — deploy markMaintenanceComplete in Apps Script to sync across devices.`,
+          isError: false,
+        });
+        return true;
+      }
+
+      if (isAuthFailureError(res.error)) {
+        handleLockSession();
+      }
+      setMaintenanceCompletions(previous);
+      saveCachedMaintenanceCompletions(previous);
+      setMaintenanceStatusMsg({
+        text: res.error || 'Unable to save maintenance completion.',
+        isError: true,
+      });
+      return false;
+    },
+    [ensureEditorSession, handleLockSession, handleUnlockSession, maintenanceCompletions]
+  );
+
+  const handleSaveMaintenanceTask = useCallback(
+    (params: {
+      year: number;
+      taskId: string;
+      season: string;
+      taskTitle: string;
+      completedAtISO: string;
+      notes: string;
+    }) => submitMaintenanceCompletion(params),
+    [submitMaintenanceCompletion]
+  );
+
+  const handleUndoMaintenanceTask = useCallback(
+    (params: { year: number; taskId: string; season: string; taskTitle: string }) =>
+      submitMaintenanceCompletion({ ...params, completedAtISO: null, notes: '' }),
+    [submitMaintenanceCompletion]
   );
 
   const mixingWindowInfo = useMemo(() => {
@@ -830,7 +1022,16 @@ export default function App() {
         } else {
           setDoseCompletions(loadCachedCompletions());
         }
+        const rawBackendMaint = data.maintenanceCompletions ?? p.maintenanceCompletions;
+        if (Array.isArray(rawBackendMaint)) {
+          const normalizedMaint = normalizeMaintenanceCompletions(rawBackendMaint);
+          setMaintenanceCompletions(normalizedMaint);
+          saveCachedMaintenanceCompletions(normalizedMaint);
+        } else {
+          setMaintenanceCompletions(loadCachedMaintenanceCompletions());
+        }
         setDoseStatusMsg(null);
+        setMaintenanceStatusMsg(null);
         setIsMarkAllOpen(false);
 
         setChartRows(data.chartRows ?? null);
@@ -892,7 +1093,8 @@ export default function App() {
     report: 'Latest Report',
     charts: 'Pool Health Charts',
     comparison: 'Pool Care Comparison',
-    equipment: 'Equipment Schedule',
+    equipment: 'Equipment Roster',
+    maintenance: 'Seasonal Maintenance',
     sheet: 'WaterGuru Cloud Log',
     reorder: 'Quick Reorder Links',
     test: 'Test & Diagnostics',
@@ -971,7 +1173,18 @@ export default function App() {
                     showTab('equipment');
                   }}
                 >
-                  Equipment Schedule
+                  Equipment Roster
+                </a>
+                <a
+                  href="#maintenance"
+                  id="tab-maintenance"
+                  className={currentTab === 'maintenance' ? 'active' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    showTab('maintenance');
+                  }}
+                >
+                  Seasonal Maintenance
                 </a>
                 <a
                   href="#sheet"
@@ -1008,14 +1221,16 @@ export default function App() {
                 Upload Screenshot &#8599;
               </a>
             )}
-            <button
-              type="button"
-              id="tab-test"
-              className={`cw-nav-btn${currentTab === 'test' ? ' active' : ''}`}
-              onClick={() => showTab('test')}
-            >
-              Test Page
-            </button>
+            {(!editorSession || isAdminSession(editorSession)) && (
+              <button
+                type="button"
+                id="tab-test"
+                className={`cw-nav-btn${currentTab === 'test' ? ' active' : ''}`}
+                onClick={() => showTab('test')}
+              >
+                Test Page
+              </button>
+            )}
             <button
               type="button"
               id="tab-help"
@@ -1028,13 +1243,28 @@ export default function App() {
               <button
                 type="button"
                 id="cw-lock-session-btn"
-                className="cw-nav-btn cw-lock-session-btn"
+                className={`cw-nav-btn cw-lock-session-btn${
+                  editorSession.role === 'dosing' ? ' cw-role-dosing' : ''
+                }`}
                 onClick={handleLockSession}
-                title={`Signed in as ${editorSession.editor}. Click to lock session.`}
+                title={`Signed in as ${editorSession.editor} (${formatRoleLabel(
+                  editorSession.role
+                )} access). Click to sign out and lock.`}
               >
-                Lock ({editorSession.editor})
+                {editorSession.editor} ({formatRoleLabel(editorSession.role)}) &middot; Sign Out
               </button>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                id="cw-signin-btn"
+                className="cw-nav-btn cw-signin-btn"
+                onClick={() => {
+                  void ensureEditorSession();
+                }}
+              >
+                Sign In
+              </button>
+            )}
           </nav>
         </div>
       </header>
@@ -1073,6 +1303,7 @@ export default function App() {
             editorSession={editorSession}
             onUnlockSession={handleUnlockSession}
             onLockSession={handleLockSession}
+            onNavigateToReport={() => showTab('report')}
           />
         </section>
 
@@ -1768,75 +1999,149 @@ export default function App() {
           id="view-equipment"
           className={`cw-view${activeView === 'equipment' ? ' active' : ''}`}
         >
-          <div className="cw-card">
-            <div className="cw-card-header-row">
-              <div>
-                <h1>Pool Equipment &amp; Maintenance Reference</h1>
-                <p>
-                  13,440-gallon uniform-depth outdoor plaster pool with spa-to-pool spillover (Las
-                  Vegas, NV).
-                </p>
+          <div className="cw-equipment-stack">
+            <div className="cw-sheet-wrap cw-equipment-card">
+              <div className="header">
+                <div>
+                  <h1>Installed Equipment &amp; Replacement Parts Roster (v5)</h1>
+                  <p>
+                    Backyard Pool &middot; 13,440 gal &middot; Spring 2026 Plaster &middot;
+                    Replacement WaterGuru SENSE S2 Active
+                  </p>
+                </div>
+                <div className="cw-header-actions">
+                  <button
+                    type="button"
+                    className="cw-sheet-open-btn"
+                    onClick={() => showTab('maintenance')}
+                  >
+                    Seasonal Maintenance &rarr;
+                  </button>
+                  <PrintButton variant="light" label="Print Roster" />
+                </div>
               </div>
-              <div className="cw-header-actions">
-                <PrintButton label="Print Schedule" />
+              <div className="panel">
+                <div className="table-wrap">
+                  <table className="cw-roster-table">
+                    <thead>
+                      <tr>
+                        <th>System</th>
+                        <th>Brand &amp; Model</th>
+                        <th>Serial / Specs</th>
+                        <th>Exact Replacement Parts</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <strong>Smart Water Monitor</strong>
+                        </td>
+                        <td>
+                          <div className="cw-roster-model">
+                            <strong>WaterGuru SENSE S2</strong>
+                            <span className="cw-active-badge">ACTIVE</span>
+                          </div>
+                        </td>
+                        <td>Replacement unit installed Dec 2026 &middot; Skimmer-mounted</td>
+                        <td>
+                          <strong>WaterGuru C5+ Cassettes</strong> (3-Pack) + 4&times; C alkaline
+                          batteries
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <strong>Cartridge Filter</strong>
+                        </td>
+                        <td>
+                          <strong>Jandy CL460</strong>
+                        </td>
+                        <td>
+                          SN: CHEI01030040250528 &middot; 460 sq. ft. &middot; 150 GPM max &middot;
+                          50 psi max
+                        </td>
+                        <td>
+                          <strong>4&times; Jandy R0554600</strong> filter cartridges
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <strong>Ozone + UV AOP</strong>
+                        </td>
+                        <td>
+                          <strong>Jandy JAOPX200</strong>
+                        </td>
+                        <td>SN: BTWN09010230260007 &middot; 215 mg/hr ozone</td>
+                        <td>
+                          <strong>2&times; Jandy Kit R0991800</strong> UV-C lamps + 1-way ozone
+                          check valve
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <strong>Gas Pool/Spa Heater</strong>
+                        </td>
+                        <td>
+                          <strong>Jandy JXiQ400NK</strong>
+                        </td>
+                        <td>SN: ATEC02051425251251 &middot; 400,000 BTU natural gas</td>
+                        <td>Jandy JXi igniter / thermal regulator (as needed)</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <strong>Variable-Speed Pump</strong>
+                        </td>
+                        <td>
+                          <strong>Hayward SP3220Z1ECM3</strong>
+                        </td>
+                        <td>2.70 THP Century M48AB29A04 ECM motor</td>
+                        <td>Hayward TriStar wet-end shaft seal &amp; housing O-ring kit</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <strong>Valve Actuators</strong>
+                        </td>
+                        <td>
+                          <strong>2&times; Jandy JVA2444</strong>
+                        </td>
+                        <td>24 VAC &middot; 0.75 A (pool/spa suction &amp; spillover diverters)</td>
+                        <td>Actuator micro-switches &amp; diverter valve O-rings</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <strong>Automation &amp; Wi-Fi</strong>
+                        </td>
+                        <td>
+                          <strong>Jandy AquaLink RS</strong>
+                        </td>
+                        <td>
+                          Power Center Model 6612F (SN: B25RSAMG0549) + iAquaLink 3.0 (iQ30)
+                        </td>
+                        <td>
+                          <strong>1&times; 9V lithium backup battery</strong> (inside Power Center)
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-            <div className="cw-table-wrap">
-              <table className="cw-table">
-                <thead>
-                  <tr>
-                    <th>System</th>
-                    <th>Model / Specification</th>
-                    <th>Replacement / Maintenance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <strong>Water Monitor</strong>
-                    </td>
-                    <td>WaterGuru SENSE S2</td>
-                    <td>WaterGuru Cassette C5+ (3-pack)</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Sanitation (AOP)</strong>
-                    </td>
-                    <td>Jandy JAOPX200 Ozone + UV (215 mg/hr)</td>
-                    <td>2&times; Jandy Kit R0991800 UV lamps</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Cartridge Filter</strong>
-                    </td>
-                    <td>Jandy CL460 (460 sq. ft., 150 GPM max)</td>
-                    <td>4&times; Jandy R0554600 replacement cartridges</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Heater</strong>
-                    </td>
-                    <td>Jandy JXiQ400NK (400,000 BTU Natural Gas)</td>
-                    <td>Annual burner &amp; header inspection</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Automation &amp; Valves</strong>
-                    </td>
-                    <td>Jandy AquaLink RS (6612F) + iAquaLink 3.0 (iQ30)</td>
-                    <td>2&times; Jandy JVA2444 24 VAC valve actuators</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Variable-Speed Pump</strong>
-                    </td>
-                    <td>Century M48AB29A04 / Hayward SP3220Z1ECM3 (2.70 THP)</td>
-                    <td>Scheduled Clean Mode aligned with WaterGuru test window</td>
-                  </tr>
-                </tbody>
-              </table>
             </div>
           </div>
+        </section>
+
+        <section
+          id="view-maintenance"
+          className={`cw-view${activeView === 'maintenance' ? ' active' : ''}`}
+        >
+          <SeasonalMaintenanceSection
+            completions={maintenanceCompletions}
+            isUnlocked={canMarkDoseComplete(editorSession)}
+            isBusy={isSavingMaintenance}
+            statusMessage={maintenanceStatusMsg}
+            onRequestUnlock={handleRequestUnlock}
+            onSaveTask={handleSaveMaintenanceTask}
+            onUndoTask={handleUndoMaintenanceTask}
+            onNavigateEquipment={() => showTab('equipment')}
+          />
         </section>
 
         <section
@@ -1863,8 +2168,8 @@ export default function App() {
 
       <PasscodeModal
         open={passcodeModalOpen}
-        title="Owner Passcode Required"
-        description="Enter your ClearWater passcode to log completed dosing steps."
+        title="ClearWater Sign In"
+        description="Select your name (Dave, Tim, or Paul) to sign in or set your password on first visit."
         onVerify={verifyPasscodeAction}
         onSuccess={handleReportPasscodeSuccess}
         onCancel={handleReportPasscodeCancel}

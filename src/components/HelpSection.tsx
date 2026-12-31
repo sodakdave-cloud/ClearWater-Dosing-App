@@ -12,6 +12,7 @@ export type HelpTargetTab =
   | 'charts'
   | 'comparison'
   | 'equipment'
+  | 'maintenance'
   | 'sheet'
   | 'reorder'
   | 'test';
@@ -171,9 +172,9 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-passcode-location',
     category: 'editing',
-    question: 'Where are the editor passcodes stored and how does unlock work?',
+    question: 'How do user passwords, first sign-in setup (Dave, Tim, Paul), and Stay Signed In work?',
     answer:
-      'Named editor passcodes (Dave and Tim) are stored in your Google Apps Script project under Project Settings → Script Properties as a JSON map in EDITOR_PASSCODES. The unlock form supports Safari and iOS iCloud Keychain with Touch ID / Face ID autofill. Once unlocked, your session stays active in tab-scoped sessionStorage across page reloads and tab switches until you close the browser tab or click Lock (Dave) / Lock (Tim) in the top header.',
+      'Dave and Tim have Admin access (dosing completion, Quick Reorder editing, and Test Page diagnostics), while Paul has Dosing access (marking dosing steps complete and viewing reports). On each user’s first sign-in, selecting their name automatically switches to a one-time Create Password form (stored as a salted hash in Apps Script — never in plaintext). Check "Stay signed in on this device (30 days)" to save a revocable device cookie so the header shows who is signed in on future visits without re-entering a password. Click your name in the header anytime to sign out.',
   },
   {
     id: 'faq-edit-reorder',

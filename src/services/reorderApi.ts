@@ -1,3 +1,9 @@
+import {
+  type EditorRole,
+  type EditorSession,
+  normalizeEditorRole,
+} from '../utils/editorSession';
+
 export interface ReorderLinkItem {
   id: string;
   category: string;
@@ -5,10 +11,16 @@ export interface ReorderLinkItem {
   url: string;
 }
 
+export type AuthCredential = Pick<EditorSession, 'token' | 'passcode'>;
+
 interface GasApiResponse {
   ok?: boolean;
   error?: string;
   editor?: string;
+  role?: string;
+  token?: string;
+  sessionToken?: string;
+  expiresAt?: string;
   reorder_links?: unknown;
   reorderLinks?: unknown;
   links?: unknown;
@@ -20,6 +32,16 @@ interface GasApiResponse {
 const GAS_HOST = 'script.google.com';
 const CW_STAGING_ID = 'AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U';
 const GAS_EXEC_URL = `https://${GAS_HOST}/macros/s/${CW_STAGING_ID}/exec`;
+
+function buildAuthParams(auth: AuthCredential): Record<string, string> {
+  if (auth.token && auth.token.trim()) {
+    return { token: auth.token.trim() };
+  }
+  if (auth.passcode && auth.passcode.trim()) {
+    return { passcode: auth.passcode.trim() };
+  }
+  return {};
+}
 
 export function normalizeReorderLinks(raw: unknown): ReorderLinkItem[] {
   if (!Array.isArray(raw)) {
@@ -101,17 +123,129 @@ async function callGasAction(
   }
 }
 
+export function isForbiddenAdminError(message: string): boolean {
+  return /admin\s+access\s+required|forbidden.*admin|requires?\s+admin/i.test(message);
+}
+
 export function isAuthFailureError(message: string): boolean {
-  return /unauthorized|passcode|invalid\s+password|forbidden/i.test(message);
+  if (isForbiddenAdminError(message)) {
+    return false;
+  }
+  return /unauthorized|passcode|invalid\s+password|invalid\s+token|session\s+expired|token\s+expired/i.test(
+    message
+  );
+}
+
+export interface AuthUserSummary {
+  name: string;
+  role: EditorRole;
+  hasPassword: boolean;
+}
+
+export interface AuthCheckSuccess {
+  ok: true;
+  editor: string;
+  role: EditorRole;
+  token?: string;
+  expiresAt?: string;
+}
+
+export async function getAuthUsersAction(): Promise<
+  | { ok: true; users: AuthUserSummary[]; setupCodeRequired: boolean }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const res = await callGasAction('getAuthUsers', {});
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+  const rawUsers = (res.data as { users?: unknown }).users;
+  if (!Array.isArray(rawUsers)) {
+    return { ok: false, notDeployed: true, error: 'Server did not return auth users list.' };
+  }
+  const users: AuthUserSummary[] = rawUsers
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      name: typeof item.name === 'string' ? item.name.trim() : '',
+      role: normalizeEditorRole(item.role),
+      hasPassword: Boolean(item.hasPassword),
+    }))
+    .filter((item) => Boolean(item.name));
+
+  const setupCodeRequired = Boolean((res.data as { setupCodeRequired?: unknown }).setupCodeRequired);
+  return { ok: true, users, setupCodeRequired };
+}
+
+export async function setInitialPasswordAction(params: {
+  user: string;
+  password: string;
+  rememberDevice?: boolean;
+  setupCode?: string;
+}): Promise<AuthCheckSuccess | { ok: false; error: string }> {
+  const reqParams: Record<string, string> = {
+    user: params.user.trim(),
+    password: params.password,
+  };
+  if (params.rememberDevice !== false) {
+    reqParams.remember = '1';
+  }
+  if (params.setupCode && params.setupCode.trim()) {
+    reqParams.setupCode = params.setupCode.trim();
+  }
+
+  const res = await callGasAction('setInitialPassword', reqParams);
+  if (!res.ok) {
+    return { ok: false, error: res.error };
+  }
+
+  const rawEditor = typeof res.data.editor === 'string' ? res.data.editor.trim() : params.user.trim();
+  const role = normalizeEditorRole(res.data.role);
+  const token =
+    typeof res.data.token === 'string'
+      ? res.data.token.trim()
+      : typeof res.data.sessionToken === 'string'
+        ? res.data.sessionToken.trim()
+        : '';
+  const expiresAt = typeof res.data.expiresAt === 'string' ? res.data.expiresAt.trim() : '';
+
+  return {
+    ok: true,
+    editor: rawEditor || params.user.trim(),
+    role,
+    ...(token ? { token } : {}),
+    ...(expiresAt ? { expiresAt } : {}),
+  };
 }
 
 export async function authCheckAction(
-  passcode: string
-): Promise<{ ok: true; editor: string } | { ok: false; error: string }> {
-  const res = await callGasAction('authCheck', { passcode });
+  passcode: string,
+  rememberDevice = true,
+  user?: string
+): Promise<AuthCheckSuccess | { ok: false; error: string }> {
+  const params: Record<string, string> = { passcode };
+  if (rememberDevice) {
+    params.remember = '1';
+  }
+  if (user && user.trim()) {
+    params.user = user.trim();
+  }
+  const res = await callGasAction('authCheck', params);
   if (res.ok) {
     const rawEditor = typeof res.data.editor === 'string' ? res.data.editor.trim() : '';
-    return { ok: true, editor: rawEditor || 'Editor' };
+    const role = normalizeEditorRole(res.data.role);
+    const token =
+      typeof res.data.token === 'string'
+        ? res.data.token.trim()
+        : typeof res.data.sessionToken === 'string'
+          ? res.data.sessionToken.trim()
+          : '';
+    const expiresAt = typeof res.data.expiresAt === 'string' ? res.data.expiresAt.trim() : '';
+    return {
+      ok: true,
+      editor: rawEditor || user?.trim() || 'Editor',
+      role,
+      ...(token ? { token } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+    };
   }
 
   // Fallback while Code.gs still serves verifyTestPageAccess before authCheck is deployed
@@ -121,16 +255,49 @@ export async function authCheckAction(
       return { ok: false, error: legacy.error };
     }
     const rawEditor = typeof legacy.data.editor === 'string' ? legacy.data.editor.trim() : '';
-    return { ok: true, editor: rawEditor || 'Owner' };
+    const role = normalizeEditorRole(legacy.data.role);
+    return { ok: true, editor: rawEditor || 'Owner', role };
   }
 
   return { ok: false, error: res.error };
 }
 
+export async function verifySessionTokenAction(
+  token: string
+): Promise<AuthCheckSuccess | { ok: false; notDeployed?: boolean; error: string }> {
+  const res = await callGasAction('authCheck', { token });
+  if (res.ok) {
+    const rawEditor = typeof res.data.editor === 'string' ? res.data.editor.trim() : '';
+    const role = normalizeEditorRole(res.data.role);
+    const nextToken =
+      typeof res.data.token === 'string'
+        ? res.data.token.trim()
+        : typeof res.data.sessionToken === 'string'
+          ? res.data.sessionToken.trim()
+          : token;
+    const expiresAt = typeof res.data.expiresAt === 'string' ? res.data.expiresAt.trim() : '';
+    return {
+      ok: true,
+      editor: rawEditor || 'Editor',
+      role,
+      ...(nextToken ? { token: nextToken } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+    };
+  }
+  return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+}
+
+export async function revokeSessionTokenAction(token: string): Promise<void> {
+  if (!token.trim()) return;
+  await callGasAction('revokeSession', { token: token.trim() });
+}
+
 export async function verifyPasscodeAction(
-  passcode: string
-): Promise<{ ok: true; editor: string } | { ok: false; error: string }> {
-  return authCheckAction(passcode);
+  passcode: string,
+  rememberDevice = true,
+  user?: string
+): Promise<AuthCheckSuccess | { ok: false; error: string }> {
+  return authCheckAction(passcode, rememberDevice, user);
 }
 
 export async function listReorderLinksAction(): Promise<
@@ -149,7 +316,7 @@ export async function listReorderLinksAction(): Promise<
 
 export async function saveReorderLinksAction(
   nextLinks: Array<{ category: string; label: string; url: string }>,
-  passcode: string
+  auth: AuthCredential
 ): Promise<{ ok: true; links: ReorderLinkItem[] } | { ok: false; error: string }> {
   const payload = nextLinks.map((item) => ({
     category: item.category,
@@ -159,7 +326,7 @@ export async function saveReorderLinksAction(
 
   const res = await callGasAction('saveReorderLinks', {
     links: JSON.stringify(payload),
-    passcode,
+    ...buildAuthParams(auth),
   });
   if (!res.ok) {
     return { ok: false, error: res.error };
@@ -180,12 +347,15 @@ export async function saveReorderLinksAction(
 
 export async function runTestFunctionAction(
   fnName: string,
-  passcode: string
+  auth: AuthCredential
 ): Promise<
   | { ok: true; result: unknown; completedAt?: string; testMode?: boolean }
   | { ok: false; error: string }
 > {
-  const res = await callGasAction('runTest', { functionName: fnName, passcode });
+  const res = await callGasAction('runTest', {
+    functionName: fnName,
+    ...buildAuthParams(auth),
+  });
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
@@ -244,7 +414,8 @@ export async function listTestCardsAction(): Promise<
   if (!res.ok) {
     return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
   }
-  const candidate = (res.data as { cards?: unknown; testCards?: unknown }).cards ??
+  const candidate =
+    (res.data as { cards?: unknown; testCards?: unknown }).cards ??
     (res.data as { testCards?: unknown }).testCards;
   if (!Array.isArray(candidate)) {
     return { ok: false, error: 'Server did not return test cards.' };
@@ -254,7 +425,7 @@ export async function listTestCardsAction(): Promise<
 
 export async function saveTestCardsAction(
   cards: TestCardItem[],
-  passcode: string
+  auth: AuthCredential
 ): Promise<
   { ok: true; cards: TestCardItem[] } | { ok: false; notDeployed?: boolean; error: string }
 > {
@@ -267,14 +438,15 @@ export async function saveTestCardsAction(
 
   const res = await callGasAction('saveTestCards', {
     cards: JSON.stringify(payload),
-    passcode,
+    ...buildAuthParams(auth),
   });
 
   if (!res.ok) {
     return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
   }
 
-  const candidate = (res.data as { cards?: unknown; testCards?: unknown }).cards ??
+  const candidate =
+    (res.data as { cards?: unknown; testCards?: unknown }).cards ??
     (res.data as { testCards?: unknown }).testCards;
   if (Array.isArray(candidate)) {
     return { ok: true, cards: normalizeTestCards(candidate) };
@@ -348,15 +520,15 @@ export function normalizeDoseCompletions(raw: unknown): DoseCompletionRecord[] {
 }
 
 export async function markDoseCompleteAction(params: {
-  passcode: string;
+  auth: AuthCredential;
   reportTimestamp: string;
   steps: DoseCompletionStepInput[];
 }): Promise<
-  | { ok: true; editor?: string; completions: DoseCompletionRecord[] | null }
+  | { ok: true; editor?: string; role?: EditorRole; completions: DoseCompletionRecord[] | null }
   | { ok: false; notDeployed?: boolean; error: string }
 > {
   const res = await callGasAction('markDoseComplete', {
-    passcode: params.passcode,
+    ...buildAuthParams(params.auth),
     reportTimestamp: params.reportTimestamp,
     steps: JSON.stringify(params.steps),
   });
@@ -369,11 +541,120 @@ export async function markDoseCompleteAction(params: {
     (res.data as { completions?: unknown; doseCompletions?: unknown }).completions ??
     (res.data as { doseCompletions?: unknown }).doseCompletions;
   const editor = typeof res.data.editor === 'string' ? res.data.editor.trim() : undefined;
+  const role =
+    typeof res.data.role === 'string' ? normalizeEditorRole(res.data.role) : undefined;
 
   return {
     ok: true,
     ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
     completions: Array.isArray(rawCompletions) ? normalizeDoseCompletions(rawCompletions) : null,
   };
 }
 
+export interface MaintenanceCompletionRecord {
+  year: number;
+  taskId: string;
+  season: string;
+  taskTitle: string;
+  completedAtISO: string;
+  completedBy?: string;
+  notes?: string;
+  loggedAtISO?: string;
+}
+
+export function normalizeMaintenanceCompletions(raw: unknown): MaintenanceCompletionRecord[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const rawYear = item.year ?? item.Year;
+      const year = typeof rawYear === 'number' ? rawYear : parseInt(String(rawYear ?? ''), 10);
+      const taskId = String(item.taskId ?? item.Task_ID ?? item.task_id ?? '').trim();
+      const season = String(item.season ?? item.Season ?? '').trim();
+      const taskTitle = String(
+        item.taskTitle ?? item.Task_Title ?? item.task_title ?? ''
+      ).trim();
+      const completedAtISO = String(
+        item.completedAtISO ?? item.Completed_At_ISO ?? item.completed_at_iso ?? ''
+      ).trim();
+      const completedBy = String(
+        item.completedBy ?? item.Completed_By ?? item.completed_by ?? item.editor ?? ''
+      ).trim();
+      const notes = String(item.notes ?? item.Notes ?? '').trim();
+      const loggedAtISO = String(
+        item.loggedAtISO ?? item.Logged_At_ISO ?? item.logged_at_iso ?? ''
+      ).trim();
+
+      return {
+        year,
+        taskId,
+        season,
+        taskTitle,
+        completedAtISO,
+        ...(completedBy ? { completedBy } : {}),
+        ...(notes ? { notes } : {}),
+        ...(loggedAtISO ? { loggedAtISO } : {}),
+      };
+    })
+    .filter(
+      (item) =>
+        Number.isFinite(item.year) &&
+        item.year >= 2020 &&
+        Boolean(item.taskId) &&
+        Boolean(item.completedAtISO)
+    );
+}
+
+export async function markMaintenanceCompleteAction(params: {
+  auth: AuthCredential;
+  year: number;
+  taskId: string;
+  season: string;
+  taskTitle: string;
+  completedAtISO: string | null;
+  notes?: string;
+}): Promise<
+  | {
+      ok: true;
+      editor?: string;
+      role?: EditorRole;
+      completions: MaintenanceCompletionRecord[] | null;
+    }
+  | { ok: false; notDeployed?: boolean; error: string }
+> {
+  const reqParams: Record<string, string> = {
+    ...buildAuthParams(params.auth),
+    year: String(params.year),
+    taskId: params.taskId,
+    season: params.season,
+    taskTitle: params.taskTitle,
+    completedAtISO: params.completedAtISO ?? '',
+  };
+  if (params.notes !== undefined) {
+    reqParams.notes = params.notes.trim();
+  }
+
+  const res = await callGasAction('markMaintenanceComplete', reqParams);
+  if (!res.ok) {
+    return { ok: false, notDeployed: isUnknownActionError(res.error), error: res.error };
+  }
+
+  const rawCompletions =
+    (res.data as { maintenanceCompletions?: unknown; completions?: unknown })
+      .maintenanceCompletions ?? (res.data as { completions?: unknown }).completions;
+  const editor = typeof res.data.editor === 'string' ? res.data.editor.trim() : undefined;
+  const role =
+    typeof res.data.role === 'string' ? normalizeEditorRole(res.data.role) : undefined;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
+    completions: Array.isArray(rawCompletions)
+      ? normalizeMaintenanceCompletions(rawCompletions)
+      : null,
+  };
+}
