@@ -687,8 +687,8 @@ export function TestPageSection({
       <div className="cw-test-header">
         <div className="cw-card-header-row">
           <div>
-            <h1>Test &amp; Diagnostics Runner</h1>
-            <p>{poolName} &middot; Owner-restricted diagnostics</p>
+            <h1>Tools</h1>
+            <p>{poolName} &middot; Admin diagnostics &amp; sandbox simulator</p>
           </div>
           {unlocked && (
             <div className="cw-header-actions">
@@ -724,7 +724,7 @@ export function TestPageSection({
           <h2 className="cw-lock-title">Admin Access Required</h2>
           <p className="cw-lock-note">
             You are signed in as <strong>{editorSession?.editor}</strong> (Dosing access). The
-            Test &amp; Diagnostics Runner is restricted to Admins (Dave and Tim). You can mark
+            Tools page is restricted to Admins (Dave and Tim). You can mark
             dosing steps complete on the Dosing Report.
           </p>
           <div className="cw-role-notice-actions">
@@ -761,7 +761,7 @@ export function TestPageSection({
           <AuthSignInForm
             active={isActive && !unlocked && !isSignedInNonAdmin}
             adminOnly
-            submitLabel="Unlock Test Page"
+            submitLabel="Unlock Tools"
             onSuccess={(session) => {
               setLockError(null);
               onUnlockSession(session);

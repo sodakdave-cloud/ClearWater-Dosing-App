@@ -15,7 +15,6 @@ import {
   CircleHelp,
   ClipboardList,
   Droplets,
-  FlaskConical,
   Home,
   LayoutGrid,
   LineChart,
@@ -25,6 +24,7 @@ import {
   RefreshCw,
   Scale,
   ShoppingCart,
+  SlidersHorizontal,
   Upload,
   User,
   Wrench,
@@ -1760,7 +1760,7 @@ export default function App() {
     maintenance: 'Maintenance',
     sheet: 'WaterGuru Log',
     reorder: 'Reorder Consumables',
-    test: 'Test & Diagnostics',
+    test: 'Tools',
     help: 'Help & Reference',
   };
   const formatPrintTimestamp = () => formatPoolTimestamp(new Date());
@@ -1817,7 +1817,7 @@ export default function App() {
                 title={
                   editorSession
                     ? `${editorSession.editor} (${formatRoleLabel(editorSession.role)})`
-                    : 'Account menu — Sign In or open Test Page'
+                    : 'Account menu — Sign In or open Tools'
                 }
                 onClick={() => setUserMenuOpen((prev) => !prev)}
               >
@@ -1897,8 +1897,8 @@ export default function App() {
                         showTab('test');
                       }}
                     >
-                      <FlaskConical size={15} aria-hidden="true" />
-                      <span>Test Page</span>
+                      <SlidersHorizontal size={15} aria-hidden="true" />
+                      <span>Tools</span>
                     </button>
                   )}
                   {editorSession ? (
@@ -2111,7 +2111,7 @@ export default function App() {
                   className="cw-refresh-btn"
                   onClick={() => showTab('test')}
                 >
-                  Edit in Test Page
+                  Edit in Tools
                 </button>
               )}
               <button
@@ -2199,7 +2199,7 @@ export default function App() {
                     className="cw-refresh-btn"
                     onClick={() => showTab('test')}
                   >
-                    Edit in Test Page
+                    Edit in Tools
                   </button>
                   <button
                     type="button"
