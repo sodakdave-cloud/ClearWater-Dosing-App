@@ -10,13 +10,24 @@ import {
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  CalendarCheck,
   ChevronDown,
+  CircleHelp,
+  ClipboardList,
+  Droplets,
   FlaskConical,
   Home,
+  LayoutGrid,
+  LineChart,
   LogIn,
   LogOut,
+  Printer,
   RefreshCw,
+  Scale,
+  ShoppingCart,
+  Upload,
   User,
+  Wrench,
 } from 'lucide-react';
 import {
   ChartsSection,
@@ -34,7 +45,6 @@ import { EquipmentRosterSection } from './components/EquipmentRosterSection';
 import { HelpSection } from './components/HelpSection';
 import { getLogRowKey, LoggerSheetSection } from './components/LoggerSheetSection';
 import { PasscodeModal } from './components/PortalModals';
-import { PrintButton } from './components/PrintButton';
 import { QuickReorderSection } from './components/QuickReorderSection';
 import {
   SimulatedReportPreview,
@@ -1849,6 +1859,33 @@ export default function App() {
                     )}
                   </div>
                   <div className="cw-avatar-menu-divider" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="cw-avatar-refresh-btn"
+                    className={`cw-avatar-menu-item${isLoading ? ' is-loading' : ''}`}
+                    disabled={isLoading}
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      loadPortalData(0);
+                    }}
+                  >
+                    <RefreshCw size={15} className="cw-nav-refresh-icon" aria-hidden="true" />
+                    <span>{isLoading ? 'Refreshing...' : 'Refresh Data'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="cw-avatar-print-btn"
+                    className="cw-avatar-menu-item"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      window.setTimeout(() => window.print(), 60);
+                    }}
+                  >
+                    <Printer size={15} aria-hidden="true" />
+                    <span>Print {printViewTitles[currentTab]}</span>
+                  </button>
                   {(!editorSession || isAdminSession(editorSession)) && (
                     <button
                       type="button"
@@ -1904,7 +1941,8 @@ export default function App() {
               className={`cw-nav-btn${currentTab === 'report' ? ' active' : ''}`}
               onClick={() => showTab('report')}
             >
-              Dosing Report
+              <Droplets size={16} className="cw-nav-icon" aria-hidden="true" />
+              <span>Dosing Report</span>
               {sandboxReport && <span className="cw-sandbox-tab-pill">Sandbox</span>}
             </button>
             <details className="cw-dropdown" id="cw-ref-dropdown" ref={dropdownRef}>
@@ -1912,7 +1950,8 @@ export default function App() {
                 id="tab-ref-group"
                 className={`cw-nav-btn${isSubmenuActive ? ' active' : ''}`}
               >
-                Utilities &#9662;
+                <LayoutGrid size={16} className="cw-nav-icon" aria-hidden="true" />
+                <span>Utilities &#9662;</span>
               </summary>
               <div className="cw-dropdown-menu">
                 {uploadFormUrl !== null && (
@@ -1924,7 +1963,8 @@ export default function App() {
                     title="Upload Screenshot"
                     onClick={() => closeDropdown()}
                   >
-                    Upload &#8599;
+                    <Upload size={15} aria-hidden="true" />
+                    <span>Upload &#8599;</span>
                   </a>
                 )}
                 <a
@@ -1936,7 +1976,8 @@ export default function App() {
                     showTab('charts');
                   }}
                 >
-                  Charts
+                  <LineChart size={15} aria-hidden="true" />
+                  <span>Charts</span>
                 </a>
                 <a
                   href="#maintenance"
@@ -1947,7 +1988,8 @@ export default function App() {
                     showTab('maintenance');
                   }}
                 >
-                  Maintenance
+                  <CalendarCheck size={15} aria-hidden="true" />
+                  <span>Maintenance</span>
                 </a>
                 <a
                   href="#equipment"
@@ -1958,7 +2000,8 @@ export default function App() {
                     showTab('equipment');
                   }}
                 >
-                  Equipment
+                  <Wrench size={15} aria-hidden="true" />
+                  <span>Equipment</span>
                 </a>
                 <a
                   href="#sheet"
@@ -1969,7 +2012,8 @@ export default function App() {
                     showTab('sheet');
                   }}
                 >
-                  WaterGuru Log
+                  <ClipboardList size={15} aria-hidden="true" />
+                  <span>WaterGuru Log</span>
                 </a>
                 <a
                   href="#reorder"
@@ -1980,7 +2024,8 @@ export default function App() {
                     showTab('reorder');
                   }}
                 >
-                  Reorder Consumables
+                  <ShoppingCart size={15} aria-hidden="true" />
+                  <span>Reorder Consumables</span>
                 </a>
                 <a
                   href="#comparison"
@@ -1991,7 +2036,8 @@ export default function App() {
                     showTab('comparison');
                   }}
                 >
-                  Pool Comparison
+                  <Scale size={15} aria-hidden="true" />
+                  <span>Pool Comparison</span>
                 </a>
               </div>
             </details>
@@ -2001,18 +2047,8 @@ export default function App() {
               className={`cw-nav-btn${currentTab === 'help' ? ' active' : ''}`}
               onClick={() => showTab('help')}
             >
-              Help
-            </button>
-            <button
-              type="button"
-              id="cw-nav-refresh-btn"
-              className={`cw-nav-btn cw-nav-refresh-btn${isLoading ? ' is-loading' : ''}`}
-              aria-label="Refresh Data"
-              title="Refresh Data"
-              disabled={isLoading}
-              onClick={() => loadPortalData(0)}
-            >
-              <RefreshCw size={15} className="cw-nav-refresh-icon" aria-hidden="true" />
+              <CircleHelp size={16} className="cw-nav-icon" aria-hidden="true" />
+              <span>Help</span>
             </button>
           </nav>
         </div>
@@ -2172,7 +2208,6 @@ export default function App() {
                   >
                     Exit Sandbox
                   </button>
-                  <PrintButton label="Print Report" />
                 </div>
               </div>
             </>
@@ -2299,7 +2334,6 @@ export default function App() {
                   Show Paused
                 </button>
               ) : null}
-              <PrintButton label="Print Report" />
             </div>
           </div>
           </div>
@@ -2318,9 +2352,6 @@ export default function App() {
                   SENSE S2) compares against a standard DIY pool without those upgrades and a
                   typical Las Vegas weekly pool cleaning service.
                 </p>
-              </div>
-              <div className="cw-header-actions">
-                <PrintButton label="Print Comparison" />
               </div>
             </div>
             <div className="cw-table-wrap">

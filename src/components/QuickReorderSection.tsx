@@ -10,7 +10,6 @@ import {
 import { toSafeHttpUrl } from '../utils/sanitize';
 import { isAdminSession, type EditorSession } from '../utils/editorSession';
 import { ConfirmModal, PasscodeModal } from './PortalModals';
-import { PrintButton } from './PrintButton';
 
 interface QuickReorderSectionProps {
   links: ReorderLinkItem[] | null;
@@ -428,7 +427,6 @@ export function QuickReorderSection({
               {isEditing ? 'Done Editing' : 'Edit Links'}
             </button>
           )}
-          <PrintButton label="Print List" />
         </div>
       </div>
 

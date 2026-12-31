@@ -7,7 +7,6 @@ import {
   POOL_TIME_ZONE,
   toPacificDateTimeLocalValue,
 } from '../utils/time';
-import { PrintButton } from './PrintButton';
 
 export interface SeasonalTaskItem {
   id: string;
@@ -347,7 +346,6 @@ export function SeasonalMaintenanceSection({
                 Equipment
               </button>
             )}
-            <PrintButton variant="light" label="Print Maintenance" />
           </div>
         </div>
 

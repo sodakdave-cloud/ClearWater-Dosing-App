@@ -4,7 +4,6 @@ import type { DoseCompletionRecord } from '../services/reorderApi';
 import { toSafeHttpUrl } from '../utils/sanitize';
 import { formatPoolTimeOnly, formatPoolTimestamp, parseTimestampMs } from '../utils/time';
 import type { ChartPoint } from './ChartsSection';
-import { PrintButton } from './PrintButton';
 
 export function getLogRowKey(point: Pick<ChartPoint, 'ts' | 'label'>): string {
   if (Number.isFinite(point.ts) && point.ts > 0) {
@@ -172,7 +171,6 @@ export function LoggerSheetSection({
               Open Full Sheet &#8599;
             </a>
           )}
-          <PrintButton variant="light" label="Print Log" />
         </div>
       </div>
 

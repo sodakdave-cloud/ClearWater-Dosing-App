@@ -3,7 +3,6 @@ import { Calendar, History, Pencil, Plus, ShieldAlert, ShieldCheck, Trash2 } fro
 import type { EquipmentHistoryRecord } from '../services/reorderApi';
 import { POOL_TIME_ZONE } from '../utils/time';
 import { ConfirmModal } from './PortalModals';
-import { PrintButton } from './PrintButton';
 
 export interface EquipmentRosterItem {
   id: string;
@@ -352,7 +351,6 @@ export function EquipmentRosterSection({
                 Maintenance &rarr;
               </button>
             )}
-            <PrintButton variant="light" label="Print Roster" />
           </div>
         </div>
 

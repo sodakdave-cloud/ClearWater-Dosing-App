@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { formatPoolShortDate, formatPoolTimestamp } from '../utils/time';
-import { PrintButton } from './PrintButton';
 
 export interface ChartPoint {
   ts: number;
@@ -596,7 +595,6 @@ export function ChartsSection({ chartRows, poolName }: ChartsSectionProps) {
         </div>
         <div className="cw-header-actions">
           <span className="readonly-pill">Interactive SVG + Target Bands</span>
-          <PrintButton variant="light" label="Print Charts" />
         </div>
       </div>
 

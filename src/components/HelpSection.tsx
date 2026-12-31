@@ -5,7 +5,6 @@ import {
   getDesignDocUrl,
   type DesignDocMeta,
 } from './DesignDocViewer';
-import { PrintButton } from './PrintButton';
 
 export type HelpTargetTab =
   | 'report'
@@ -224,7 +223,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'troubleshooting',
     question: 'How do I pull a brand-new reading right away?',
     answer:
-      'Click the Refresh icon on the right side of the top menu bar to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, open the Test Page from the user avatar menu and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
+      'Open the user avatar menu in the top-right corner and click Refresh Data to fetch the newest stored report and log rows immediately. To force Apps Script to poll WaterGuru Cloud right now, open the Test Page from the user avatar menu and run pollWaterGuruCloud() or syncLatestWaterGuruAndSendEmail().',
     actionLabel: 'Go to Dosing Report',
     targetTab: 'report',
   },
@@ -312,9 +311,6 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
             Backyard Pool &middot; 13,440 gal &middot; Portal guide, chemistry targets, editing
             controls, and troubleshooting
           </p>
-        </div>
-        <div className="cw-header-actions">
-          <PrintButton variant="light" label="Print" />
         </div>
       </div>
 
