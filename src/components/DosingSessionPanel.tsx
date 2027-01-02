@@ -9,7 +9,6 @@ import {
   buildAppleShortcutUrl,
   downloadCalendarAlarmIcs,
   fireBrowserNotification,
-  formatElapsedClockMs,
   formatLiveClockMs,
   playTimerChime,
   requestBrowserNotificationPermission,
@@ -41,6 +40,8 @@ interface DosingSessionPanelProps {
   editorName?: string;
   isBusy?: boolean;
   isSandbox?: boolean;
+  isStepsHidden?: boolean;
+  onToggleShowSteps?: () => void;
   onEndSession: () => void;
   onUpdateSession: (
     updater: (prev: ActiveDosingSession | null) => ActiveDosingSession | null
@@ -218,6 +219,8 @@ export function DosingSessionPanel({
   editorName,
   isBusy = false,
   isSandbox = false,
+  isStepsHidden = true,
+  onToggleShowSteps,
   onEndSession,
   onUpdateSession,
   onUpdateAlertPrefs,
@@ -226,6 +229,7 @@ export function DosingSessionPanel({
 }: DosingSessionPanelProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showSettings, setShowSettings] = useState(false);
+  const [expandedInstructionsStep, setExpandedInstructionsStep] = useState<number | null>(null);
   const [pushoverStatus, setPushoverStatus] = useState<{
     timerId: string;
     state: 'sending' | 'scheduled' | 'error' | 'not_configured';
@@ -401,8 +405,6 @@ export function DosingSessionPanel({
     return null;
   }
 
-  const elapsedLabel = formatElapsedClockMs(Math.max(0, nowMs - session.startedAtMs));
-  const startedAtLabel = formatPoolTimeOnly(session.startedAtMs) || '';
   const remainingMs = activeTimer ? Math.max(0, activeTimer.readyAtMs - nowMs) : 0;
   const isTimerReady = Boolean(activeTimer && remainingMs <= 0);
   const isNonStandardWait = Boolean(
@@ -412,6 +414,65 @@ export function DosingSessionPanel({
   const progressPct = activeTimer
     ? Math.min(100, Math.max(0, ((totalTimerMs - remainingMs) / totalTimerMs) * 100))
     : 0;
+
+  // Compute overall Dosing Timer countdown & end time across remaining waits + final 30-min Cleaning Mode
+  const sortedAllSteps = [...steps].sort((a, b) => a.stepNumber - b.stepNumber);
+  const pendingSteps = sortedAllSteps.filter((s) => !completionsByStep.has(s.stepNumber));
+  let futureInterStepMinutes = 0;
+  for (let i = 0; i < pendingSteps.length - 1; i += 1) {
+    const fromNum = pendingSteps[i].stepNumber;
+    const toNum = pendingSteps[i + 1].stepNumber;
+    const exactWait = waitTimers.find((w) => w.prevStep === fromNum && w.nextStep === toNum);
+    const fallbackWait = waitTimers.find((w) => w.prevStep === fromNum);
+    futureInterStepMinutes += exactWait?.waitMinutes ?? fallbackWait?.waitMinutes ?? 30;
+  }
+  const hasAnyAddedOrPendingDose =
+    pendingSteps.length > 0 ||
+    sortedAllSteps.some((s) => {
+      const rec = completionsByStep.get(s.stepNumber);
+      return Boolean(rec && !isSkippedText(rec.comment));
+    });
+  const finalCleanMinutes =
+    !session.finalCleanDismissed && hasAnyAddedOrPendingDose ? FINAL_CLEAN_WAIT_MINUTES : 0;
+
+  let dosingTimerRemainingMs = 0;
+  let dosingTimerEndMs = nowMs;
+
+  if (activeTimer) {
+    if (activeTimer.kind === 'final_clean') {
+      dosingTimerRemainingMs = remainingMs;
+      dosingTimerEndMs = activeTimer.readyAtMs;
+    } else {
+      const afterCurrentMs = (futureInterStepMinutes + finalCleanMinutes) * 60000;
+      dosingTimerRemainingMs = remainingMs + afterCurrentMs;
+      dosingTimerEndMs = Math.max(nowMs, activeTimer.readyAtMs) + afterCurrentMs;
+    }
+  } else if (pendingSteps.length > 0) {
+    const plannedTotalMs = (futureInterStepMinutes + finalCleanMinutes) * 60000;
+    let anchorMs = session.startedAtMs;
+    for (const s of sortedAllSteps) {
+      const rec = completionsByStep.get(s.stepNumber);
+      if (!rec || isSkippedText(rec.comment)) continue;
+      const ts = Date.parse(rec.completedAtISO);
+      if (Number.isFinite(ts) && ts > anchorMs) {
+        anchorMs = ts;
+      }
+    }
+    const plannedEndMs = anchorMs + plannedTotalMs;
+    if (plannedEndMs > nowMs) {
+      dosingTimerRemainingMs = plannedEndMs - nowMs;
+      dosingTimerEndMs = plannedEndMs;
+    } else {
+      dosingTimerRemainingMs = plannedTotalMs;
+      dosingTimerEndMs = nowMs + plannedTotalMs;
+    }
+  }
+
+  const dosingTimerCountdownLabel = formatLiveClockMs(dosingTimerRemainingMs);
+  const dosingTimerEndLabel = formatPoolTimeOnly(dosingTimerEndMs) || '';
+  const isNextStepInstructionsOpen = Boolean(
+    nextPendingStep && expandedInstructionsStep === nextPendingStep.stepNumber
+  );
 
   const shortcutHref =
     activeTimer && !isTimerReady
@@ -535,16 +596,37 @@ export function DosingSessionPanel({
     <div className="cw-session-panel" role="region" aria-label="Guided Dosing Session Timer">
       <div className="cw-session-header">
         <div className="cw-session-clock-group">
-          <span className="cw-session-live-dot" aria-hidden="true" />
-          <span className="cw-session-clock-label">Dosing Clock</span>
-          <strong className="cw-session-clock-value">{elapsedLabel}</strong>
-          {startedAtLabel && (
-            <span className="cw-session-started-meta">
-              started {startedAtLabel} PT &middot; {completedCount}/{steps.length} steps
-            </span>
-          )}
+          <span
+            className={`cw-session-live-dot${dosingTimerRemainingMs === 0 ? ' is-done' : ''}`}
+            aria-hidden="true"
+          />
+          <span className="cw-session-clock-label">Dosing Timer</span>
+          <strong className="cw-session-clock-value">{dosingTimerCountdownLabel}</strong>
+          <span className="cw-session-started-meta">
+            {dosingTimerRemainingMs > 0 && dosingTimerEndLabel
+              ? `Ends at ${dosingTimerEndLabel} PT`
+              : dosingTimerEndLabel && activeTimer?.kind === 'final_clean'
+                ? `Ended at ${dosingTimerEndLabel} PT`
+                : 'Complete'}{' '}
+            &middot; {completedCount}/{steps.length} steps
+          </span>
         </div>
         <div className="cw-session-header-actions">
+          {onToggleShowSteps && (
+            <button
+              type="button"
+              className="cw-session-ghost-btn"
+              aria-pressed={!isStepsHidden}
+              onClick={onToggleShowSteps}
+              title={
+                isStepsHidden
+                  ? 'Show all individual dosing step cards below'
+                  : 'Hide individual dosing step cards to simplify the page'
+              }
+            >
+              {isStepsHidden ? 'Show Steps' : 'Hide Steps'}
+            </button>
+          )}
           <button
             type="button"
             className="cw-session-ghost-btn"
@@ -557,7 +639,7 @@ export function DosingSessionPanel({
             type="button"
             className="cw-session-end-btn"
             onClick={onEndSession}
-            title="Stop the dosing session clock"
+            title="Stop the dosing session timer and restore full step cards"
           >
             End Session
           </button>
@@ -657,6 +739,24 @@ export function DosingSessionPanel({
               >
                 Calendar Alarm (.ics)
               </button>
+              {activeTimer.kind === 'inter_step' &&
+                nextPendingStep &&
+                nextPendingStep.instructions && (
+                  <button
+                    type="button"
+                    className={`cw-session-alert-btn is-instructions${
+                      isNextStepInstructionsOpen ? ' is-open' : ''
+                    }`}
+                    aria-expanded={isNextStepInstructionsOpen}
+                    onClick={() =>
+                      setExpandedInstructionsStep((prev) =>
+                        prev === nextPendingStep.stepNumber ? null : nextPendingStep.stepNumber
+                      )
+                    }
+                  >
+                    Instructions
+                  </button>
+                )}
               <button
                 type="button"
                 className="cw-session-alert-btn is-skip"
@@ -674,19 +774,39 @@ export function DosingSessionPanel({
             </div>
           ) : (
             <div className="cw-session-alert-actions">
-              {activeTimer.kind === 'inter_step' && nextPendingStep && onQuickCompleteStep && (
+              {activeTimer.kind === 'inter_step' &&
+                nextPendingStep &&
+                nextPendingStep.instructions && (
+                  <button
+                    type="button"
+                    className={`cw-session-alert-btn is-instructions${
+                      isNextStepInstructionsOpen ? ' is-open' : ''
+                    }`}
+                    aria-expanded={isNextStepInstructionsOpen}
+                    onClick={() =>
+                      setExpandedInstructionsStep((prev) =>
+                        prev === nextPendingStep.stepNumber ? null : nextPendingStep.stepNumber
+                      )
+                    }
+                  >
+                    Instructions
+                  </button>
+                )}
+              {activeTimer.kind === 'inter_step' && nextPendingStep && (
                 <button
                   type="button"
-                  className="cw-session-alert-btn is-ready-cta"
-                  disabled={isBusy}
+                  className={`cw-session-alert-btn is-ready-cta${
+                    !onQuickCompleteStep ? ' is-guest-disabled' : ''
+                  }`}
+                  disabled={isBusy || !onQuickCompleteStep}
+                  title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
                   onClick={() => {
+                    if (!onQuickCompleteStep) return;
                     unlockWebAudio();
                     void onQuickCompleteStep(nextPendingStep);
                   }}
                 >
-                  {isBusy
-                    ? 'Saving...'
-                    : `Mark Step ${nextPendingStep.stepNumber} Added Now`}
+                  {isBusy ? 'Saving...' : 'Mark Complete'}
                 </button>
               )}
               {activeTimer.kind === 'inter_step' && nextPendingStep && onQuickSkipStep && (
@@ -730,6 +850,18 @@ export function DosingSessionPanel({
             </div>
           )}
 
+          {activeTimer.kind === 'inter_step' &&
+            nextPendingStep &&
+            isNextStepInstructionsOpen &&
+            nextPendingStep.instructions && (
+              <div className="cw-session-instructions-box" role="region" aria-label="Step dosing instructions">
+                <div className="cw-session-instructions-label">
+                  Step {nextPendingStep.stepNumber} Instructions
+                </div>
+                <p>{nextPendingStep.instructions}</p>
+              </div>
+            )}
+
           {activePushoverStatus && !isTimerReady && (
             <div
               className={`cw-session-pushover-status is-${activePushoverStatus.state}`}
@@ -741,29 +873,45 @@ export function DosingSessionPanel({
         </div>
       ) : nextPendingStep ? (
         <div className="cw-session-next-box">
-          <div className="cw-session-next-copy">
-            <span className="cw-session-next-kicker">READY NOW</span>
-            <strong>{formatStepSummary(nextPendingStep)}</strong>
-            <span className="cw-session-next-hint">
-              Add this step while in Cleaning Mode, then mark it complete to start the next wait
-              timer automatically.
-            </span>
-          </div>
-          {(onQuickCompleteStep || onQuickSkipStep) && (
+          <div className="cw-session-next-row">
+            <div className="cw-session-next-copy">
+              <span className="cw-session-next-kicker">READY NOW</span>
+              <strong>{formatStepSummary(nextPendingStep)}</strong>
+              <span className="cw-session-next-hint">
+                Add this step while in Cleaning Mode, then select Mark Complete to start the next
+                wait timer automatically.
+              </span>
+            </div>
             <div className="cw-session-next-actions">
-              {onQuickCompleteStep && (
+              {nextPendingStep.instructions && (
                 <button
                   type="button"
-                  className="cw-session-quick-done-btn"
-                  disabled={isBusy}
-                  onClick={() => {
-                    unlockWebAudio();
-                    void onQuickCompleteStep(nextPendingStep);
-                  }}
+                  className={`cw-session-instr-btn${isNextStepInstructionsOpen ? ' is-open' : ''}`}
+                  aria-expanded={isNextStepInstructionsOpen}
+                  onClick={() =>
+                    setExpandedInstructionsStep((prev) =>
+                      prev === nextPendingStep.stepNumber ? null : nextPendingStep.stepNumber
+                    )
+                  }
                 >
-                  {isBusy ? 'Saving...' : `Mark Step ${nextPendingStep.stepNumber} Done Now`}
+                  Instructions
                 </button>
               )}
+              <button
+                type="button"
+                className={`cw-session-quick-done-btn${
+                  !onQuickCompleteStep ? ' is-guest-disabled' : ''
+                }`}
+                disabled={isBusy || !onQuickCompleteStep}
+                title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
+                onClick={() => {
+                  if (!onQuickCompleteStep) return;
+                  unlockWebAudio();
+                  void onQuickCompleteStep(nextPendingStep);
+                }}
+              >
+                {isBusy ? 'Saving...' : 'Mark Complete'}
+              </button>
               {onQuickSkipStep && (
                 <button
                   type="button"
@@ -779,6 +927,14 @@ export function DosingSessionPanel({
                     : `Skip Step ${nextPendingStep.stepNumber}`}
                 </button>
               )}
+            </div>
+          </div>
+          {isNextStepInstructionsOpen && nextPendingStep.instructions && (
+            <div className="cw-session-instructions-box" role="region" aria-label="Step dosing instructions">
+              <div className="cw-session-instructions-label">
+                Step {nextPendingStep.stepNumber} Instructions
+              </div>
+              <p>{nextPendingStep.instructions}</p>
             </div>
           )}
         </div>
@@ -800,9 +956,12 @@ export function DosingSessionPanel({
             <div className="cw-session-setting-card">
               <div className="cw-session-setting-heading">1. Apple Shortcuts (Native iOS Timer)</div>
               <p className="cw-session-setting-desc">
-                Create a 1-action Shortcut on your iPhone named{' '}
-                <strong>{alertPrefs.shortcutName || 'ClearWater Timer'}</strong>:{' '}
-                <em>Clock &rarr; Start Timer for [Shortcut Input] minutes</em>.
+                In Shortcuts, create{' '}
+                <strong>{alertPrefs.shortcutName || 'ClearWater Timer'}</strong> with 2 actions:{' '}
+                <strong>1)</strong> <em>Get Numbers from [Shortcut Input]</em>, then{' '}
+                <strong>2)</strong> <em>Start Timer for [Numbers] minutes</em>. (Apple Shortcuts
+                links always send Text, so <em>Get Numbers</em> converts it to a Number for Start
+                Timer.)
               </p>
               <div className="cw-session-setting-row">
                 <label className="cw-session-field">
@@ -827,21 +986,36 @@ export function DosingSessionPanel({
                       })
                     }
                   >
-                    <option value="minutes">Minutes Only (1-action Shortcut)</option>
+                    <option value="minutes">Minutes Only (Recommended)</option>
                     <option value="json">JSON (minutes, readyAt, nextStep)</option>
                   </select>
                 </label>
               </div>
-              <label className="cw-session-checkbox">
-                <input
-                  type="checkbox"
-                  checked={alertPrefs.autoOpenShortcut}
-                  onChange={(e) =>
-                    onUpdateAlertPrefs({ ...alertPrefs, autoOpenShortcut: e.target.checked })
-                  }
-                />
-                <span>Auto-launch iPhone Shortcut immediately when a step wait timer starts</span>
-              </label>
+              <div className="cw-session-setting-inline-actions">
+                <label className="cw-session-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={alertPrefs.autoOpenShortcut}
+                    onChange={(e) =>
+                      onUpdateAlertPrefs({ ...alertPrefs, autoOpenShortcut: e.target.checked })
+                    }
+                  />
+                  <span>Auto-launch Shortcut immediately when a step wait timer starts</span>
+                </label>
+                <a
+                  href={buildAppleShortcutUrl({
+                    shortcutName: alertPrefs.shortcutName,
+                    inputMode: alertPrefs.shortcutInputMode,
+                    remainingMinutes: 1,
+                    readyAtLabel: '1 min test',
+                    title: 'ClearWater Timer Test',
+                    nextActionLabel: 'Test 1-minute pool timer',
+                  })}
+                  className="cw-session-test-btn"
+                >
+                  Test Shortcut (1 min)
+                </a>
+              </div>
             </div>
 
             <div className="cw-session-setting-card">

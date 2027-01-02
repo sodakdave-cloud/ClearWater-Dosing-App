@@ -32,6 +32,8 @@ interface TestPageSectionProps {
   }) => void;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
   hiddenLogRowKeys?: ReadonlyArray<string> | null;
+  simulatorHidePreMix?: boolean;
+  onToggleSimulatorHidePreMix?: (checked: boolean) => void;
   isQaMode?: boolean;
   qaResetSeq?: number;
   onQaMutation?: () => void;
@@ -267,6 +269,8 @@ export function TestPageSection({
   onOpenSandboxEmail,
   flowHistoryPoints,
   hiddenLogRowKeys,
+  simulatorHidePreMix = false,
+  onToggleSimulatorHidePreMix,
   isQaMode = false,
   qaResetSeq = 0,
   onQaMutation,
@@ -813,6 +817,8 @@ export function TestPageSection({
             onOpenSendEmail={onOpenSandboxEmail}
             flowHistoryPoints={flowHistoryPoints}
             hiddenLogRowKeys={hiddenLogRowKeys}
+            hidePreMix={simulatorHidePreMix}
+            onToggleHidePreMix={onToggleSimulatorHidePreMix}
             onSimulatedResult={({ modeLabel, result }) => {
               setOutputTitle(`simulateWaterGuruReport() — ${modeLabel} (Dry-Run)`);
               setRunStatus('ok');

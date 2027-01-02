@@ -1014,8 +1014,9 @@ function getWeatherHistory_() {
 When a signed-in user starts a dosing session (`Start Adding Chemicals`) and completes a step that requires a wait before the next chemical (or finishes the last chemical and starts the 30-minute Cleaning Mode timer), the portal supports two iPhone alert channels:
 
 1. **Apple Shortcuts (No backend setup required):**
-   - Create a 1-action Shortcut on iPhone named `ClearWater Timer` (customizable in the portal's **iPhone Alerts** drawer):
-     - Action: **Clock → Start Timer** for `[Shortcut Input]` **minutes**.
+   - Create a 2-action Shortcut on iPhone/Mac named `ClearWater Timer` (customizable in the portal's **iPhone Alerts** drawer):
+     - Action 1: **Get Numbers from Input** → `Get Numbers from [Shortcut Input]` (required because `shortcuts://run-shortcut` always delivers Text).
+     - Action 2: **Clock → Start Timer** for `[Numbers]` **minutes**.
    - Tapping **Set iPhone Timer (Shortcut)** (or enabling auto-launch) opens `shortcuts://run-shortcut?name=ClearWater%20Timer&input=text&text=30`.
 
 2. **Pushover App (Background push notification via Apps Script):**

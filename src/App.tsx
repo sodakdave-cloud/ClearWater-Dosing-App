@@ -898,6 +898,8 @@ export default function App() {
     reportTimestampISO: string;
     result: SimulatedReportResult;
   } | null>(null);
+  const [simulatorHidePreMix, setSimulatorHidePreMix] = useState<boolean>(false);
+  const [showStepsWhileRunning, setShowStepsWhileRunning] = useState<boolean>(false);
   const [sandboxSampleChartPoints, setSandboxSampleChartPoints] = useState<ChartPoint[]>([]);
   const [sandboxDoseCompletions, setSandboxDoseCompletions] = useState<DoseCompletionRecord[]>([]);
   const [sandboxHiddenLogRowKeys, setSandboxHiddenLogRowKeys] = useState<string[]>([]);
@@ -1035,12 +1037,21 @@ export default function App() {
       const slotEl = cardEl.querySelector<HTMLElement>('.cw-dosing-complete-slot');
       const stepNumber = parseInt(cardEl.getAttribute('data-step-number') || '', 10);
       if (!slotEl || !Number.isFinite(stepNumber) || stepNumber <= 0) continue;
+      const instrEl = cardEl.querySelector<HTMLElement>(':scope > .cw-dosing-instructions');
+      const instructions = (
+        instrEl?.querySelector<HTMLElement>('.cw-editable-text')?.textContent ||
+        instrEl?.textContent ||
+        ''
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
       discovered.push({
         slotEl,
         cardEl,
         stepNumber,
         chemical: cardEl.getAttribute('data-chemical') || `Step ${stepNumber}`,
         amount: cardEl.getAttribute('data-amount') || '',
+        instructions: instructions || undefined,
       });
     }
     setStepSlots(discovered);
@@ -1116,7 +1127,7 @@ export default function App() {
       'aria-expanded',
       String(prepCard.classList.contains('cw-prep-detail-open'))
     );
-    startBtn.textContent = isRunning ? 'Dosing Clock Running' : 'Start Adding Chemicals';
+    startBtn.textContent = isRunning ? 'Dosing Timer Running' : 'Start Adding Chemicals';
   }, [activeDosingSession, sessionSlot]);
 
   const handleUpdateDosingAlertPrefs = useCallback(
@@ -1147,6 +1158,7 @@ export default function App() {
   const handleStartDosingSession = useCallback(() => {
     unlockWebAudio();
     if (!currentReportTimestamp) return;
+    setShowStepsWhileRunning(false);
     setActiveDosingSession((prev) => {
       if (prev && prev.reportKey === currentReportTimestamp) {
         return prev;
@@ -1166,6 +1178,7 @@ export default function App() {
 
   const handleEndDosingSession = useCallback(() => {
     setActiveDosingSession(null);
+    setShowStepsWhileRunning(false);
     if (!isQaMode) {
       saveActiveDosingSession(null);
     }
@@ -4011,6 +4024,8 @@ export default function App() {
             onOpenSandboxEmail={handleOpenSandboxEmail}
             flowHistoryPoints={effectiveLogPoints}
             hiddenLogRowKeys={effectiveHiddenLogRowKeys}
+            simulatorHidePreMix={simulatorHidePreMix}
+            onToggleSimulatorHidePreMix={setSimulatorHidePreMix}
             isQaMode={isQaMode}
             qaResetSeq={qaResetSeq}
             onQaMutation={() => setQaChangeCount((c) => c + 1)}
@@ -4475,6 +4490,7 @@ export default function App() {
                 onToggleShowAllCardDetails={handleToggleShowAllCardDetails}
                 controlledCompletions={sandboxCompletionsByStep}
                 postDoseEvaluation={sandboxPostDoseEvaluation}
+                hidePreMix={simulatorHidePreMix}
                 isAdmin={isAdminUser}
                 contentOverrides={contentOverrides}
                 flowHistoryPoints={effectiveLogPoints}
@@ -4510,7 +4526,7 @@ export default function App() {
                 <div
                   ref={reportContainerRef}
                   id="cw-report-container"
-                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}${isAdminUser ? ' cw-is-admin' : ''}`}
+                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}${isAdminUser ? ' cw-is-admin' : ''}${activeDosingSession && !showStepsWhileRunning ? ' cw-hide-step-cards' : ''}`}
                   onClick={handleReportClick}
                   dangerouslySetInnerHTML={reportMarkup}
                 />
@@ -4575,6 +4591,8 @@ export default function App() {
                       editorName={effectiveSession?.editor}
                       isBusy={isSavingDose}
                       isSandbox={isQaMode}
+                      isStepsHidden={!showStepsWhileRunning}
+                      onToggleShowSteps={() => setShowStepsWhileRunning((prev) => !prev)}
                       onEndSession={handleEndDosingSession}
                       onUpdateSession={handleUpdateDosingSession}
                       onUpdateAlertPrefs={handleUpdateDosingAlertPrefs}

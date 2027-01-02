@@ -174,7 +174,8 @@ export function buildAppleShortcutUrl(params: {
   nextActionLabel: string;
 }): string {
   const safeName = (params.shortcutName || DEFAULT_DOSING_ALERT_PREFS.shortcutName).trim();
-  const mins = Math.max(1, Math.ceil(params.remainingMinutes));
+  const safeRemaining = Number.isFinite(params.remainingMinutes) ? params.remainingMinutes : 30;
+  const mins = Math.max(1, Math.ceil(safeRemaining));
   const textPayload =
     params.inputMode === 'json'
       ? JSON.stringify({

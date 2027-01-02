@@ -19,6 +19,7 @@ export interface ParsedDosingStep {
   stepNumber: number;
   chemical: string;
   amount: string;
+  instructions?: string;
 }
 
 interface MixingWindowBannerProps {

@@ -662,6 +662,8 @@ interface ReportSimulatorCardProps {
   }) => void;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
   hiddenLogRowKeys?: ReadonlyArray<string> | null;
+  hidePreMix?: boolean;
+  onToggleHidePreMix?: (checked: boolean) => void;
 }
 
 interface SandboxMountedStepSlot extends ParsedDosingStep {
@@ -690,6 +692,7 @@ export function SimulatedReportPreview({
   onToggleShowAllCardDetails,
   controlledCompletions,
   postDoseEvaluation,
+  hidePreMix = false,
   isAdmin = false,
   contentOverrides,
   flowHistoryPoints,
@@ -711,6 +714,7 @@ export function SimulatedReportPreview({
   onToggleShowAllCardDetails?: (checked: boolean) => void;
   controlledCompletions?: Record<number, DoseCompletionRecord>;
   postDoseEvaluation?: PostDoseEvaluation | null;
+  hidePreMix?: boolean;
   isAdmin?: boolean;
   contentOverrides?: Record<string, string>;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
@@ -730,6 +734,7 @@ export function SimulatedReportPreview({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [localShowPaused, setLocalShowPaused] = useState(false);
+  const [sandboxShowSteps, setSandboxShowSteps] = useState(false);
   const effectiveShowPaused =
     typeof showAllCardDetails === 'boolean' ? showAllCardDetails : localShowPaused;
   const handleTogglePaused = useCallback(
@@ -811,12 +816,21 @@ export function SimulatedReportPreview({
       const slotEl = cardEl.querySelector<HTMLElement>('.cw-dosing-complete-slot');
       const stepNumber = parseInt(cardEl.getAttribute('data-step-number') || '', 10);
       if (!slotEl || !Number.isFinite(stepNumber) || stepNumber <= 0) continue;
+      const instrEl = cardEl.querySelector<HTMLElement>(':scope > .cw-dosing-instructions');
+      const instructions = (
+        instrEl?.querySelector<HTMLElement>('.cw-editable-text')?.textContent ||
+        instrEl?.textContent ||
+        ''
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
       discovered.push({
         slotEl,
         cardEl,
         stepNumber,
         chemical: cardEl.getAttribute('data-chemical') || `Step ${stepNumber}`,
         amount: cardEl.getAttribute('data-amount') || '',
+        instructions: instructions || undefined,
       });
     }
     setStepSlots(discovered);
@@ -870,7 +884,7 @@ export function SimulatedReportPreview({
       'aria-expanded',
       String(prepCard.classList.contains('cw-prep-detail-open'))
     );
-    startBtn.textContent = isRunning ? 'Dosing Clock Running' : 'Start Adding Chemicals';
+    startBtn.textContent = isRunning ? 'Dosing Timer Running' : 'Start Adding Chemicals';
   }, [sandboxSession, sessionSlot]);
 
   const handleUpdateSandboxAlertPrefs = useCallback((next: DosingAlertPrefs) => {
@@ -900,6 +914,7 @@ export function SimulatedReportPreview({
         if (enableSandboxCompletion && !sandboxSession) {
           card.classList.add('cw-prep-detail-open');
           prepStartBtn.setAttribute('aria-expanded', 'true');
+          setSandboxShowSteps(false);
           setSandboxSession({
             reportKey: `sandbox:${report.generatedAtLabel}`,
             startedAtMs: Date.now(),
@@ -1008,17 +1023,21 @@ export function SimulatedReportPreview({
   const allCompleted =
     stepSlots.length > 0 && stepSlots.every((slot) => Boolean(sandboxCompletions[slot.stepNumber]));
 
+  const effectivePostDoseEvaluation =
+    hidePreMix && postDoseEvaluation?.status === 'pre_mix_unblended' ? null : postDoseEvaluation;
+  const hideStepCards = Boolean(enableSandboxCompletion && sandboxSession && !sandboxShowSteps);
+
   return (
     <>
       <div
         ref={containerRef}
-        className={`cw-report-wrap${effectiveShowPaused ? '' : ' cw-hide-inactive-bars'}${isAdmin ? ' cw-is-admin' : ''}`}
+        className={`cw-report-wrap${effectiveShowPaused ? '' : ' cw-hide-inactive-bars'}${isAdmin ? ' cw-is-admin' : ''}${hideStepCards ? ' cw-hide-step-cards' : ''}`}
         onClick={handleReportClick}
         dangerouslySetInnerHTML={markup}
       />
-      {mixingWindowSlot && postDoseEvaluation && postDoseEvaluation.status !== 'none'
+      {mixingWindowSlot && effectivePostDoseEvaluation && effectivePostDoseEvaluation.status !== 'none'
         ? createPortal(
-            <MixingWindowBanner evaluation={postDoseEvaluation} />,
+            <MixingWindowBanner evaluation={effectivePostDoseEvaluation} />,
             mixingWindowSlot
           )
         : null}
@@ -1066,7 +1085,12 @@ export function SimulatedReportPreview({
               editorName={editorName}
               isBusy={false}
               isSandbox={true}
-              onEndSession={() => setSandboxSession(null)}
+              isStepsHidden={!sandboxShowSteps}
+              onToggleShowSteps={() => setSandboxShowSteps((prev) => !prev)}
+              onEndSession={() => {
+                setSandboxSession(null);
+                setSandboxShowSteps(false);
+              }}
               onUpdateSession={(updater) => setSandboxSession((prev) => updater(prev))}
               onUpdateAlertPrefs={handleUpdateSandboxAlertPrefs}
               onQuickCompleteStep={
@@ -1267,13 +1291,24 @@ export function ReportSimulatorCard({
   onOpenSendEmail,
   flowHistoryPoints,
   hiddenLogRowKeys,
+  hidePreMix,
+  onToggleHidePreMix,
 }: ReportSimulatorCardProps) {
   const [inputs, setInputs] = useState<WaterGuruSimInputs>(() => ({
     ...LOW_WATERGURU_PRESET,
   }));
   const [valuePreset, setValuePreset] = useState<SimulatorValuePreset>('low');
+  const [localHidePreMix, setLocalHidePreMix] = useState<boolean>(false);
+  const effectiveHidePreMix = typeof hidePreMix === 'boolean' ? hidePreMix : localHidePreMix;
+  const handleToggleHidePreMix = (checked: boolean) => {
+    if (onToggleHidePreMix) {
+      onToggleHidePreMix(checked);
+    } else {
+      setLocalHidePreMix(checked);
+    }
+  };
   const [openInfoTip, setOpenInfoTip] = useState<
-    'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | null
+    'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | 'hidePreMix' | null
   >(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -1610,6 +1645,38 @@ export function ReportSimulatorCard({
                 </span>
               )}
             </div>
+
+            <div className="cw-sim-checkbox-group" data-info-tip="hidePreMix">
+              <label className="cw-sim-flag-label cw-sim-premix-toggle">
+                <input
+                  type="checkbox"
+                  checked={effectiveHidePreMix}
+                  onChange={(e) => handleToggleHidePreMix(e.target.checked)}
+                />
+                <span>Hide PRE-MIX / UNBLENDED</span>
+              </label>
+              <button
+                type="button"
+                className={`cw-card-info-btn${openInfoTip === 'hidePreMix' ? ' is-open' : ''}`}
+                aria-label="About Hide PRE-MIX / UNBLENDED option"
+                aria-expanded={openInfoTip === 'hidePreMix'}
+                title="Hides the PRE-MIX / UNBLENDED mixing-window banner on simulated previews and when sent to the Dosing page."
+                onClick={() =>
+                  setOpenInfoTip((prev) => (prev === 'hidePreMix' ? null : 'hidePreMix'))
+                }
+              >
+                i
+              </button>
+              {openInfoTip === 'hidePreMix' && (
+                <span
+                  className="cw-sim-info-popover cw-sim-info-popover-wide cw-sim-info-popover-right"
+                  role="note"
+                >
+                  Hides the PRE-MIX / UNBLENDED mixing-window warning banner on simulated previews
+                  and when sent to the Dosing page.
+                </span>
+              )}
+            </div>
         </div>
 
         {(onOpenSendEmail || onSendToLatestReport) && (
@@ -1713,6 +1780,7 @@ export function ReportSimulatorCard({
             report={livePreviewCalc}
             poolName={poolName}
             enableSandboxCompletion
+            hidePreMix={effectiveHidePreMix}
             showAllCardDetails={showAllCardDetails}
             onToggleShowAllCardDetails={onToggleShowAllCardDetails}
             flowHistoryPoints={flowHistoryPoints}
