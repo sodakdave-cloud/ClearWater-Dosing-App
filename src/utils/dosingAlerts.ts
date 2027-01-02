@@ -30,6 +30,8 @@ export interface ActiveWaitTimerInfo {
   prevStep: number;
   nextStep: number | null;
   waitMinutes: number;
+  /** Original real-world wait duration before any simulator 30-second fast-forward override */
+  nominalWaitMinutes?: number;
   startedAtMs: number;
   readyAtMs: number;
   readyAtLabel: string;

@@ -17,6 +17,8 @@ import {
 
 export interface ParsedDosingStep {
   stepNumber: number;
+  displayStepNumber?: number;
+  isPrepStep?: boolean;
   chemical: string;
   amount: string;
   instructions?: string;
@@ -153,6 +155,7 @@ export function MixingWindowBanner({
 interface WaitCountdownBadgeProps {
   prevCompletedAtISO: string;
   waitMinutes: number;
+  nominalWaitMinutes?: number;
   severity: DosingWaitSeverity;
   nextAlreadyCompleted?: boolean;
   nextStepLabel?: string;
@@ -162,6 +165,7 @@ interface WaitCountdownBadgeProps {
 export function WaitCountdownBadge({
   prevCompletedAtISO,
   waitMinutes,
+  nominalWaitMinutes,
   severity,
   nextAlreadyCompleted = false,
   nextStepLabel,
@@ -183,7 +187,9 @@ export function WaitCountdownBadge({
   const countdown = computeWaitCountdown(prevCompletedAtISO, waitMinutes, nowMs);
   if (!countdown) return null;
 
-  const isOnRed = severity === 'critical' || severity === 'caution' || waitMinutes !== 30;
+  const effectiveNominalMinutes = nominalWaitMinutes ?? waitMinutes;
+  const isOnRed =
+    severity === 'critical' || severity === 'caution' || effectiveNominalMinutes !== 30;
   const remainingMs = Math.max(0, countdown.readyAtMs - nowMs);
   const remainingMins = remainingMs / 60000;
   const liveClock = formatLiveClockMs(remainingMs);

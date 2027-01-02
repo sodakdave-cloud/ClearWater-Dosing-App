@@ -24,7 +24,7 @@ export function classifyChemical(chemicalText: string): ChemicalKind {
   const lower = chemicalText.toLowerCase();
 
   if (
-    /\b(partial\s+drain|drain|refill|backwash|verify|inspect|clean\s+filter|skimmer|cassette|no\s+chemical)\b/.test(
+    /\b(cleaning\s+mode|partial\s+drain|drain|refill|backwash|verify|inspect|clean\s+filter|skimmer|cassette|no\s+chemical)\b/.test(
       lower
     )
   ) {

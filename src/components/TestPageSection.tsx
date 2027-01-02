@@ -12,7 +12,12 @@ import {
 import { isAdminSession, type EditorSession } from '../utils/editorSession';
 import type { FlowHistorySample } from '../utils/pumpSpeed';
 import { AuthSignInForm, ConfirmModal } from './PortalModals';
-import { ReportSimulatorCard, type SimulatedReportResult } from './ReportSimulatorCard';
+import {
+  ReportSimulatorCard,
+  type SimulatedReportResult,
+  type SimulatorFastWaitMode,
+  type SimulatorTriStateMode,
+} from './ReportSimulatorCard';
 
 interface TestPageSectionProps {
   poolName: string;
@@ -32,8 +37,10 @@ interface TestPageSectionProps {
   }) => void;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
   hiddenLogRowKeys?: ReadonlyArray<string> | null;
-  simulatorHidePreMix?: boolean;
-  onToggleSimulatorHidePreMix?: (checked: boolean) => void;
+  simulatorPreMixMode?: SimulatorTriStateMode;
+  onChangeSimulatorPreMixMode?: (mode: SimulatorTriStateMode) => void;
+  simulatorFastWaitMode?: SimulatorFastWaitMode;
+  onChangeSimulatorFastWaitMode?: (mode: SimulatorFastWaitMode) => void;
   isQaMode?: boolean;
   qaResetSeq?: number;
   onQaMutation?: () => void;
@@ -269,8 +276,10 @@ export function TestPageSection({
   onOpenSandboxEmail,
   flowHistoryPoints,
   hiddenLogRowKeys,
-  simulatorHidePreMix = false,
-  onToggleSimulatorHidePreMix,
+  simulatorPreMixMode = 'auto',
+  onChangeSimulatorPreMixMode,
+  simulatorFastWaitMode = 'all',
+  onChangeSimulatorFastWaitMode,
   isQaMode = false,
   qaResetSeq = 0,
   onQaMutation,
@@ -817,8 +826,10 @@ export function TestPageSection({
             onOpenSendEmail={onOpenSandboxEmail}
             flowHistoryPoints={flowHistoryPoints}
             hiddenLogRowKeys={hiddenLogRowKeys}
-            hidePreMix={simulatorHidePreMix}
-            onToggleHidePreMix={onToggleSimulatorHidePreMix}
+            preMixMode={simulatorPreMixMode}
+            onChangePreMixMode={onChangeSimulatorPreMixMode}
+            fastWaitMode={simulatorFastWaitMode}
+            onChangeFastWaitMode={onChangeSimulatorFastWaitMode}
             onSimulatedResult={({ modeLabel, result }) => {
               setOutputTitle(`simulateWaterGuruReport() — ${modeLabel} (Dry-Run)`);
               setRunStatus('ok');

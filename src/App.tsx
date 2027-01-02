@@ -94,7 +94,9 @@ import { QuickReorderSection } from './components/QuickReorderSection';
 import {
   SimulatedReportPreview,
   type SimulatedReportResult,
+  type SimulatorFastWaitMode,
   type SimulatorSeasonMode,
+  type SimulatorTriStateMode,
 } from './components/ReportSimulatorCard';
 import { SandboxEmailModal } from './components/SandboxEmailModal';
 import {
@@ -898,8 +900,10 @@ export default function App() {
     reportTimestampISO: string;
     result: SimulatedReportResult;
   } | null>(null);
-  const [simulatorHidePreMix, setSimulatorHidePreMix] = useState<boolean>(false);
+  const [simulatorPreMixMode, setSimulatorPreMixMode] = useState<SimulatorTriStateMode>('auto');
+  const [simulatorFastWaitMode, setSimulatorFastWaitMode] = useState<SimulatorFastWaitMode>('all');
   const [showStepsWhileRunning, setShowStepsWhileRunning] = useState<boolean>(false);
+  const [expandChemRangesWhileRunning, setExpandChemRangesWhileRunning] = useState<boolean>(false);
   const [sandboxSampleChartPoints, setSandboxSampleChartPoints] = useState<ChartPoint[]>([]);
   const [sandboxDoseCompletions, setSandboxDoseCompletions] = useState<DoseCompletionRecord[]>([]);
   const [sandboxHiddenLogRowKeys, setSandboxHiddenLogRowKeys] = useState<string[]>([]);
@@ -1045,11 +1049,16 @@ export default function App() {
       )
         .replace(/\s+/g, ' ')
         .trim();
+      const displayStepNumber =
+        parseInt(cardEl.getAttribute('data-display-step-number') || '', 10) || stepNumber;
+      const isPrepStep = cardEl.getAttribute('data-is-prep-step') === 'true';
       discovered.push({
         slotEl,
         cardEl,
         stepNumber,
-        chemical: cardEl.getAttribute('data-chemical') || `Step ${stepNumber}`,
+        displayStepNumber,
+        isPrepStep,
+        chemical: cardEl.getAttribute('data-chemical') || `Step ${displayStepNumber}`,
         amount: cardEl.getAttribute('data-amount') || '',
         instructions: instructions || undefined,
       });
@@ -1110,25 +1119,35 @@ export default function App() {
     setActiveDosingSession(loadActiveDosingSession(currentReportTimestamp));
   }, [currentReportTimestamp]);
 
-  // Keep the Cleaning Mode "Start Adding Chemicals" button synced with active session state
+  // Keep the top "Start Adding Chemicals" launcher and compact section icon toggles synced with active session state
   useEffect(() => {
     const root = reportContainerRef.current;
     if (!root) return;
-    const prepCard = root.querySelector<HTMLElement>('.cw-dosing-prep-card');
-    const startBtn = root.querySelector<HTMLButtonElement>('.cw-prep-start-btn');
-    if (!prepCard || !startBtn) return;
     const isRunning = Boolean(activeDosingSession);
-    if (isRunning) {
-      prepCard.classList.add('cw-prep-detail-open');
+    const chemExpandBtn = root.querySelector<HTMLButtonElement>('.cw-chem-expand-btn');
+    if (chemExpandBtn) {
+      const chemLabel = expandChemRangesWhileRunning
+        ? 'Shrink Chemistry Ranges'
+        : 'Expand Chemistry Ranges';
+      chemExpandBtn.setAttribute('aria-expanded', String(expandChemRangesWhileRunning));
+      chemExpandBtn.setAttribute('aria-label', chemLabel);
+      chemExpandBtn.setAttribute('title', chemLabel);
     }
-    prepCard.classList.toggle('cw-session-running', isRunning);
+    const stepsExpandBtn = root.querySelector<HTMLButtonElement>('.cw-steps-expand-btn');
+    if (stepsExpandBtn) {
+      const stepsLabel = showStepsWhileRunning ? 'Shrink Dosing Steps' : 'Expand Dosing Steps';
+      stepsExpandBtn.setAttribute('aria-expanded', String(showStepsWhileRunning));
+      stepsExpandBtn.setAttribute('aria-label', stepsLabel);
+      stepsExpandBtn.setAttribute('title', stepsLabel);
+    }
+    const launcher = root.querySelector<HTMLElement>('.cw-dosing-launcher');
+    const startBtn = root.querySelector<HTMLButtonElement>('.cw-prep-start-btn');
+    if (!launcher || !startBtn) return;
+    launcher.classList.toggle('cw-session-running', isRunning);
     startBtn.classList.toggle('is-running', isRunning);
-    startBtn.setAttribute(
-      'aria-expanded',
-      String(prepCard.classList.contains('cw-prep-detail-open'))
-    );
+    startBtn.setAttribute('aria-expanded', String(isRunning));
     startBtn.textContent = isRunning ? 'Dosing Timer Running' : 'Start Adding Chemicals';
-  }, [activeDosingSession, sessionSlot]);
+  }, [activeDosingSession, sessionSlot, expandChemRangesWhileRunning, showStepsWhileRunning]);
 
   const handleUpdateDosingAlertPrefs = useCallback(
     (next: DosingAlertPrefs) => {
@@ -1159,6 +1178,7 @@ export default function App() {
     unlockWebAudio();
     if (!currentReportTimestamp) return;
     setShowStepsWhileRunning(false);
+    setExpandChemRangesWhileRunning(false);
     setActiveDosingSession((prev) => {
       if (prev && prev.reportKey === currentReportTimestamp) {
         return prev;
@@ -1179,6 +1199,7 @@ export default function App() {
   const handleEndDosingSession = useCallback(() => {
     setActiveDosingSession(null);
     setShowStepsWhileRunning(false);
+    setExpandChemRangesWhileRunning(false);
     if (!isQaMode) {
       saveActiveDosingSession(null);
     }
@@ -1310,7 +1331,12 @@ export default function App() {
 
   const maybeAutoOpenShortcutAfterStep = useCallback(
     (completedStep: ParsedDosingStep, completedAtISO: string, comment: string) => {
-      if (!activeDosingSession || !dosingAlertPrefs.autoOpenShortcut || isSkippedText(comment)) {
+      if (
+        !activeDosingSession ||
+        !dosingAlertPrefs.autoOpenShortcut ||
+        completedStep.isPrepStep ||
+        isSkippedText(comment)
+      ) {
         return;
       }
       const completedMs = Date.parse(completedAtISO);
@@ -1327,14 +1353,17 @@ export default function App() {
 
       if (matchingWait) {
         const nextSlot = stepSlots.find((s) => s.stepNumber === matchingWait.nextStep);
-        nextTitle = `Wait after Step ${completedStep.stepNumber} before Step ${matchingWait.nextStep}`;
+        const completedDisplay = completedStep.displayStepNumber ?? completedStep.stepNumber;
+        const nextDisplay = nextSlot ? (nextSlot.displayStepNumber ?? nextSlot.stepNumber) : matchingWait.nextStep;
+        nextTitle = `Wait after Step ${completedDisplay} before Step ${nextDisplay}`;
         nextActionLabel = nextSlot
-          ? `Step ${nextSlot.stepNumber}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
-          : `Step ${matchingWait.nextStep}`;
+          ? `Step ${nextDisplay}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
+          : `Step ${nextDisplay}`;
       } else {
+        const chemSteps = stepSlots.filter((s) => !s.isPrepStep);
         const allOthersDone =
-          stepSlots.length > 0 &&
-          stepSlots.every(
+          chemSteps.length > 0 &&
+          chemSteps.every(
             (s) =>
               s.stepNumber === completedStep.stepNumber ||
               currentReportCompletionsByStep.has(s.stepNumber)
@@ -2952,6 +2981,18 @@ export default function App() {
     (e: ReactMouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
 
+      const chemExpandBtn = target?.closest<HTMLButtonElement>('.cw-chem-expand-btn');
+      if (chemExpandBtn) {
+        setExpandChemRangesWhileRunning((prev) => !prev);
+        return;
+      }
+
+      const stepsExpandBtn = target?.closest<HTMLButtonElement>('.cw-steps-expand-btn');
+      if (stepsExpandBtn) {
+        setShowStepsWhileRunning((prev) => !prev);
+        return;
+      }
+
       const pencilBtn = target?.closest<HTMLButtonElement>('.cw-admin-edit-pencil');
       if (pencilBtn) {
         if (!isAdminUser) return;
@@ -2965,16 +3006,9 @@ export default function App() {
 
       const prepStartBtn = target?.closest<HTMLButtonElement>('.cw-prep-start-btn');
       if (prepStartBtn) {
-        const card = prepStartBtn.closest('.cw-dosing-prep-card');
-        if (!card) return;
         unlockWebAudio();
         if (!activeDosingSession) {
-          card.classList.add('cw-prep-detail-open');
-          prepStartBtn.setAttribute('aria-expanded', 'true');
           handleStartDosingSession();
-        } else {
-          const isOpen = card.classList.toggle('cw-prep-detail-open');
-          prepStartBtn.setAttribute('aria-expanded', String(isOpen));
         }
         return;
       }
@@ -2991,7 +3025,7 @@ export default function App() {
       const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
       if (!btn) return;
       const card = btn.closest(
-        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-launcher, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
       );
       if (!card) return;
       const isOpen = card.classList.toggle('cw-info-open');
@@ -4024,8 +4058,10 @@ export default function App() {
             onOpenSandboxEmail={handleOpenSandboxEmail}
             flowHistoryPoints={effectiveLogPoints}
             hiddenLogRowKeys={effectiveHiddenLogRowKeys}
-            simulatorHidePreMix={simulatorHidePreMix}
-            onToggleSimulatorHidePreMix={setSimulatorHidePreMix}
+            simulatorPreMixMode={simulatorPreMixMode}
+            onChangeSimulatorPreMixMode={setSimulatorPreMixMode}
+            simulatorFastWaitMode={simulatorFastWaitMode}
+            onChangeSimulatorFastWaitMode={setSimulatorFastWaitMode}
             isQaMode={isQaMode}
             qaResetSeq={qaResetSeq}
             onQaMutation={() => setQaChangeCount((c) => c + 1)}
@@ -4490,7 +4526,8 @@ export default function App() {
                 onToggleShowAllCardDetails={handleToggleShowAllCardDetails}
                 controlledCompletions={sandboxCompletionsByStep}
                 postDoseEvaluation={sandboxPostDoseEvaluation}
-                hidePreMix={simulatorHidePreMix}
+                preMixMode={simulatorPreMixMode}
+                fastWaitMode={simulatorFastWaitMode}
                 isAdmin={isAdminUser}
                 contentOverrides={contentOverrides}
                 flowHistoryPoints={effectiveLogPoints}
@@ -4526,7 +4563,7 @@ export default function App() {
                 <div
                   ref={reportContainerRef}
                   id="cw-report-container"
-                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}${isAdminUser ? ' cw-is-admin' : ''}${activeDosingSession && !showStepsWhileRunning ? ' cw-hide-step-cards' : ''}`}
+                  className={`cw-report-wrap${showAllCardDetails ? '' : ' cw-hide-inactive-bars'}${isAdminUser ? ' cw-is-admin' : ''}${activeDosingSession && !showStepsWhileRunning ? ' cw-compact-step-cards' : ''}${activeDosingSession ? ' cw-dosing-session-active' : ''}${activeDosingSession && !expandChemRangesWhileRunning ? ' cw-dosing-session-compact-chem' : ''}`}
                   onClick={handleReportClick}
                   dangerouslySetInnerHTML={reportMarkup}
                 />
@@ -4608,9 +4645,10 @@ export default function App() {
                 const prevCompletion = currentReportCompletionsByStep.get(timerSlot.prevStep);
                 if (!prevCompletion || isSkippedText(prevCompletion.comment)) return null;
                 const nextSlot = stepSlots.find((s) => s.stepNumber === timerSlot.nextStep);
+                const nextDisplay = nextSlot ? (nextSlot.displayStepNumber ?? nextSlot.stepNumber) : timerSlot.nextStep;
                 const nextStepLabel = nextSlot
-                  ? `Step ${nextSlot.stepNumber}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
-                  : `Step ${timerSlot.nextStep}`;
+                  ? `Step ${nextDisplay}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
+                  : `Step ${nextDisplay}`;
                 return createPortal(
                   <WaitCountdownBadge
                     key={`${currentReportTimestamp}-wait-${timerSlot.prevStep}-${timerSlot.nextStep}`}

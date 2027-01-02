@@ -1099,6 +1099,58 @@ body {
   color: #ffffff;
 }
 
+.cw-dosing-launcher {
+  background: #f0f9ff;
+  border: 1.5px solid #7dd3fc;
+  border-radius: 10px;
+  padding: 10px 13px;
+  margin-bottom: 11px;
+  box-shadow: 0 2px 6px rgba(3, 105, 161, 0.1);
+}
+
+.cw-dosing-launcher.cw-session-running {
+  background: #f8fafc;
+  border-color: #93c5fd;
+  padding: 10px 12px;
+}
+
+.cw-dosing-launcher-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.cw-dosing-launcher-note {
+  display: none;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #bae6fd;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.cw-dosing-launcher.cw-info-open > .cw-dosing-launcher-note {
+  display: block;
+}
+
+.cw-dosing-launcher.cw-info-open > .cw-dosing-launcher-top .cw-card-info-btn {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.cw-dosing-launcher.cw-session-running .cw-dosing-launcher-top,
+.cw-dosing-launcher.cw-session-running .cw-dosing-launcher-note {
+  display: none;
+}
+
+.cw-dosing-launcher .cw-dosing-session-slot:not(:empty) {
+  margin-top: 0;
+}
+
 .cw-dosing-prep-card {
   display: flex;
   align-items: flex-start;
@@ -1114,7 +1166,7 @@ body {
 
 .cw-dosing-prep-icon {
   flex: 0 0 auto;
-  margin-top: 8px;
+  margin-top: 4px;
   color: #ffffff;
 }
 
@@ -1127,14 +1179,27 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  gap: 7px 9px;
+}
+
+.cw-dosing-prep-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0369a1;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .cw-dosing-prep-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
   color: #ffffff;
@@ -1161,46 +1226,36 @@ body {
   color: #0369a1;
 }
 
-.cw-dosing-prep-actions {
-  flex: 0 0 auto;
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .cw-prep-start-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 34px;
-  padding: 5px 12px;
-  border-radius: 7px;
-  border: 1.5px solid #bae6fd;
-  background: #ffffff;
-  color: #0c4a6e;
+  min-height: 36px;
+  padding: 6px 15px;
+  border-radius: 8px;
+  border: 1.5px solid #0c4a6e;
+  background: #0369a1;
+  color: #ffffff;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   cursor: pointer;
+  box-shadow: 0 2px 6px rgba(3, 105, 161, 0.22);
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.cw-prep-start-btn:hover,
-.cw-dosing-prep-card.cw-prep-detail-open .cw-prep-start-btn {
-  background: #e0f2fe;
-  border-color: #ffffff;
-  color: #0c4a6e;
+.cw-prep-start-btn:hover {
+  background: #075985;
+  border-color: #0c4a6e;
+  color: #ffffff;
 }
 
-.cw-prep-start-btn.is-running,
-.cw-dosing-prep-card.cw-prep-detail-open .cw-prep-start-btn.is-running {
+.cw-prep-start-btn.is-running {
   background: #ecfdf5;
   border-color: #6ee7b7;
   color: #065f46;
+  box-shadow: none;
 }
 
 .cw-dosing-prep-detail {
@@ -1213,7 +1268,7 @@ body {
   color: #e0f2fe;
 }
 
-.cw-dosing-prep-card.cw-prep-detail-open .cw-dosing-prep-detail {
+.cw-dosing-prep-card.cw-info-open .cw-dosing-prep-detail {
   display: block;
 }
 
@@ -1223,9 +1278,7 @@ body {
 
 .cw-dosing-prep-note {
   display: none;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(186, 230, 253, 0.45);
+  margin-top: 6px;
   font-size: 12.5px;
   line-height: 1.5;
   color: #ffffff;
@@ -6413,6 +6466,20 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   line-height: 1.25;
 }
 
+.cw-session-sim-fast-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #ede9fe;
+  border: 1px solid #c4b5fd;
+  color: #5b21b6;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
 .cw-session-timer-box.is-ready .cw-session-timer-kicker {
   color: #047857;
 }
@@ -6718,10 +6785,103 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   cursor: pointer;
 }
 
-/* Hide individual dosing step cards while Guided Dosing Timer is active */
-.cw-report-wrap.cw-hide-step-cards .cw-dosing-card,
-.cw-report-wrap.cw-hide-step-cards .cw-dosing-wait-connector,
-.cw-report-wrap.cw-hide-step-cards .cw-dosing-mark-tip {
+/* Shared icon-only expand/shrink toggle button for Chemistry Ranges & Dosing Steps */
+.cw-section-expand-icon-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid #94a3b8;
+  background: #f8fafc;
+  color: #0f172a;
+  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-section-expand-icon-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.cw-section-expand-icon-btn:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+.cw-section-expand-icon-btn .cw-toggle-icon-shrink {
+  display: none;
+}
+
+.cw-section-expand-icon-btn[aria-expanded='true'] .cw-toggle-icon-expand {
+  display: none;
+}
+
+.cw-section-expand-icon-btn[aria-expanded='true'] .cw-toggle-icon-shrink {
+  display: block;
+}
+
+/* Dosing Steps section header bar (visible while Dosing Timer is running) */
+.cw-dosing-steps-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 7px;
+}
+
+.cw-dosing-steps-bar-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.cw-report-wrap.cw-dosing-session-active .cw-dosing-steps-bar {
+  display: flex;
+}
+
+.cw-report-wrap.cw-dosing-session-active .cw-steps-expand-btn {
+  display: inline-flex;
+}
+
+/* When dosing steps are shrunk while Dosing Timer is running, show only the Final Step card */
+.cw-report-wrap.cw-compact-step-cards .cw-dosing-mark-tip,
+.cw-report-wrap.cw-compact-step-cards .cw-dosing-prep-card,
+.cw-report-wrap.cw-compact-step-cards .cw-dosing-card,
+.cw-report-wrap.cw-compact-step-cards .cw-dosing-wait-connector {
+  display: none !important;
+}
+
+/* When Chemistry Ranges & Live Readings are shrunk while Dosing Timer is running, hide all cards & warning cards below the heading */
+.cw-report-wrap.cw-dosing-session-active .cw-chem-ranges-heading {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-ranges-heading {
+  margin-bottom: 0 !important;
+}
+
+.cw-report-wrap.cw-dosing-session-active .cw-chem-expand-btn {
+  display: inline-flex;
+}
+
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-legend-bar,
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-cards-group,
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-card,
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-safeguard-card,
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-season-card,
+.cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-section-below {
   display: none !important;
 }
 
@@ -9759,6 +9919,11 @@ textarea {
   .cw-print-btn-light,
   .cw-refresh-btn,
   .cw-paused-toggle-btn,
+  .cw-chem-expand-btn,
+  .cw-steps-expand-btn,
+  .cw-section-expand-icon-btn,
+  .cw-dosing-launcher,
+  .cw-dosing-steps-bar,
   .cw-legend-toggle-slot,
   .cw-card-info-btn,
   .cw-instructions-btn,
@@ -9847,6 +10012,28 @@ textarea {
   }
 
   /* Latest Report print polish */
+  .cw-report-wrap.cw-dosing-session-compact-chem .cw-legend-bar {
+    display: flex !important;
+  }
+
+  .cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-cards-group,
+  .cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-card:not(.cw-inactive-card),
+  .cw-report-wrap.cw-dosing-session-compact-chem .cw-safeguard-card:not(.cw-inactive-card),
+  .cw-report-wrap.cw-dosing-session-compact-chem .cw-season-card:not(.cw-inactive-card),
+  .cw-report-wrap.cw-dosing-session-compact-chem .cw-chem-section-below:not(.cw-inactive-card) {
+    display: block !important;
+  }
+
+  .cw-report-wrap.cw-compact-step-cards .cw-dosing-card,
+  .cw-report-wrap.cw-compact-step-cards .cw-dosing-mark-tip {
+    display: block !important;
+  }
+
+  .cw-report-wrap.cw-compact-step-cards .cw-dosing-wait-connector,
+  .cw-report-wrap.cw-compact-step-cards .cw-dosing-prep-card {
+    display: flex !important;
+  }
+
   .cw-dosing-card .cw-dosing-instructions,
   .cw-dosing-card .cw-dosing-why-note,
   .cw-dosing-mark-tip .cw-dosing-mark-tip-note,

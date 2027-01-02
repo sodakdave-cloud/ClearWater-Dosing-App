@@ -641,6 +641,31 @@ export function simulateWaterGuruReport(
   };
 }
 
+export type SimulatorFastWaitMode = 'all' | 'thirty_min_only' | 'auto';
+
+export const SIMULATED_FAST_WAIT_MINUTES = 5 / 60;
+
+export function resolveSimulatedWaitMinutes(
+  nominalMinutes: number,
+  mode: SimulatorFastWaitMode = 'auto'
+): number {
+  if (mode === 'all') return SIMULATED_FAST_WAIT_MINUTES;
+  if (mode === 'thirty_min_only') {
+    return nominalMinutes === 30 ? SIMULATED_FAST_WAIT_MINUTES : nominalMinutes;
+  }
+  return nominalMinutes;
+}
+
+const SIMULATED_FORCED_PREMIX_EVAL: PostDoseEvaluation = {
+  status: 'pre_mix_unblended',
+  headline: 'Pre-Mix / Unblended Reading — Hold Corrective Dosing',
+  summary:
+    'Simulated evening chemical dose (7:30 PM PT) has not finished overnight blending and the 10:00 AM high-speed Clean cycle yet. Treat this reading as Pre-Mix / Unblended and hold duplicate corrective dosing until the 10:30 AM PT post-Clean WaterGuru test.',
+  primaryMatch: null,
+  matches: [],
+  preMixUntilLabel: '10:30 AM PT',
+};
+
 interface ReportSimulatorCardProps {
   poolName?: string;
   showAllCardDetails?: boolean;
@@ -662,8 +687,10 @@ interface ReportSimulatorCardProps {
   }) => void;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
   hiddenLogRowKeys?: ReadonlyArray<string> | null;
-  hidePreMix?: boolean;
-  onToggleHidePreMix?: (checked: boolean) => void;
+  preMixMode?: SimulatorTriStateMode;
+  onChangePreMixMode?: (mode: SimulatorTriStateMode) => void;
+  fastWaitMode?: SimulatorFastWaitMode;
+  onChangeFastWaitMode?: (mode: SimulatorFastWaitMode) => void;
 }
 
 interface SandboxMountedStepSlot extends ParsedDosingStep {
@@ -692,7 +719,8 @@ export function SimulatedReportPreview({
   onToggleShowAllCardDetails,
   controlledCompletions,
   postDoseEvaluation,
-  hidePreMix = false,
+  preMixMode = 'auto',
+  fastWaitMode = 'auto',
   isAdmin = false,
   contentOverrides,
   flowHistoryPoints,
@@ -714,7 +742,8 @@ export function SimulatedReportPreview({
   onToggleShowAllCardDetails?: (checked: boolean) => void;
   controlledCompletions?: Record<number, DoseCompletionRecord>;
   postDoseEvaluation?: PostDoseEvaluation | null;
-  hidePreMix?: boolean;
+  preMixMode?: SimulatorTriStateMode;
+  fastWaitMode?: SimulatorFastWaitMode;
   isAdmin?: boolean;
   contentOverrides?: Record<string, string>;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
@@ -735,6 +764,7 @@ export function SimulatedReportPreview({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [localShowPaused, setLocalShowPaused] = useState(false);
   const [sandboxShowSteps, setSandboxShowSteps] = useState(false);
+  const [sandboxExpandChemRanges, setSandboxExpandChemRanges] = useState(false);
   const effectiveShowPaused =
     typeof showAllCardDetails === 'boolean' ? showAllCardDetails : localShowPaused;
   const handleTogglePaused = useCallback(
@@ -824,11 +854,16 @@ export function SimulatedReportPreview({
       )
         .replace(/\s+/g, ' ')
         .trim();
+      const displayStepNumber =
+        parseInt(cardEl.getAttribute('data-display-step-number') || '', 10) || stepNumber;
+      const isPrepStep = cardEl.getAttribute('data-is-prep-step') === 'true';
       discovered.push({
         slotEl,
         cardEl,
         stepNumber,
-        chemical: cardEl.getAttribute('data-chemical') || `Step ${stepNumber}`,
+        displayStepNumber,
+        isPrepStep,
+        chemical: cardEl.getAttribute('data-chemical') || `Step ${displayStepNumber}`,
         amount: cardEl.getAttribute('data-amount') || '',
         instructions: instructions || undefined,
       });
@@ -871,21 +906,32 @@ export function SimulatedReportPreview({
   useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
-    const prepCard = root.querySelector<HTMLElement>('.cw-dosing-prep-card');
-    const startBtn = root.querySelector<HTMLButtonElement>('.cw-prep-start-btn');
-    if (!prepCard || !startBtn) return;
     const isRunning = Boolean(sandboxSession);
-    if (isRunning) {
-      prepCard.classList.add('cw-prep-detail-open');
+    const launcher = root.querySelector<HTMLElement>('.cw-dosing-launcher');
+    const startBtn = root.querySelector<HTMLButtonElement>('.cw-prep-start-btn');
+    if (launcher && startBtn) {
+      launcher.classList.toggle('cw-session-running', isRunning);
+      startBtn.classList.toggle('is-running', isRunning);
+      startBtn.setAttribute('aria-expanded', String(isRunning));
+      startBtn.textContent = isRunning ? 'Dosing Timer Running' : 'Start Adding Chemicals';
     }
-    prepCard.classList.toggle('cw-session-running', isRunning);
-    startBtn.classList.toggle('is-running', isRunning);
-    startBtn.setAttribute(
-      'aria-expanded',
-      String(prepCard.classList.contains('cw-prep-detail-open'))
-    );
-    startBtn.textContent = isRunning ? 'Dosing Timer Running' : 'Start Adding Chemicals';
-  }, [sandboxSession, sessionSlot]);
+    const chemExpandBtn = root.querySelector<HTMLButtonElement>('.cw-chem-expand-btn');
+    if (chemExpandBtn) {
+      const chemLabel = sandboxExpandChemRanges
+        ? 'Shrink Chemistry Ranges'
+        : 'Expand Chemistry Ranges';
+      chemExpandBtn.setAttribute('aria-expanded', String(sandboxExpandChemRanges));
+      chemExpandBtn.setAttribute('aria-label', chemLabel);
+      chemExpandBtn.setAttribute('title', chemLabel);
+    }
+    const stepsExpandBtn = root.querySelector<HTMLButtonElement>('.cw-steps-expand-btn');
+    if (stepsExpandBtn) {
+      const stepsLabel = sandboxShowSteps ? 'Shrink Dosing Steps' : 'Expand Dosing Steps';
+      stepsExpandBtn.setAttribute('aria-expanded', String(sandboxShowSteps));
+      stepsExpandBtn.setAttribute('aria-label', stepsLabel);
+      stepsExpandBtn.setAttribute('title', stepsLabel);
+    }
+  }, [sandboxSession, sessionSlot, sandboxExpandChemRanges, sandboxShowSteps]);
 
   const handleUpdateSandboxAlertPrefs = useCallback((next: DosingAlertPrefs) => {
     setAlertPrefs(next);
@@ -895,6 +941,18 @@ export function SimulatedReportPreview({
   const handleReportClick = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
+
+      const chemExpandBtn = target?.closest<HTMLButtonElement>('.cw-chem-expand-btn');
+      if (chemExpandBtn) {
+        setSandboxExpandChemRanges((prev) => !prev);
+        return;
+      }
+
+      const stepsExpandBtn = target?.closest<HTMLButtonElement>('.cw-steps-expand-btn');
+      if (stepsExpandBtn) {
+        setSandboxShowSteps((prev) => !prev);
+        return;
+      }
 
       const pencilBtn = target?.closest<HTMLButtonElement>('.cw-admin-edit-pencil');
       if (pencilBtn) {
@@ -908,22 +966,16 @@ export function SimulatedReportPreview({
 
       const prepStartBtn = target?.closest<HTMLButtonElement>('.cw-prep-start-btn');
       if (prepStartBtn) {
-        const card = prepStartBtn.closest('.cw-dosing-prep-card');
-        if (!card) return;
         unlockWebAudio();
         if (enableSandboxCompletion && !sandboxSession) {
-          card.classList.add('cw-prep-detail-open');
-          prepStartBtn.setAttribute('aria-expanded', 'true');
           setSandboxShowSteps(false);
+          setSandboxExpandChemRanges(false);
           setSandboxSession({
             reportKey: `sandbox:${report.generatedAtLabel}`,
             startedAtMs: Date.now(),
             firedTimerIds: [],
             scheduledPushoverIds: [],
           });
-        } else {
-          const isOpen = card.classList.toggle('cw-prep-detail-open');
-          prepStartBtn.setAttribute('aria-expanded', String(isOpen));
         }
         return;
       }
@@ -940,7 +992,7 @@ export function SimulatedReportPreview({
       const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
       if (!btn) return;
       const card = btn.closest(
-        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-launcher, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
       );
       if (!card) return;
       const isOpen = card.classList.toggle('cw-info-open');
@@ -1023,15 +1075,41 @@ export function SimulatedReportPreview({
   const allCompleted =
     stepSlots.length > 0 && stepSlots.every((slot) => Boolean(sandboxCompletions[slot.stepNumber]));
 
-  const effectivePostDoseEvaluation =
-    hidePreMix && postDoseEvaluation?.status === 'pre_mix_unblended' ? null : postDoseEvaluation;
-  const hideStepCards = Boolean(enableSandboxCompletion && sandboxSession && !sandboxShowSteps);
+  const effectivePostDoseEvaluation: PostDoseEvaluation | null | undefined =
+    preMixMode === 'off'
+      ? postDoseEvaluation?.status === 'pre_mix_unblended'
+        ? null
+        : postDoseEvaluation
+      : preMixMode === 'on'
+        ? postDoseEvaluation?.status === 'pre_mix_unblended'
+          ? postDoseEvaluation
+          : SIMULATED_FORCED_PREMIX_EVAL
+        : postDoseEvaluation;
+
+  const isSessionActive = Boolean(enableSandboxCompletion && sandboxSession);
+  const compactStepCards = Boolean(isSessionActive && !sandboxShowSteps);
+  const shrinkChemRanges = Boolean(isSessionActive && !sandboxExpandChemRanges);
+
+  const effectiveWaitTimers = useMemo(
+    () =>
+      waitTimerSlots.map((slot) => ({
+        ...slot,
+        nominalWaitMinutes: slot.waitMinutes,
+        waitMinutes: resolveSimulatedWaitMinutes(slot.waitMinutes, fastWaitMode),
+      })),
+    [waitTimerSlots, fastWaitMode]
+  );
+
+  const effectiveFinalCleanMinutes = useMemo(
+    () => resolveSimulatedWaitMinutes(30, fastWaitMode),
+    [fastWaitMode]
+  );
 
   return (
     <>
       <div
         ref={containerRef}
-        className={`cw-report-wrap${effectiveShowPaused ? '' : ' cw-hide-inactive-bars'}${isAdmin ? ' cw-is-admin' : ''}${hideStepCards ? ' cw-hide-step-cards' : ''}`}
+        className={`cw-report-wrap${effectiveShowPaused ? '' : ' cw-hide-inactive-bars'}${isAdmin ? ' cw-is-admin' : ''}${compactStepCards ? ' cw-compact-step-cards' : ''}${isSessionActive ? ' cw-dosing-session-active' : ''}${shrinkChemRanges ? ' cw-dosing-session-compact-chem' : ''}`}
         onClick={handleReportClick}
         dangerouslySetInnerHTML={markup}
       />
@@ -1073,7 +1151,8 @@ export function SimulatedReportPreview({
             <DosingSessionPanel
               reportKey={`sandbox:${report.generatedAtLabel}`}
               steps={stepSlots}
-              waitTimers={waitTimerSlots}
+              waitTimers={effectiveWaitTimers}
+              finalCleanWaitMinutes={effectiveFinalCleanMinutes}
               completionsByStep={
                 new Map(
                   Object.entries(sandboxCompletions).map(([k, v]) => [Number(k), v])
@@ -1090,6 +1169,7 @@ export function SimulatedReportPreview({
               onEndSession={() => {
                 setSandboxSession(null);
                 setSandboxShowSteps(false);
+                setSandboxExpandChemRanges(false);
               }}
               onUpdateSession={(updater) => setSandboxSession((prev) => updater(prev))}
               onUpdateAlertPrefs={handleUpdateSandboxAlertPrefs}
@@ -1109,18 +1189,20 @@ export function SimulatedReportPreview({
           )
         : null}
       {enableSandboxCompletion &&
-        waitTimerSlots.map((timerSlot) => {
+        effectiveWaitTimers.map((timerSlot) => {
           const prevCompletion = sandboxCompletions[timerSlot.prevStep];
           if (!prevCompletion || isSkippedText(prevCompletion.comment)) return null;
           const nextSlot = stepSlots.find((s) => s.stepNumber === timerSlot.nextStep);
+          const nextDisplay = nextSlot ? (nextSlot.displayStepNumber ?? nextSlot.stepNumber) : timerSlot.nextStep;
           const nextStepLabel = nextSlot
-            ? `Step ${nextSlot.stepNumber}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
-            : `Step ${timerSlot.nextStep}`;
+            ? `Step ${nextDisplay}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
+            : `Step ${nextDisplay}`;
           return createPortal(
             <WaitCountdownBadge
               key={`sandbox-wait-${report.generatedAtLabel}-${timerSlot.prevStep}-${timerSlot.nextStep}`}
               prevCompletedAtISO={prevCompletion.completedAtISO}
               waitMinutes={timerSlot.waitMinutes}
+              nominalWaitMinutes={timerSlot.nominalWaitMinutes}
               severity={timerSlot.severity}
               nextAlreadyCompleted={Boolean(sandboxCompletions[timerSlot.nextStep])}
               nextStepLabel={nextStepLabel}
@@ -1291,24 +1373,35 @@ export function ReportSimulatorCard({
   onOpenSendEmail,
   flowHistoryPoints,
   hiddenLogRowKeys,
-  hidePreMix,
-  onToggleHidePreMix,
+  preMixMode,
+  onChangePreMixMode,
+  fastWaitMode,
+  onChangeFastWaitMode,
 }: ReportSimulatorCardProps) {
   const [inputs, setInputs] = useState<WaterGuruSimInputs>(() => ({
     ...LOW_WATERGURU_PRESET,
   }));
   const [valuePreset, setValuePreset] = useState<SimulatorValuePreset>('low');
-  const [localHidePreMix, setLocalHidePreMix] = useState<boolean>(false);
-  const effectiveHidePreMix = typeof hidePreMix === 'boolean' ? hidePreMix : localHidePreMix;
-  const handleToggleHidePreMix = (checked: boolean) => {
-    if (onToggleHidePreMix) {
-      onToggleHidePreMix(checked);
+  const [localPreMixMode, setLocalPreMixMode] = useState<SimulatorTriStateMode>('auto');
+  const [localFastWaitMode, setLocalFastWaitMode] = useState<SimulatorFastWaitMode>('all');
+  const effectivePreMixMode = preMixMode ?? localPreMixMode;
+  const effectiveFastWaitMode = fastWaitMode ?? localFastWaitMode;
+  const handleChangePreMixMode = (nextMode: SimulatorTriStateMode) => {
+    if (onChangePreMixMode) {
+      onChangePreMixMode(nextMode);
     } else {
-      setLocalHidePreMix(checked);
+      setLocalPreMixMode(nextMode);
+    }
+  };
+  const handleChangeFastWaitMode = (nextMode: SimulatorFastWaitMode) => {
+    if (onChangeFastWaitMode) {
+      onChangeFastWaitMode(nextMode);
+    } else {
+      setLocalFastWaitMode(nextMode);
     }
   };
   const [openInfoTip, setOpenInfoTip] = useState<
-    'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | 'hidePreMix' | null
+    'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | 'preMix' | 'fastWait' | null
   >(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -1646,34 +1739,80 @@ export function ReportSimulatorCard({
               )}
             </div>
 
-            <div className="cw-sim-checkbox-group" data-info-tip="hidePreMix">
-              <label className="cw-sim-flag-label cw-sim-premix-toggle">
-                <input
-                  type="checkbox"
-                  checked={effectiveHidePreMix}
-                  onChange={(e) => handleToggleHidePreMix(e.target.checked)}
-                />
-                <span>Hide PRE-MIX / UNBLENDED</span>
+            <div className="cw-sim-checkbox-group" data-info-tip="preMix">
+              <label className="cw-sim-inline-select">
+                <span>PRE-MIX / UNBLENDED:</span>
+                <select
+                  aria-label="PRE-MIX / UNBLENDED banner mode"
+                  value={effectivePreMixMode}
+                  onChange={(e) =>
+                    handleChangePreMixMode(e.target.value as SimulatorTriStateMode)
+                  }
+                >
+                  <option value="auto">Auto</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
               </label>
               <button
                 type="button"
-                className={`cw-card-info-btn${openInfoTip === 'hidePreMix' ? ' is-open' : ''}`}
-                aria-label="About Hide PRE-MIX / UNBLENDED option"
-                aria-expanded={openInfoTip === 'hidePreMix'}
-                title="Hides the PRE-MIX / UNBLENDED mixing-window banner on simulated previews and when sent to the Dosing page."
+                className={`cw-card-info-btn${openInfoTip === 'preMix' ? ' is-open' : ''}`}
+                aria-label="About PRE-MIX / UNBLENDED mode"
+                aria-expanded={openInfoTip === 'preMix'}
+                title="Auto displays PRE-MIX / UNBLENDED only when a recent evening dose has not completed overnight blending. On forces the banner visible; Off hides it."
                 onClick={() =>
-                  setOpenInfoTip((prev) => (prev === 'hidePreMix' ? null : 'hidePreMix'))
+                  setOpenInfoTip((prev) => (prev === 'preMix' ? null : 'preMix'))
                 }
               >
                 i
               </button>
-              {openInfoTip === 'hidePreMix' && (
+              {openInfoTip === 'preMix' && (
                 <span
                   className="cw-sim-info-popover cw-sim-info-popover-wide cw-sim-info-popover-right"
                   role="note"
                 >
-                  Hides the PRE-MIX / UNBLENDED mixing-window warning banner on simulated previews
-                  and when sent to the Dosing page.
+                  Auto displays PRE-MIX / UNBLENDED only when a recent evening dose has not
+                  completed overnight blending. On forces the banner visible for testing; Off hides
+                  it.
+                </span>
+              )}
+            </div>
+
+            <div className="cw-sim-checkbox-group" data-info-tip="fastWait">
+              <label className="cw-sim-inline-select">
+                <span>5-Sec Wait:</span>
+                <select
+                  aria-label="5 second simulated wait mode"
+                  value={effectiveFastWaitMode}
+                  onChange={(e) =>
+                    handleChangeFastWaitMode(e.target.value as SimulatorFastWaitMode)
+                  }
+                >
+                  <option value="all">All</option>
+                  <option value="thirty_min_only">30 Min Only</option>
+                  <option value="auto">Auto</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`cw-card-info-btn${openInfoTip === 'fastWait' ? ' is-open' : ''}`}
+                aria-label="About 5-Sec Wait mode"
+                aria-expanded={openInfoTip === 'fastWait'}
+                title="All shortens every simulated wait timer (including 4-hour waits and final Cleaning Mode) to 5 seconds. 30 Min Only shortens 30-minute waits while keeping 4-hour waits full length. Auto uses real wait durations."
+                onClick={() =>
+                  setOpenInfoTip((prev) => (prev === 'fastWait' ? null : 'fastWait'))
+                }
+              >
+                i
+              </button>
+              {openInfoTip === 'fastWait' && (
+                <span
+                  className="cw-sim-info-popover cw-sim-info-popover-wide cw-sim-info-popover-right"
+                  role="note"
+                >
+                  <strong>All</strong> (default) shortens every simulated wait timer to 5 seconds
+                  for fast testing. <strong>30 Min Only</strong> shortens 30-min timers while
+                  keeping 4-hr waits full length. <strong>Auto</strong> uses real durations.
                 </span>
               )}
             </div>
@@ -1780,7 +1919,8 @@ export function ReportSimulatorCard({
             report={livePreviewCalc}
             poolName={poolName}
             enableSandboxCompletion
-            hidePreMix={effectiveHidePreMix}
+            preMixMode={effectivePreMixMode}
+            fastWaitMode={effectiveFastWaitMode}
             showAllCardDetails={showAllCardDetails}
             onToggleShowAllCardDetails={onToggleShowAllCardDetails}
             flowHistoryPoints={flowHistoryPoints}

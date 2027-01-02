@@ -4,7 +4,7 @@ import {
   type AuthCredential,
   type DoseCompletionRecord,
 } from '../services/reorderApi';
-import type { DosingWaitSeverity } from '../utils/dosingWait';
+import { classifyChemical, type DosingWaitSeverity } from '../utils/dosingWait';
 import {
   buildAppleShortcutUrl,
   downloadCalendarAlarmIcs,
@@ -26,6 +26,7 @@ export interface SessionWaitTimerSpec {
   prevStep: number;
   nextStep: number;
   waitMinutes: number;
+  nominalWaitMinutes?: number;
   severity: DosingWaitSeverity;
 }
 
@@ -40,6 +41,7 @@ interface DosingSessionPanelProps {
   editorName?: string;
   isBusy?: boolean;
   isSandbox?: boolean;
+  finalCleanWaitMinutes?: number;
   isStepsHidden?: boolean;
   onToggleShowSteps?: () => void;
   onEndSession: () => void;
@@ -53,9 +55,23 @@ interface DosingSessionPanelProps {
 
 const FINAL_CLEAN_WAIT_MINUTES = 30;
 
+function getDisplayStepNum(step: ParsedDosingStep): number {
+  return step.displayStepNumber ?? step.stepNumber;
+}
+
+function isNonChemicalStep(step: ParsedDosingStep): boolean {
+  return Boolean(step.isPrepStep) || classifyChemical(step.chemical) === 'non_chemical';
+}
+
+function resolveDisplayStepNum(stepNumber: number, steps: ParsedDosingStep[]): number {
+  const found = steps.find((s) => s.stepNumber === stepNumber);
+  return found ? getDisplayStepNum(found) : stepNumber;
+}
+
 function formatStepSummary(step: ParsedDosingStep): string {
+  const displayNum = getDisplayStepNum(step);
   const parts = [step.chemical, step.amount].filter(Boolean);
-  return parts.length > 0 ? `Step ${step.stepNumber}: ${parts.join(' — ')}` : `Step ${step.stepNumber}`;
+  return parts.length > 0 ? `Step ${displayNum}: ${parts.join(' — ')}` : `Step ${displayNum}`;
 }
 
 function formatWaitDurationTag(waitMinutes: number): string {
@@ -74,14 +90,15 @@ export function computeActiveWaitTimer(
   steps: ParsedDosingStep[],
   waitTimers: SessionWaitTimerSpec[],
   completionsByStep: Map<number, DoseCompletionRecord>,
-  session: ActiveDosingSession | null
+  session: ActiveDosingSession | null,
+  finalCleanWaitMinutes: number = FINAL_CLEAN_WAIT_MINUTES
 ): {
   activeTimer: ActiveWaitTimerInfo | null;
   nextPendingStep: ParsedDosingStep | null;
   completedCount: number;
   allStepsDone: boolean;
 } {
-  const sortedSteps = [...steps].sort((a, b) => a.stepNumber - b.stepNumber);
+  const sortedSteps = [...steps].sort((a, b) => getDisplayStepNum(a) - getDisplayStepNum(b));
   const completedCount = sortedSteps.filter((s) => completionsByStep.has(s.stepNumber)).length;
   const nextPendingStep = sortedSteps.find((s) => !completionsByStep.has(s.stepNumber)) ?? null;
   const allStepsDone = sortedSteps.length > 0 && !nextPendingStep;
@@ -104,6 +121,8 @@ export function computeActiveWaitTimer(
       const readyAtMs = startedAtMs + spec.waitMinutes * 60000;
       const readyAtLabel = formatPoolTimeOnly(readyAtMs) || 'soon';
       const nextLabel = formatStepSummary(nextPendingStep);
+      const prevDisplay = resolveDisplayStepNum(spec.prevStep, sortedSteps);
+      const nextDisplay = getDisplayStepNum(nextPendingStep);
       return {
         activeTimer: {
           id: timerId,
@@ -111,10 +130,11 @@ export function computeActiveWaitTimer(
           prevStep: spec.prevStep,
           nextStep: spec.nextStep,
           waitMinutes: spec.waitMinutes,
+          nominalWaitMinutes: spec.nominalWaitMinutes ?? spec.waitMinutes,
           startedAtMs,
           readyAtMs,
           readyAtLabel,
-          title: `Wait after Step ${spec.prevStep} before Step ${spec.nextStep}`,
+          title: `Wait after Step ${prevDisplay} before Step ${nextDisplay}`,
           nextActionLabel: nextLabel,
           severity: spec.severity,
         },
@@ -124,50 +144,58 @@ export function computeActiveWaitTimer(
       };
     }
 
-    // Fallback: if an earlier step was completed (and another step was skipped in between),
-    // still enforce the latest non-skipped step's wait spec if one exists.
-    const completedBeforeNext = sortedSteps
-      .filter((s) => s.stepNumber < nextPendingStep.stepNumber)
-      .reverse();
-    for (const prevStep of completedBeforeNext) {
-      const prevRec = completionsByStep.get(prevStep.stepNumber);
-      if (!prevRec || isSkippedText(prevRec.comment)) continue;
-      const matchingSpec = waitTimers.find((w) => w.prevStep === prevStep.stepNumber);
-      const waitMinutes = matchingSpec?.waitMinutes ?? 30;
-      const severity: DosingWaitSeverity = matchingSpec?.severity ?? 'standard';
-      const startedAtMs = Date.parse(prevRec.completedAtISO);
-      if (!Number.isFinite(startedAtMs)) continue;
-      const timerId = `inter:${prevStep.stepNumber}->${nextPendingStep.stepNumber}:${startedAtMs}`;
-      if (skippedTimerIds.includes(timerId)) continue;
-      const readyAtMs = startedAtMs + waitMinutes * 60000;
-      const readyAtLabel = formatPoolTimeOnly(readyAtMs) || 'soon';
-      const nextLabel = formatStepSummary(nextPendingStep);
-      return {
-        activeTimer: {
-          id: timerId,
-          kind: 'inter_step',
-          prevStep: prevStep.stepNumber,
-          nextStep: nextPendingStep.stepNumber,
-          waitMinutes,
-          startedAtMs,
-          readyAtMs,
-          readyAtLabel,
-          title: `Wait after Step ${prevStep.stepNumber} before Step ${nextPendingStep.stepNumber}`,
-          nextActionLabel: nextLabel,
-          severity,
-        },
-        nextPendingStep,
-        completedCount,
-        allStepsDone: false,
-      };
+    // Fallback: if an earlier chemical step was completed (and another step was skipped in between),
+    // still enforce the latest non-skipped chemical step's wait spec if one exists.
+    if (!isNonChemicalStep(nextPendingStep)) {
+      const nextDisplayOrder = getDisplayStepNum(nextPendingStep);
+      const completedBeforeNext = sortedSteps
+        .filter((s) => !isNonChemicalStep(s) && getDisplayStepNum(s) < nextDisplayOrder)
+        .reverse();
+      for (const prevStep of completedBeforeNext) {
+        const prevRec = completionsByStep.get(prevStep.stepNumber);
+        if (!prevRec || isSkippedText(prevRec.comment)) continue;
+        const matchingSpec = waitTimers.find((w) => w.prevStep === prevStep.stepNumber);
+        const waitMinutes = matchingSpec?.waitMinutes ?? 30;
+        const nominalWaitMinutes = matchingSpec?.nominalWaitMinutes ?? waitMinutes;
+        const severity: DosingWaitSeverity = matchingSpec?.severity ?? 'standard';
+        const startedAtMs = Date.parse(prevRec.completedAtISO);
+        if (!Number.isFinite(startedAtMs)) continue;
+        const timerId = `inter:${prevStep.stepNumber}->${nextPendingStep.stepNumber}:${startedAtMs}`;
+        if (skippedTimerIds.includes(timerId)) continue;
+        const readyAtMs = startedAtMs + waitMinutes * 60000;
+        const readyAtLabel = formatPoolTimeOnly(readyAtMs) || 'soon';
+        const nextLabel = formatStepSummary(nextPendingStep);
+        const prevDisplay = getDisplayStepNum(prevStep);
+        const nextDisplay = getDisplayStepNum(nextPendingStep);
+        return {
+          activeTimer: {
+            id: timerId,
+            kind: 'inter_step',
+            prevStep: prevStep.stepNumber,
+            nextStep: nextPendingStep.stepNumber,
+            waitMinutes,
+            nominalWaitMinutes,
+            startedAtMs,
+            readyAtMs,
+            readyAtLabel,
+            title: `Wait after Step ${prevDisplay} before Step ${nextDisplay}`,
+            nextActionLabel: nextLabel,
+            severity,
+          },
+          nextPendingStep,
+          completedCount,
+          allStepsDone: false,
+        };
+      }
     }
   }
 
-  // 2. If all steps are done and session is active, run the 30-min final Cleaning Mode circulation timer
+  // 2. If all steps are done and session is active, run the final Cleaning Mode circulation timer
   if (allStepsDone && session && !session.finalCleanDismissed) {
     let latestAddedMs = 0;
     let latestStepNum = 0;
     for (const s of sortedSteps) {
+      if (isNonChemicalStep(s)) continue;
       const rec = completionsByStep.get(s.stepNumber);
       if (!rec || isSkippedText(rec.comment)) continue;
       const ts = Date.parse(rec.completedAtISO);
@@ -177,7 +205,7 @@ export function computeActiveWaitTimer(
       }
     }
     if (latestAddedMs > 0) {
-      const readyAtMs = latestAddedMs + FINAL_CLEAN_WAIT_MINUTES * 60000;
+      const readyAtMs = latestAddedMs + finalCleanWaitMinutes * 60000;
       const readyAtLabel = formatPoolTimeOnly(readyAtMs) || 'soon';
       return {
         activeTimer: {
@@ -185,11 +213,15 @@ export function computeActiveWaitTimer(
           kind: 'final_clean',
           prevStep: latestStepNum,
           nextStep: null,
-          waitMinutes: FINAL_CLEAN_WAIT_MINUTES,
+          waitMinutes: finalCleanWaitMinutes,
+          nominalWaitMinutes: FINAL_CLEAN_WAIT_MINUTES,
           startedAtMs: latestAddedMs,
           readyAtMs,
           readyAtLabel,
-          title: 'Final Cleaning Mode Circulation (30 min)',
+          title:
+            finalCleanWaitMinutes < 1
+              ? 'Final Cleaning Mode Circulation (5 sec sim)'
+              : 'Final Cleaning Mode Circulation (30 min)',
           nextActionLabel: 'Exit Cleaning Mode & return pump to normal schedule',
           severity: 'standard',
         },
@@ -219,8 +251,7 @@ export function DosingSessionPanel({
   editorName,
   isBusy = false,
   isSandbox = false,
-  isStepsHidden = true,
-  onToggleShowSteps,
+  finalCleanWaitMinutes = FINAL_CLEAN_WAIT_MINUTES,
   onEndSession,
   onUpdateSession,
   onUpdateAlertPrefs,
@@ -244,16 +275,24 @@ export function DosingSessionPanel({
   const autoSchedulingRef = useRef<Set<string>>(new Set());
 
   const { activeTimer, nextPendingStep, completedCount, allStepsDone } = useMemo(
-    () => computeActiveWaitTimer(steps, waitTimers, completionsByStep, session),
-    [steps, waitTimers, completionsByStep, session]
+    () =>
+      computeActiveWaitTimer(
+        steps,
+        waitTimers,
+        completionsByStep,
+        session,
+        finalCleanWaitMinutes
+      ),
+    [steps, waitTimers, completionsByStep, session, finalCleanWaitMinutes]
   );
 
   const stepAfterNextPending = useMemo(() => {
     if (!nextPendingStep) return null;
-    const sorted = [...steps].sort((a, b) => a.stepNumber - b.stepNumber);
+    const sorted = [...steps].sort((a, b) => getDisplayStepNum(a) - getDisplayStepNum(b));
+    const currentDisplay = getDisplayStepNum(nextPendingStep);
     return (
       sorted.find(
-        (s) => s.stepNumber > nextPendingStep.stepNumber && !completionsByStep.has(s.stepNumber)
+        (s) => getDisplayStepNum(s) > currentDisplay && !completionsByStep.has(s.stepNumber)
       ) ?? null
     );
   }, [steps, nextPendingStep, completionsByStep]);
@@ -307,10 +346,12 @@ export function DosingSessionPanel({
       playTimerChime();
     }
     if (alertPrefs.browserNotifyEnabled) {
+      const nextDisplay =
+        activeTimer.nextStep != null ? resolveDisplayStepNum(activeTimer.nextStep, steps) : null;
       const title =
         activeTimer.kind === 'final_clean'
           ? 'ClearWater: Cleaning Mode Complete'
-          : `ClearWater: Ready for Step ${activeTimer.nextStep}`;
+          : `ClearWater: Ready for Step ${nextDisplay ?? activeTimer.nextStep}`;
       fireBrowserNotification(title, activeTimer.nextActionLabel);
     }
   }, [
@@ -320,6 +361,7 @@ export function DosingSessionPanel({
     nowMs,
     onUpdateSession,
     session,
+    steps,
   ]);
 
   // Automatically schedule a Pushover alert via Google Apps Script when a new wait timer begins
@@ -334,10 +376,12 @@ export function DosingSessionPanel({
     autoSchedulingRef.current.add(activeTimer.id);
     const timerId = activeTimer.id;
     const delayMinutes = Math.max(1, Math.ceil(remainingMs / 60000));
+    const nextDisplay =
+      activeTimer.nextStep != null ? resolveDisplayStepNum(activeTimer.nextStep, steps) : null;
     const title =
       activeTimer.kind === 'final_clean'
         ? 'ClearWater: 30-Min Cleaning Mode Complete'
-        : `ClearWater: Safe to Add Step ${activeTimer.nextStep}`;
+        : `ClearWater: Safe to Add Step ${nextDisplay ?? activeTimer.nextStep}`;
     const message =
       activeTimer.kind === 'final_clean'
         ? `Final circulation wait is complete (${activeTimer.readyAtLabel} PT). You can exit Cleaning Mode.`
@@ -407,33 +451,41 @@ export function DosingSessionPanel({
 
   const remainingMs = activeTimer ? Math.max(0, activeTimer.readyAtMs - nowMs) : 0;
   const isTimerReady = Boolean(activeTimer && remainingMs <= 0);
+  const nominalActiveWaitMinutes = activeTimer
+    ? activeTimer.nominalWaitMinutes ?? activeTimer.waitMinutes
+    : 30;
   const isNonStandardWait = Boolean(
-    activeTimer && activeTimer.kind === 'inter_step' && activeTimer.waitMinutes !== 30
+    activeTimer && activeTimer.kind === 'inter_step' && nominalActiveWaitMinutes !== 30
   );
-  const totalTimerMs = activeTimer ? Math.max(60000, activeTimer.waitMinutes * 60000) : 1;
+  const isSimFastWaitActive = Boolean(
+    activeTimer && activeTimer.waitMinutes < 1 && nominalActiveWaitMinutes >= 1
+  );
+  const totalTimerMs = activeTimer ? Math.max(1000, activeTimer.waitMinutes * 60000) : 1;
   const progressPct = activeTimer
     ? Math.min(100, Math.max(0, ((totalTimerMs - remainingMs) / totalTimerMs) * 100))
     : 0;
 
-  // Compute overall Dosing Timer countdown & end time across remaining waits + final 30-min Cleaning Mode
-  const sortedAllSteps = [...steps].sort((a, b) => a.stepNumber - b.stepNumber);
+  // Compute overall Dosing Timer countdown & end time across remaining chemical waits + final Cleaning Mode
+  const sortedAllSteps = [...steps].sort((a, b) => getDisplayStepNum(a) - getDisplayStepNum(b));
   const pendingSteps = sortedAllSteps.filter((s) => !completionsByStep.has(s.stepNumber));
+  const pendingChemicalSteps = pendingSteps.filter((s) => !isNonChemicalStep(s));
   let futureInterStepMinutes = 0;
-  for (let i = 0; i < pendingSteps.length - 1; i += 1) {
-    const fromNum = pendingSteps[i].stepNumber;
-    const toNum = pendingSteps[i + 1].stepNumber;
+  for (let i = 0; i < pendingChemicalSteps.length - 1; i += 1) {
+    const fromNum = pendingChemicalSteps[i].stepNumber;
+    const toNum = pendingChemicalSteps[i + 1].stepNumber;
     const exactWait = waitTimers.find((w) => w.prevStep === fromNum && w.nextStep === toNum);
     const fallbackWait = waitTimers.find((w) => w.prevStep === fromNum);
     futureInterStepMinutes += exactWait?.waitMinutes ?? fallbackWait?.waitMinutes ?? 30;
   }
   const hasAnyAddedOrPendingDose =
-    pendingSteps.length > 0 ||
+    pendingChemicalSteps.length > 0 ||
     sortedAllSteps.some((s) => {
+      if (isNonChemicalStep(s)) return false;
       const rec = completionsByStep.get(s.stepNumber);
       return Boolean(rec && !isSkippedText(rec.comment));
     });
   const finalCleanMinutes =
-    !session.finalCleanDismissed && hasAnyAddedOrPendingDose ? FINAL_CLEAN_WAIT_MINUTES : 0;
+    !session.finalCleanDismissed && hasAnyAddedOrPendingDose ? finalCleanWaitMinutes : 0;
 
   let dosingTimerRemainingMs = 0;
   let dosingTimerEndMs = nowMs;
@@ -509,10 +561,12 @@ export function DosingSessionPanel({
       message: 'Scheduling Pushover iPhone alert...',
     });
 
+    const nextDisplayStep =
+      activeTimer.nextStep != null ? resolveDisplayStepNum(activeTimer.nextStep, steps) : null;
     const title =
       activeTimer.kind === 'final_clean'
         ? 'ClearWater: 30-Min Cleaning Mode Complete'
-        : `ClearWater: Safe to Add Step ${activeTimer.nextStep}`;
+        : `ClearWater: Safe to Add Step ${nextDisplayStep ?? activeTimer.nextStep}`;
     const message =
       activeTimer.kind === 'final_clean'
         ? `Final circulation wait is complete (${activeTimer.readyAtLabel} PT). You can exit Cleaning Mode.`
@@ -612,21 +666,6 @@ export function DosingSessionPanel({
           </span>
         </div>
         <div className="cw-session-header-actions">
-          {onToggleShowSteps && (
-            <button
-              type="button"
-              className="cw-session-ghost-btn"
-              aria-pressed={!isStepsHidden}
-              onClick={onToggleShowSteps}
-              title={
-                isStepsHidden
-                  ? 'Show all individual dosing step cards below'
-                  : 'Hide individual dosing step cards to simplify the page'
-              }
-            >
-              {isStepsHidden ? 'Show Steps' : 'Hide Steps'}
-            </button>
-          )}
           <button
             type="button"
             className="cw-session-ghost-btn"
@@ -676,8 +715,11 @@ export function DosingSessionPanel({
                 </span>
                 {!isTimerReady && isNonStandardWait && (
                   <span className="cw-session-wait-alert-badge">
-                    {formatWaitDurationTag(activeTimer.waitMinutes)}
+                    {formatWaitDurationTag(nominalActiveWaitMinutes)}
                   </span>
+                )}
+                {!isTimerReady && isSimFastWaitActive && (
+                  <span className="cw-session-sim-fast-badge">5s SIM</span>
                 )}
               </div>
               <div className="cw-session-timer-next">{activeTimer.nextActionLabel}</div>
@@ -764,12 +806,20 @@ export function DosingSessionPanel({
                 title={
                   activeTimer.kind === 'final_clean'
                     ? 'Dismiss the 30-minute final Cleaning Mode countdown'
-                    : `Skip remaining wait countdown and advance directly to Step ${activeTimer.nextStep}`
+                    : `Skip remaining wait countdown and advance directly to Step ${
+                        activeTimer.nextStep != null
+                          ? resolveDisplayStepNum(activeTimer.nextStep, steps)
+                          : ''
+                      }`
                 }
               >
                 {activeTimer.kind === 'final_clean'
                   ? 'Skip Wait & Finish'
-                  : `Skip to Step ${activeTimer.nextStep} →`}
+                  : `Skip to Step ${
+                      activeTimer.nextStep != null
+                        ? resolveDisplayStepNum(activeTimer.nextStep, steps)
+                        : ''
+                    } →`}
               </button>
             </div>
           ) : (
@@ -820,8 +870,8 @@ export function DosingSessionPanel({
                   }}
                 >
                   {stepAfterNextPending
-                    ? `Skip to Step ${stepAfterNextPending.stepNumber} →`
-                    : `Skip Step ${nextPendingStep.stepNumber}`}
+                    ? `Skip to Step ${getDisplayStepNum(stepAfterNextPending)} →`
+                    : `Skip Step ${getDisplayStepNum(nextPendingStep)}`}
                 </button>
               )}
               {activeTimer.kind === 'final_clean' && (
@@ -856,7 +906,7 @@ export function DosingSessionPanel({
             nextPendingStep.instructions && (
               <div className="cw-session-instructions-box" role="region" aria-label="Step dosing instructions">
                 <div className="cw-session-instructions-label">
-                  Step {nextPendingStep.stepNumber} Instructions
+                  Step {getDisplayStepNum(nextPendingStep)} Instructions
                 </div>
                 <p>{nextPendingStep.instructions}</p>
               </div>
@@ -877,10 +927,12 @@ export function DosingSessionPanel({
             <div className="cw-session-next-copy">
               <span className="cw-session-next-kicker">READY NOW</span>
               <strong>{formatStepSummary(nextPendingStep)}</strong>
-              <span className="cw-session-next-hint">
-                Add this step while in Cleaning Mode, then select Mark Complete to start the next
-                wait timer automatically.
-              </span>
+              {!isNonChemicalStep(nextPendingStep) && (
+                <span className="cw-session-next-hint">
+                  Add this chemical while in Cleaning Mode, then select Mark Complete to start the
+                  next wait timer automatically.
+                </span>
+              )}
             </div>
             <div className="cw-session-next-actions">
               {nextPendingStep.instructions && (
@@ -923,8 +975,8 @@ export function DosingSessionPanel({
                   }}
                 >
                   {stepAfterNextPending
-                    ? `Skip to Step ${stepAfterNextPending.stepNumber} →`
-                    : `Skip Step ${nextPendingStep.stepNumber}`}
+                    ? `Skip to Step ${getDisplayStepNum(stepAfterNextPending)} →`
+                    : `Skip Step ${getDisplayStepNum(nextPendingStep)}`}
                 </button>
               )}
             </div>
@@ -932,7 +984,7 @@ export function DosingSessionPanel({
           {isNextStepInstructionsOpen && nextPendingStep.instructions && (
             <div className="cw-session-instructions-box" role="region" aria-label="Step dosing instructions">
               <div className="cw-session-instructions-label">
-                Step {nextPendingStep.stepNumber} Instructions
+                Step {getDisplayStepNum(nextPendingStep)} Instructions
               </div>
               <p>{nextPendingStep.instructions}</p>
             </div>
