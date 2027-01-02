@@ -286,17 +286,6 @@ export function DosingSessionPanel({
     [steps, waitTimers, completionsByStep, session, finalCleanWaitMinutes]
   );
 
-  const stepAfterNextPending = useMemo(() => {
-    if (!nextPendingStep) return null;
-    const sorted = [...steps].sort((a, b) => getDisplayStepNum(a) - getDisplayStepNum(b));
-    const currentDisplay = getDisplayStepNum(nextPendingStep);
-    return (
-      sorted.find(
-        (s) => getDisplayStepNum(s) > currentDisplay && !completionsByStep.has(s.stepNumber)
-      ) ?? null
-    );
-  }, [steps, nextPendingStep, completionsByStep]);
-
   const handleSkipActiveWait = () => {
     if (!activeTimer) return;
     if (activeTimer.kind === 'final_clean') {
@@ -824,13 +813,7 @@ export function DosingSessionPanel({
                       }`
                 }
               >
-                {activeTimer.kind === 'final_clean'
-                  ? 'Skip Wait & Finish'
-                  : `Skip to Step ${
-                      activeTimer.nextStep != null
-                        ? resolveDisplayStepNum(activeTimer.nextStep, steps)
-                        : ''
-                    } →`}
+                {activeTimer.kind === 'final_clean' ? 'Skip Wait & Finish' : 'Skip Step'}
               </button>
             </div>
           ) : (
@@ -854,36 +837,36 @@ export function DosingSessionPanel({
                   </button>
                 )}
               {activeTimer.kind === 'inter_step' && nextPendingStep && (
-                <button
-                  type="button"
-                  className={`cw-session-alert-btn is-ready-cta${
-                    !onQuickCompleteStep ? ' is-guest-disabled' : ''
-                  }`}
-                  disabled={isBusy || !onQuickCompleteStep}
-                  title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
-                  onClick={() => {
-                    if (!onQuickCompleteStep) return;
-                    unlockWebAudio();
-                    void onQuickCompleteStep(nextPendingStep);
-                  }}
-                >
-                  {isBusy ? 'Saving...' : 'Mark Complete'}
-                </button>
-              )}
-              {activeTimer.kind === 'inter_step' && nextPendingStep && onQuickSkipStep && (
-                <button
-                  type="button"
-                  className="cw-session-alert-btn is-skip"
-                  disabled={isBusy}
-                  onClick={() => {
-                    unlockWebAudio();
-                    void onQuickSkipStep(nextPendingStep);
-                  }}
-                >
-                  {stepAfterNextPending
-                    ? `Skip to Step ${getDisplayStepNum(stepAfterNextPending)} →`
-                    : `Skip Step ${getDisplayStepNum(nextPendingStep)}`}
-                </button>
+                <div className="cw-session-primary-action-pair">
+                  <button
+                    type="button"
+                    className={`cw-session-alert-btn is-ready-cta${
+                      !onQuickCompleteStep ? ' is-guest-disabled' : ''
+                    }`}
+                    disabled={isBusy || !onQuickCompleteStep}
+                    title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
+                    onClick={() => {
+                      if (!onQuickCompleteStep) return;
+                      unlockWebAudio();
+                      void onQuickCompleteStep(nextPendingStep);
+                    }}
+                  >
+                    {isBusy ? 'Saving...' : 'Mark Complete'}
+                  </button>
+                  {onQuickSkipStep && (
+                    <button
+                      type="button"
+                      className="cw-session-alert-btn is-skip"
+                      disabled={isBusy}
+                      onClick={() => {
+                        unlockWebAudio();
+                        void onQuickSkipStep(nextPendingStep);
+                      }}
+                    >
+                      Skip Step
+                    </button>
+                  )}
+                </div>
               )}
               {activeTimer.kind === 'final_clean' && (
                 <button
@@ -897,15 +880,6 @@ export function DosingSessionPanel({
                   }}
                 >
                   Done — Finish Dosing Session
-                </button>
-              )}
-              {alertPrefs.browserSoundEnabled && (
-                <button
-                  type="button"
-                  className="cw-session-alert-btn"
-                  onClick={() => playTimerChime()}
-                >
-                  Replay Chime
                 </button>
               )}
             </div>
@@ -960,36 +934,36 @@ export function DosingSessionPanel({
                   Instructions
                 </button>
               )}
-              <button
-                type="button"
-                className={`cw-session-quick-done-btn${
-                  !onQuickCompleteStep ? ' is-guest-disabled' : ''
-                }`}
-                disabled={isBusy || !onQuickCompleteStep}
-                title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
-                onClick={() => {
-                  if (!onQuickCompleteStep) return;
-                  unlockWebAudio();
-                  void onQuickCompleteStep(nextPendingStep);
-                }}
-              >
-                {isBusy ? 'Saving...' : 'Mark Complete'}
-              </button>
-              {onQuickSkipStep && !isNonChemicalStep(nextPendingStep) && (
+              <div className="cw-session-primary-action-pair">
                 <button
                   type="button"
-                  className="cw-session-skip-btn"
-                  disabled={isBusy}
+                  className={`cw-session-quick-done-btn${
+                    !onQuickCompleteStep ? ' is-guest-disabled' : ''
+                  }`}
+                  disabled={isBusy || !onQuickCompleteStep}
+                  title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
                   onClick={() => {
+                    if (!onQuickCompleteStep) return;
                     unlockWebAudio();
-                    void onQuickSkipStep(nextPendingStep);
+                    void onQuickCompleteStep(nextPendingStep);
                   }}
                 >
-                  {stepAfterNextPending
-                    ? `Skip to Step ${getDisplayStepNum(stepAfterNextPending)} →`
-                    : `Skip Step ${getDisplayStepNum(nextPendingStep)}`}
+                  {isBusy ? 'Saving...' : 'Mark Complete'}
                 </button>
-              )}
+                {onQuickSkipStep && !isNonChemicalStep(nextPendingStep) && (
+                  <button
+                    type="button"
+                    className="cw-session-skip-btn"
+                    disabled={isBusy}
+                    onClick={() => {
+                      unlockWebAudio();
+                      void onQuickSkipStep(nextPendingStep);
+                    }}
+                  >
+                    Skip Step
+                  </button>
+                )}
+              </div>
             </div>
           </div>
           {isNextStepInstructionsOpen && nextPendingStep.instructions && (
