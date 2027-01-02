@@ -55,7 +55,12 @@ import {
 import { EquipmentRosterSection } from './components/EquipmentRosterSection';
 import { HelpSection } from './components/HelpSection';
 import { getLogRowKey, LoggerSheetSection } from './components/LoggerSheetSection';
-import { ContentEditModal, PasscodeModal } from './components/PortalModals';
+import {
+  AdminPasswordConfirmModal,
+  ContentEditModal,
+  ManageVersionModal,
+  PasscodeModal,
+} from './components/PortalModals';
 import { QuickReorderSection } from './components/QuickReorderSection';
 import {
   SimulatedReportPreview,
@@ -69,10 +74,12 @@ import {
 } from './components/SeasonalMaintenanceSection';
 import {
   APP_VERSION_OVERRIDE_KEY,
-  BUILD_APP_VERSION,
-  bumpSemver,
-  normalizeSemver,
+  fetchStaticAppVersion,
+  loadLocalAppVersion,
+  normalizeVersionString,
   resolveEffectiveAppVersion,
+  saveLocalAppVersion,
+  type VersionJsonPayload,
 } from './utils/appVersion';
 import { isSkippedText } from './utils/skippedStatus';
 import {
@@ -81,6 +88,7 @@ import {
   parsePastReportOverride,
   type PastReportOverride,
 } from './utils/pastReports';
+import { buildSandboxMissingYearData } from './utils/sandboxSampleData';
 import { TestPageSection } from './components/TestPageSection';
 import {
   isAuthFailureError,
@@ -662,6 +670,7 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [editingPastReportTs, setEditingPastReportTs] = useState<number | null>(null);
+  const [pastEditInfoOpen, setPastEditInfoOpen] = useState<boolean>(false);
   const [pastEditDraft, setPastEditDraft] = useState<{
     fc: string;
     ph: string;
@@ -689,8 +698,13 @@ export default function App() {
     text: string;
     isError: boolean;
   } | null>(null);
-  const [versionGenOpen, setVersionGenOpen] = useState<boolean>(false);
-  const [customVersionDraft, setCustomVersionDraft] = useState<string>('');
+  const [versionAuthModalOpen, setVersionAuthModalOpen] = useState<boolean>(false);
+  const [manageVersionModalOpen, setManageVersionModalOpen] = useState<boolean>(false);
+  const [isVersionManagerUnlocked, setIsVersionManagerUnlocked] = useState<boolean>(false);
+  const [localAppVersion, setLocalAppVersion] = useState<string | null>(() =>
+    loadLocalAppVersion()
+  );
+  const [sessionVersionOverride, setSessionVersionOverride] = useState<string | null>(null);
   const [versionNotice, setVersionNotice] = useState<{
     text: string;
     isError: boolean;
@@ -705,17 +719,6 @@ export default function App() {
     isError: boolean;
   } | null>(null);
   const [hasLoadedReport, setHasLoadedReport] = useState<boolean>(false);
-
-  const reportHtml = useMemo(
-    () =>
-      rawReportHtml
-        ? tagInactiveCardBars(rawReportHtml, {
-            ...reportSeasonStats,
-            contentOverrides,
-          })
-        : '',
-    [rawReportHtml, reportSeasonStats, contentOverrides]
-  );
 
   const [chartRows, setChartRows] = useState<ChartRowsPayload | null>(null);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
@@ -801,6 +804,7 @@ export default function App() {
     reportTimestampISO: string;
     result: SimulatedReportResult;
   } | null>(null);
+  const [sandboxSampleChartPoints, setSandboxSampleChartPoints] = useState<ChartPoint[]>([]);
   const [sandboxDoseCompletions, setSandboxDoseCompletions] = useState<DoseCompletionRecord[]>([]);
   const [sandboxHiddenLogRowKeys, setSandboxHiddenLogRowKeys] = useState<string[]>([]);
   const [sandboxMaintenanceCompletions, setSandboxMaintenanceCompletions] = useState<
@@ -810,6 +814,10 @@ export default function App() {
     []
   );
   const [sandboxReorderLinks, setSandboxReorderLinks] = useState<ReorderLinkItem[] | null>(null);
+  const [sandboxContentOverrides, setSandboxContentOverrides] = useState<Record<
+    string,
+    string
+  > | null>(null);
   const [sandboxEmailTarget, setSandboxEmailTarget] = useState<{
     modeLabel: string;
     result: SimulatedReportResult;
@@ -845,6 +853,10 @@ export default function App() {
     setEditorSession(null);
     setEmulatedRole('off');
     setIsMarkAllOpen(false);
+    setVersionAuthModalOpen(false);
+    setManageVersionModalOpen(false);
+    setIsVersionManagerUnlocked(false);
+    setVersionNotice(null);
     if (tokenToRevoke) {
       void revokeSessionTokenAction(tokenToRevoke);
     }
@@ -888,6 +900,19 @@ export default function App() {
   const [markAllFormSlot, setMarkAllFormSlot] = useState<HTMLElement | null>(null);
   const [stepSlots, setStepSlots] = useState<MountedStepSlot[]>([]);
   const [waitTimerSlots, setWaitTimerSlots] = useState<MountedWaitTimerSlot[]>([]);
+
+  const reportHtml = useMemo(
+    () =>
+      rawReportHtml
+        ? tagInactiveCardBars(rawReportHtml, {
+            ...reportSeasonStats,
+            flowHistoryPoints: chartRows?.points ?? null,
+            hiddenLogRowKeys,
+            contentOverrides,
+          })
+        : '',
+    [rawReportHtml, reportSeasonStats, chartRows?.points, hiddenLogRowKeys, contentOverrides]
+  );
 
   const reportMarkup = useMemo(() => ({ __html: reportHtml }), [reportHtml]);
 
@@ -1522,21 +1547,29 @@ export default function App() {
   const effectiveLogPoints = useMemo<ChartPoint[]>(() => {
     const basePoints = chartRows?.points ?? [];
     if (!sandboxChartPoint) return basePoints;
-    return [...basePoints, sandboxChartPoint];
-  }, [chartRows?.points, sandboxChartPoint]);
+    if (sandboxSampleChartPoints.length === 0) {
+      return [...basePoints, sandboxChartPoint];
+    }
+    return [...basePoints, ...sandboxSampleChartPoints, sandboxChartPoint].sort(
+      (a, b) => a.ts - b.ts
+    );
+  }, [chartRows?.points, sandboxChartPoint, sandboxSampleChartPoints]);
 
   const effectiveDoseCompletions = useMemo<DoseCompletionRecord[]>(() => {
     if (!sandboxReport) return doseCompletions;
-    return [...doseCompletions, ...sandboxDoseCompletions];
+    return sandboxDoseCompletions;
   }, [doseCompletions, sandboxDoseCompletions, sandboxReport]);
 
   const sandboxCompletionsByStep = useMemo<Record<number, DoseCompletionRecord>>(() => {
     const map: Record<number, DoseCompletionRecord> = {};
+    if (!sandboxReport) return map;
     for (const rec of sandboxDoseCompletions) {
-      map[rec.stepNumber] = rec;
+      if (matchesReportTimestamp(rec.reportTimestamp, sandboxReport.reportTimestampISO)) {
+        map[rec.stepNumber] = rec;
+      }
     }
     return map;
-  }, [sandboxDoseCompletions]);
+  }, [sandboxDoseCompletions, sandboxReport]);
 
   const handleSandboxSaveSingleStep = useCallback(
     async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
@@ -1619,31 +1652,53 @@ export default function App() {
       const createdMs = Date.now();
       const reportTimestampISO =
         toPacificISOString(createdMs) ?? new Date(createdMs).toISOString();
+      const sampleBundle = buildSandboxMissingYearData({
+        existingPoints: chartRows?.points ?? [],
+        existingDoseCompletions: doseCompletions,
+        existingMaintenanceCompletions: maintenanceCompletions,
+        existingEquipmentHistory: equipmentHistory,
+        nowMs: createdMs,
+      });
       setSandboxReport({
         modeLabel: summary.modeLabel,
         createdMs,
         reportTimestampISO,
         result: summary.result,
       });
-      setSandboxDoseCompletions([]);
+      setSandboxSampleChartPoints(sampleBundle.chartPoints);
+      setSandboxDoseCompletions([...doseCompletions, ...sampleBundle.doseCompletions]);
       setSandboxHiddenLogRowKeys([...hiddenLogRowKeys]);
-      setSandboxMaintenanceCompletions([...maintenanceCompletions]);
-      setSandboxEquipmentHistory([...equipmentHistory]);
+      setSandboxMaintenanceCompletions([
+        ...maintenanceCompletions,
+        ...sampleBundle.maintenanceCompletions,
+      ]);
+      setSandboxEquipmentHistory([...equipmentHistory, ...sampleBundle.equipmentHistory]);
       setSandboxReorderLinks(reorderLinks ? reorderLinks.map((item) => ({ ...item })) : null);
+      setSandboxContentOverrides({ ...contentOverrides });
       setLogStatusMsg(null);
       setMaintenanceStatusMsg(null);
       setEquipmentStatusMsg(null);
     },
-    [equipmentHistory, hiddenLogRowKeys, maintenanceCompletions, reorderLinks]
+    [
+      chartRows?.points,
+      contentOverrides,
+      doseCompletions,
+      equipmentHistory,
+      hiddenLogRowKeys,
+      maintenanceCompletions,
+      reorderLinks,
+    ]
   );
 
   const handleExitSandbox = useCallback(() => {
     setSandboxReport(null);
+    setSandboxSampleChartPoints([]);
     setSandboxDoseCompletions([]);
     setSandboxHiddenLogRowKeys([]);
     setSandboxMaintenanceCompletions([]);
     setSandboxEquipmentHistory([]);
     setSandboxReorderLinks(null);
+    setSandboxContentOverrides(null);
     setLogStatusMsg(null);
     setMaintenanceStatusMsg(null);
     setEquipmentStatusMsg(null);
@@ -1742,18 +1797,27 @@ export default function App() {
     };
   }, [chartRows, effectiveHiddenLogRowKeys, effectiveLogPoints, sandboxChartPoint]);
 
+  const effectiveContentOverrides = useMemo(
+    () => (sandboxReport && sandboxContentOverrides ? sandboxContentOverrides : contentOverrides),
+    [contentOverrides, sandboxContentOverrides, sandboxReport]
+  );
+
   const pastReportCandidates = useMemo<ChartPoint[]>(() => {
     const hiddenSet = new Set(effectiveHiddenLogRowKeys);
     const showHiddenForAdmin = isAdminSession(effectiveSession);
+    const activeSandboxTs = sandboxReport?.createdMs ?? null;
     return effectiveLogPoints
-      .filter(
-        (pt) =>
-          !pt.isSandbox &&
-          Number.isFinite(pt.ts) &&
-          (showHiddenForAdmin || (!pt.hidden && !hiddenSet.has(getLogRowKey(pt))))
-      )
+      .filter((pt) => {
+        if (!Number.isFinite(pt.ts)) return false;
+        if (sandboxReport) {
+          if (activeSandboxTs !== null && pt.ts === activeSandboxTs) return false;
+        } else if (pt.isSandbox) {
+          return false;
+        }
+        return showHiddenForAdmin || (!pt.hidden && !hiddenSet.has(getLogRowKey(pt)));
+      })
       .sort((a, b) => b.ts - a.ts);
-  }, [effectiveLogPoints, effectiveHiddenLogRowKeys, effectiveSession]);
+  }, [effectiveLogPoints, effectiveHiddenLogRowKeys, effectiveSession, sandboxReport]);
 
   const selectedPastReportIndex = useMemo(() => {
     if (pastReportCandidates.length === 0) return -1;
@@ -1768,9 +1832,16 @@ export default function App() {
     if (selectedPastReportIndex < 0) return null;
     const pt = pastReportCandidates[selectedPastReportIndex];
     const prevChrono = pastReportCandidates[selectedPastReportIndex + 1] ?? null;
-    const override = parsePastReportOverride(contentOverrides[getPastReportOverrideKey(pt.ts)]);
+    const override = parsePastReportOverride(
+      effectiveContentOverrides[getPastReportOverrideKey(pt.ts)]
+    );
     return buildPastDosingReport(pt, prevChrono, effectiveDoseCompletions, override);
-  }, [pastReportCandidates, selectedPastReportIndex, effectiveDoseCompletions, contentOverrides]);
+  }, [
+    pastReportCandidates,
+    selectedPastReportIndex,
+    effectiveDoseCompletions,
+    effectiveContentOverrides,
+  ]);
 
   const mixingWindowInfo = useMemo(() => {
     if (doseCompletions.length === 0) return null;
@@ -1954,53 +2025,105 @@ export default function App() {
     [contentOverrides, editorSession, handleLockSession]
   );
 
+  const [remoteAppVersion, setRemoteAppVersion] = useState<VersionJsonPayload | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchStaticAppVersion().then((payload) => {
+      if (active && payload) {
+        setRemoteAppVersion(payload);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAdminUser) {
+      setVersionAuthModalOpen(false);
+      setManageVersionModalOpen(false);
+      setIsVersionManagerUnlocked(false);
+      setVersionNotice(null);
+    }
+  }, [isAdminUser]);
+
   const effectiveAppVersion = useMemo(
-    () => resolveEffectiveAppVersion(contentOverrides),
-    [contentOverrides]
+    () =>
+      resolveEffectiveAppVersion(
+        contentOverrides,
+        remoteAppVersion,
+        localAppVersion,
+        sessionVersionOverride
+      ),
+    [contentOverrides, remoteAppVersion, localAppVersion, sessionVersionOverride]
   );
 
-  const handleApplyAppVersion = useCallback(
-    async (rawNext: string) => {
-      const normalized = normalizeSemver(rawNext);
-      if (!normalized) {
+  const handleSaveManagedVersion = useCallback(
+    async (rawNext: string): Promise<boolean> => {
+      if (
+        !isVersionManagerUnlocked ||
+        !isAdminUser ||
+        !editorSession ||
+        !isAdminSession(editorSession)
+      ) {
         setVersionNotice({
-          text: 'Enter a valid semantic version like 1.0.1 or 1.2.0.',
+          text: 'Admin password confirmation is required before saving a version.',
           isError: true,
         });
-        return;
+        return false;
       }
+
+      const normalized = normalizeVersionString(rawNext);
+      if (!normalized) {
+        setVersionNotice({
+          text: 'Enter a valid version using digits, dots, hyphens, or letters (for example, 1.1.0 or 2027.01.01.1).',
+          isError: true,
+        });
+        return false;
+      }
+
       setVersionNotice(null);
+      const prevLocal = localAppVersion;
+      const prevSession = sessionVersionOverride;
+
+      saveLocalAppVersion(normalized);
+      setLocalAppVersion(normalized);
+      setSessionVersionOverride(normalized);
+
       const ok = await handleSaveContentOverride(
         APP_VERSION_OVERRIDE_KEY,
         normalized,
         'App Version'
       );
-      if (ok) {
-        setCustomVersionDraft(normalized);
-        setVersionNotice({
-          text: `Version updated to v${normalized}.`,
-          isError: false,
-        });
-      }
-    },
-    [handleSaveContentOverride]
-  );
 
-  const handleResetAppVersion = useCallback(async () => {
-    setVersionNotice(null);
-    const ok = await handleResetContentOverride(APP_VERSION_OVERRIDE_KEY, 'App Version');
-    if (ok) {
-      setCustomVersionDraft(BUILD_APP_VERSION);
-      setVersionNotice({
-        text: `Reset to build version v${BUILD_APP_VERSION}.`,
-        isError: false,
-      });
-    }
-  }, [handleResetContentOverride]);
+      if (!ok) {
+        saveLocalAppVersion(prevLocal);
+        setLocalAppVersion(prevLocal);
+        setSessionVersionOverride(prevSession);
+        setVersionNotice({
+          text: 'Unable to save the new version to the backend. Please verify your admin session and try again.',
+          isError: true,
+        });
+        return false;
+      }
+
+      return true;
+    },
+    [
+      editorSession,
+      handleSaveContentOverride,
+      isAdminUser,
+      isVersionManagerUnlocked,
+      localAppVersion,
+      sessionVersionOverride,
+    ]
+  );
 
   const handleSelectPastReport = useCallback((ts: number | null) => {
     setSelectedPastReportTs(ts);
     setEditingPastReportTs(null);
+    setPastEditInfoOpen(false);
     setPastEditNotice(null);
   }, []);
 
@@ -2040,6 +2163,18 @@ export default function App() {
       updatedAtISO: toPacificISOString(new Date()) ?? new Date().toISOString(),
     };
     const key = getPastReportOverrideKey(selectedPastReport.point.ts);
+    if (sandboxReport) {
+      setSandboxContentOverrides((prev) => ({
+        ...(prev ?? contentOverrides),
+        [key]: JSON.stringify(payload),
+      }));
+      setEditingPastReportTs(null);
+      setPastEditNotice({
+        text: `Sandbox edits applied for ${selectedPastReport.report.generatedAtLabel} (in memory only).`,
+        isError: false,
+      });
+      return;
+    }
     const ok = await handleSaveContentOverride(
       key,
       JSON.stringify(payload),
@@ -2058,16 +2193,31 @@ export default function App() {
       });
     }
   }, [
+    contentOverrides,
     effectiveSession?.editor,
     handleSaveContentOverride,
     isAdminUser,
     pastEditDraft,
+    sandboxReport,
     selectedPastReport,
   ]);
 
   const handleResetPastReportEdit = useCallback(async () => {
     if (!isAdminUser || !selectedPastReport) return;
     const key = getPastReportOverrideKey(selectedPastReport.point.ts);
+    if (sandboxReport) {
+      setSandboxContentOverrides((prev) => {
+        const next = { ...(prev ?? contentOverrides) };
+        delete next[key];
+        return next;
+      });
+      setEditingPastReportTs(null);
+      setPastEditNotice({
+        text: `Restored original values for ${selectedPastReport.report.generatedAtLabel} (sandbox).`,
+        isError: false,
+      });
+      return;
+    }
     const ok = await handleResetContentOverride(
       key,
       `Past Report (${selectedPastReport.report.generatedAtLabel})`
@@ -2079,7 +2229,7 @@ export default function App() {
         isError: false,
       });
     }
-  }, [handleResetContentOverride, isAdminUser, selectedPastReport]);
+  }, [contentOverrides, handleResetContentOverride, isAdminUser, sandboxReport, selectedPastReport]);
 
   const handleSavePastSingleStep = useCallback(
     async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
@@ -2087,20 +2237,30 @@ export default function App() {
       const targetTs =
         toPacificISOString(selectedPastReport.point.ts) ||
         selectedPastReport.report.generatedAtLabel;
-      return submitDoseCompletionUpdates(
-        [
-          {
-            stepNumber: step.stepNumber,
-            chemical: step.chemical,
-            amount: step.amount,
-            completedAtISO,
-            ...(comment.trim() ? { comment: comment.trim() } : {}),
-          },
-        ],
-        targetTs
-      );
+      const updates: DoseCompletionStepInput[] = [
+        {
+          stepNumber: step.stepNumber,
+          chemical: step.chemical,
+          amount: step.amount,
+          completedAtISO,
+          ...(comment.trim() ? { comment: comment.trim() } : {}),
+        },
+      ];
+      if (sandboxReport) {
+        setSandboxDoseCompletions((prev) =>
+          applyStepCompletionUpdates(prev, targetTs, updates, effectiveSession?.editor || 'Sandbox')
+        );
+        return true;
+      }
+      return submitDoseCompletionUpdates(updates, targetTs);
     },
-    [isAdminUser, selectedPastReport, submitDoseCompletionUpdates]
+    [
+      effectiveSession?.editor,
+      isAdminUser,
+      sandboxReport,
+      selectedPastReport,
+      submitDoseCompletionUpdates,
+    ]
   );
 
   const handleUndoPastSingleStep = useCallback(
@@ -2109,19 +2269,29 @@ export default function App() {
       const targetTs =
         toPacificISOString(selectedPastReport.point.ts) ||
         selectedPastReport.report.generatedAtLabel;
-      return submitDoseCompletionUpdates(
-        [
-          {
-            stepNumber: step.stepNumber,
-            chemical: step.chemical,
-            amount: step.amount,
-            completedAtISO: null,
-          },
-        ],
-        targetTs
-      );
+      const updates: DoseCompletionStepInput[] = [
+        {
+          stepNumber: step.stepNumber,
+          chemical: step.chemical,
+          amount: step.amount,
+          completedAtISO: null,
+        },
+      ];
+      if (sandboxReport) {
+        setSandboxDoseCompletions((prev) =>
+          applyStepCompletionUpdates(prev, targetTs, updates, effectiveSession?.editor || 'Sandbox')
+        );
+        return true;
+      }
+      return submitDoseCompletionUpdates(updates, targetTs);
     },
-    [isAdminUser, selectedPastReport, submitDoseCompletionUpdates]
+    [
+      effectiveSession?.editor,
+      isAdminUser,
+      sandboxReport,
+      selectedPastReport,
+      submitDoseCompletionUpdates,
+    ]
   );
 
   const handleSavePastAllSteps = useCallback(
@@ -2135,18 +2305,28 @@ export default function App() {
       const targetTs =
         toPacificISOString(selectedPastReport.point.ts) ||
         selectedPastReport.report.generatedAtLabel;
-      return submitDoseCompletionUpdates(
-        steps.map((step) => ({
-          stepNumber: step.stepNumber,
-          chemical: step.chemical,
-          amount: step.amount,
-          completedAtISO,
-          ...(cleanedComment ? { comment: cleanedComment } : {}),
-        })),
-        targetTs
-      );
+      const updates: DoseCompletionStepInput[] = steps.map((step) => ({
+        stepNumber: step.stepNumber,
+        chemical: step.chemical,
+        amount: step.amount,
+        completedAtISO,
+        ...(cleanedComment ? { comment: cleanedComment } : {}),
+      }));
+      if (sandboxReport) {
+        setSandboxDoseCompletions((prev) =>
+          applyStepCompletionUpdates(prev, targetTs, updates, effectiveSession?.editor || 'Sandbox')
+        );
+        return true;
+      }
+      return submitDoseCompletionUpdates(updates, targetTs);
     },
-    [isAdminUser, selectedPastReport, submitDoseCompletionUpdates]
+    [
+      effectiveSession?.editor,
+      isAdminUser,
+      sandboxReport,
+      selectedPastReport,
+      submitDoseCompletionUpdates,
+    ]
   );
 
   const activeMaintenanceCompletions = sandboxReport
@@ -2270,7 +2450,9 @@ export default function App() {
       if (mode !== 'off') {
         setEditingContentTarget(null);
         setEditingPastReportTs(null);
-        setVersionGenOpen(false);
+        setVersionAuthModalOpen(false);
+        setManageVersionModalOpen(false);
+        setIsVersionManagerUnlocked(false);
         if (mode === 'guest') {
           setIsMarkAllOpen(false);
         }
@@ -2469,7 +2651,7 @@ export default function App() {
   const isSubmenuActive = SUBMENU_TABS.includes(currentTab);
   const printViewTitles: Record<TabName, string> = {
     report: 'Dosing Report',
-    history: 'History Reports',
+    history: 'Lookup Old Reports',
     charts: 'Charts',
     comparison: 'Pool Comparison',
     equipment: 'Equipment',
@@ -2624,19 +2806,39 @@ export default function App() {
                     <span>Print {printViewTitles[currentTab]}</span>
                   </button>
                   {isAdminUser && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      id="tab-test"
-                      className={`cw-avatar-menu-item${currentTab === 'test' ? ' active' : ''}`}
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        showTab('test');
-                      }}
-                    >
-                      <SlidersHorizontal size={15} aria-hidden="true" />
-                      <span>Tools &amp; Simulator</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        id="tab-test"
+                        className={`cw-avatar-menu-item${currentTab === 'test' ? ' active' : ''}`}
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          showTab('test');
+                        }}
+                      >
+                        <SlidersHorizontal size={15} aria-hidden="true" />
+                        <span>Tools &amp; Simulator</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        id="cw-manage-version-btn"
+                        className="cw-avatar-menu-item cw-avatar-menu-version-item"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setIsVersionManagerUnlocked(false);
+                          setVersionNotice(null);
+                          setVersionAuthModalOpen(true);
+                        }}
+                      >
+                        <Tag size={15} aria-hidden="true" />
+                        <span>Manage Version</span>
+                        <span className="cw-avatar-menu-version-badge">
+                          v{effectiveAppVersion.version}
+                        </span>
+                      </button>
+                    </>
                   )}
                   {isRealAdmin && (
                     <>
@@ -2805,7 +3007,7 @@ export default function App() {
                   }}
                 >
                   <History size={15} aria-hidden="true" />
-                  <span>History Reports</span>
+                  <span>Lookup Old Reports</span>
                 </a>
                 {uploadFormUrl !== null && (
                   <a
@@ -3019,6 +3221,8 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onOpenSandboxEmail={handleOpenSandboxEmail}
+            flowHistoryPoints={effectiveLogPoints}
+            hiddenLogRowKeys={effectiveHiddenLogRowKeys}
           />
         </section>
 
@@ -3038,7 +3242,7 @@ export default function App() {
             onSubViewChange={setCurrentLogSubView}
             onToggleHideRow={handleToggleHideLogRow}
             onOpenPastReport={(row) => {
-              if (row.isSandbox) {
+              if (sandboxReport && row.ts === sandboxReport.createdMs) {
                 showTab('report');
               } else {
                 handleSelectPastReport(row.ts);
@@ -3062,11 +3266,11 @@ export default function App() {
               </div>
             ) : (
               <>
-                <div className="cw-past-reports-bar" role="region" aria-label="History dosing reports">
+                <div className="cw-past-reports-bar" role="region" aria-label="Lookup old dosing reports">
                   <div className="cw-past-reports-select-row">
                     <label className="cw-past-reports-label" htmlFor="cw-past-report-select">
                       <History size={15} aria-hidden="true" />
-                      <span>History Reports</span>
+                      <span>Lookup Old Reports</span>
                     </label>
                     <select
                       id="cw-past-report-select"
@@ -3088,7 +3292,9 @@ export default function App() {
                           typeof pt.ph === 'number' && Number.isFinite(pt.ph)
                             ? `pH ${pt.ph.toFixed(2)}`
                             : '';
-                        const isEdited = Boolean(contentOverrides[getPastReportOverrideKey(pt.ts)]);
+                        const isEdited = Boolean(
+                          effectiveContentOverrides[getPastReportOverrideKey(pt.ts)]
+                        );
                         const metricsText = [fcText, phText, isEdited ? 'Edited' : '']
                           .filter(Boolean)
                           .join(' · ');
@@ -3161,7 +3367,7 @@ export default function App() {
 
                     {isAdminUser && (
                       <div
-                        className="cw-past-edit-card"
+                        className={`cw-past-edit-card${pastEditInfoOpen ? ' cw-info-open' : ''}`}
                         role="region"
                         aria-label="Edit Report Card"
                       >
@@ -3170,15 +3376,27 @@ export default function App() {
                             <div className="cw-past-edit-card-heading">
                               <Pencil size={14} aria-hidden="true" />
                               <strong>Edit Report</strong>
+                              <button
+                                type="button"
+                                className={`cw-card-info-btn${pastEditInfoOpen ? ' is-open' : ''}`}
+                                aria-expanded={pastEditInfoOpen}
+                                aria-label="Show Edit Report info"
+                                title="Edit Report details"
+                                onClick={() => setPastEditInfoOpen((prev) => !prev)}
+                              >
+                                i
+                              </button>
                               {selectedPastReport.hasAdminOverride && (
                                 <span className="cw-past-edited-pill">Admin Edited</span>
                               )}
                             </div>
-                            <p className="cw-past-edit-card-sub">
-                              Correct chemistry readings, season mode, or add an admin note for{' '}
-                              {selectedPastReport.report.generatedAtLabel}. You can also mark or
-                              edit completed dosing steps directly on the report below.
-                            </p>
+                            {pastEditInfoOpen && (
+                              <p className="cw-past-edit-card-sub">
+                                Correct chemistry readings, season mode, or add an admin note for{' '}
+                                {selectedPastReport.report.generatedAtLabel}. You can also mark or
+                                edit completed dosing steps directly on the report below.
+                              </p>
+                            )}
                           </div>
                           <div className="cw-past-edit-card-actions">
                             <button
@@ -3422,7 +3640,9 @@ export default function App() {
                       controlledCompletions={selectedPastReport.matchedCompletions}
                       postDoseEvaluation={selectedPastReport.postDoseEvaluation}
                       isAdmin={isAdminUser}
-                      contentOverrides={contentOverrides}
+                      contentOverrides={effectiveContentOverrides}
+                      flowHistoryPoints={effectiveLogPoints}
+                      hiddenLogRowKeys={effectiveHiddenLogRowKeys}
                       onEditContent={(target) => {
                         setContentOverrideStatus(null);
                         setEditingContentTarget(target);
@@ -3433,7 +3653,7 @@ export default function App() {
                     />
                     <div className="cw-report-footer">
                       <span className="cw-report-footer-meta">
-                        History Report &middot; {selectedPastReport.report.generatedAtLabel}
+                        Lookup Old Reports &middot; {selectedPastReport.report.generatedAtLabel}
                         {selectedPastReport.hasAdminOverride ? ' · Admin Edited' : ''}
                       </span>
                     </div>
@@ -3465,6 +3685,8 @@ export default function App() {
                 postDoseEvaluation={sandboxPostDoseEvaluation}
                 isAdmin={isAdminUser}
                 contentOverrides={contentOverrides}
+                flowHistoryPoints={effectiveLogPoints}
+                hiddenLogRowKeys={effectiveHiddenLogRowKeys}
                 onEditContent={(target) => {
                   setContentOverrideStatus(null);
                   setEditingContentTarget(target);
@@ -4295,120 +4517,45 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="cw-app-footer" aria-label="ClearWater Dosing version">
+      <footer className="cw-app-footer" aria-label="Build Information">
         <div className="cw-app-footer-inner">
-          <div className="cw-app-footer-row">
-            <span className="cw-app-footer-brand">ClearWater Dosing</span>
-            <span className="cw-app-footer-dot" aria-hidden="true">
-              &middot;
-            </span>
-            <span className="cw-app-version-pill">
-              v{effectiveAppVersion.version} &middot; Build {effectiveAppVersion.buildId}
-            </span>
-            {isAdminUser && (
-              <button
-                type="button"
-                className={`cw-version-gen-btn${versionGenOpen ? ' is-open' : ''}`}
-                aria-expanded={versionGenOpen}
-                onClick={() => {
-                  setVersionGenOpen((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      setCustomVersionDraft(effectiveAppVersion.version);
-                      setVersionNotice(null);
-                    }
-                    return next;
-                  });
-                }}
-              >
-                <Tag size={12} aria-hidden="true" />
-                <span>{versionGenOpen ? 'Close Version Tool' : 'Generate Version'}</span>
-              </button>
-            )}
-          </div>
-
-          {isAdminUser && versionGenOpen && (
-            <div
-              className="cw-version-gen-panel"
-              role="region"
-              aria-label="Version number generator"
-            >
-              <div className="cw-version-bump-row">
-                <span className="cw-version-gen-label">Quick Bump:</span>
-                <button
-                  type="button"
-                  className="cw-btn-secondary cw-version-bump-btn"
-                  disabled={isSavingContentOverride}
-                  onClick={() =>
-                    void handleApplyAppVersion(bumpSemver(effectiveAppVersion.version, 'patch'))
-                  }
-                >
-                  + Patch (v{bumpSemver(effectiveAppVersion.version, 'patch')})
-                </button>
-                <button
-                  type="button"
-                  className="cw-btn-secondary cw-version-bump-btn"
-                  disabled={isSavingContentOverride}
-                  onClick={() =>
-                    void handleApplyAppVersion(bumpSemver(effectiveAppVersion.version, 'minor'))
-                  }
-                >
-                  + Minor (v{bumpSemver(effectiveAppVersion.version, 'minor')})
-                </button>
-                <button
-                  type="button"
-                  className="cw-btn-secondary cw-version-bump-btn"
-                  disabled={isSavingContentOverride}
-                  onClick={() =>
-                    void handleApplyAppVersion(bumpSemver(effectiveAppVersion.version, 'major'))
-                  }
-                >
-                  + Major (v{bumpSemver(effectiveAppVersion.version, 'major')})
-                </button>
+          <div className="cw-build-info-card">
+            <div className="cw-build-info-header">
+              <div className="cw-build-info-heading-group">
+                <h2 className="cw-build-info-title">Build Information</h2>
+                <p className="cw-build-info-subtitle">
+                  Current deployment version and build metadata.
+                </p>
               </div>
-              <div className="cw-version-custom-row">
-                <label className="cw-version-custom-label" htmlFor="cw-custom-version-input">
-                  Custom:
-                </label>
-                <input
-                  id="cw-custom-version-input"
-                  type="text"
-                  inputMode="decimal"
-                  className="cw-version-custom-input"
-                  placeholder="1.0.1"
-                  value={customVersionDraft}
-                  onChange={(e) => setCustomVersionDraft(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="cw-btn-primary cw-version-apply-btn"
-                  disabled={isSavingContentOverride}
-                  onClick={() => void handleApplyAppVersion(customVersionDraft)}
-                >
-                  Set Version
-                </button>
-                {effectiveAppVersion.isCustom && (
-                  <button
-                    type="button"
-                    className="cw-btn-secondary cw-version-bump-btn"
-                    disabled={isSavingContentOverride}
-                    onClick={() => void handleResetAppVersion()}
-                  >
-                    <RotateCcw size={12} aria-hidden="true" />
-                    <span>Reset (v{BUILD_APP_VERSION})</span>
-                  </button>
-                )}
-              </div>
-              {versionNotice && (
-                <div
-                  role="status"
-                  className={`cw-version-notice${versionNotice.isError ? ' is-error' : ''}`}
-                >
-                  {versionNotice.text}
-                </div>
-              )}
+              <span className="cw-app-footer-brand">ClearWater Dosing</span>
             </div>
-          )}
+            <dl className="cw-build-info-grid">
+              <div className="cw-build-info-item">
+                <dt className="cw-build-info-label">Version</dt>
+                <dd className="cw-build-info-value">v{effectiveAppVersion.version}</dd>
+              </div>
+              <div className="cw-build-info-item">
+                <dt className="cw-build-info-label">Build</dt>
+                <dd className="cw-build-info-value">{effectiveAppVersion.buildNumber}</dd>
+              </div>
+              <div className="cw-build-info-item">
+                <dt className="cw-build-info-label">Built</dt>
+                <dd className="cw-build-info-value">{effectiveAppVersion.builtAt}</dd>
+              </div>
+              <div className="cw-build-info-item">
+                <dt className="cw-build-info-label">Commit</dt>
+                <dd className="cw-build-info-value">{effectiveAppVersion.commit}</dd>
+              </div>
+              <div className="cw-build-info-item">
+                <dt className="cw-build-info-label">Branch</dt>
+                <dd className="cw-build-info-value">{effectiveAppVersion.branch}</dd>
+              </div>
+              <div className="cw-build-info-item">
+                <dt className="cw-build-info-label">Environment</dt>
+                <dd className="cw-build-info-value">{effectiveAppVersion.environment}</dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </footer>
 
@@ -4430,6 +4577,35 @@ export default function App() {
         onCancel={() => {
           setEditingContentTarget(null);
           setContentOverrideStatus(null);
+        }}
+      />
+
+      <AdminPasswordConfirmModal
+        open={versionAuthModalOpen && isAdminUser}
+        adminName={editorSession?.editor || 'Admin'}
+        onVerify={verifyPasscodeAction}
+        onVerified={() => {
+          setVersionAuthModalOpen(false);
+          setIsVersionManagerUnlocked(true);
+          setVersionNotice(null);
+          setManageVersionModalOpen(true);
+        }}
+        onCancel={() => {
+          setVersionAuthModalOpen(false);
+          setIsVersionManagerUnlocked(false);
+        }}
+      />
+
+      <ManageVersionModal
+        open={manageVersionModalOpen && isVersionManagerUnlocked && isAdminUser}
+        currentVersion={effectiveAppVersion.version}
+        isBusy={isSavingContentOverride}
+        statusMessage={versionNotice}
+        onSave={handleSaveManagedVersion}
+        onCancel={() => {
+          setManageVersionModalOpen(false);
+          setIsVersionManagerUnlocked(false);
+          setVersionNotice(null);
         }}
       />
 

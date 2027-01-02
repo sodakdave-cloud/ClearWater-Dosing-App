@@ -21,6 +21,7 @@ import { buildSimulatedProductionReportHtml } from '../utils/simulatedReportHtml
 import type { DoseCompletionRecord } from '../services/reorderApi';
 import type { PostDoseEvaluation } from '../utils/dosingAnalytics';
 import type { DosingWaitSeverity } from '../utils/dosingWait';
+import type { FlowHistorySample } from '../utils/pumpSpeed';
 import { isSkippedText } from '../utils/skippedStatus';
 import {
   MarkAllCompleteButton,
@@ -651,6 +652,8 @@ interface ReportSimulatorCardProps {
     modeLabel: string;
     result: SimulatedReportResult;
   }) => void;
+  flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
+  hiddenLogRowKeys?: ReadonlyArray<string> | null;
 }
 
 interface SandboxMountedStepSlot extends ParsedDosingStep {
@@ -681,6 +684,8 @@ export function SimulatedReportPreview({
   postDoseEvaluation,
   isAdmin = false,
   contentOverrides,
+  flowHistoryPoints,
+  hiddenLogRowKeys,
   onEditContent,
   onSaveSingle,
   onUndoSingle,
@@ -700,6 +705,8 @@ export function SimulatedReportPreview({
   postDoseEvaluation?: PostDoseEvaluation | null;
   isAdmin?: boolean;
   contentOverrides?: Record<string, string>;
+  flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
+  hiddenLogRowKeys?: ReadonlyArray<string> | null;
   onEditContent?: (target: ContentEditTarget) => void;
   onSaveSingle?: (
     step: ParsedDosingStep,
@@ -754,12 +761,22 @@ export function SimulatedReportPreview({
         latestFlow: report.parsedValues.flow,
         readingTimestampMs: readingTimestampMs ?? null,
         lowFlow: report.lowFlowDetected,
+        flowHistoryPoints,
+        hiddenLogRowKeys,
         contentOverrides,
       }
     );
     // Prefix slot IDs so sandbox/historical portals never collide with hidden live-report DOM IDs
     return tagged.replace(/\bid="cw-/g, 'id="cw-sb-');
-  }, [report, poolName, modeBadge, readingTimestampMs, contentOverrides]);
+  }, [
+    report,
+    poolName,
+    modeBadge,
+    readingTimestampMs,
+    flowHistoryPoints,
+    hiddenLogRowKeys,
+    contentOverrides,
+  ]);
 
   const markup = useMemo(() => ({ __html: processedHtml }), [processedHtml]);
 
@@ -1159,6 +1176,8 @@ export function ReportSimulatorCard({
   onSimulatedResult,
   onSendToLatestReport,
   onOpenSendEmail,
+  flowHistoryPoints,
+  hiddenLogRowKeys,
 }: ReportSimulatorCardProps) {
   const [inputs, setInputs] = useState<WaterGuruSimInputs>(() => ({
     ...LOW_WATERGURU_PRESET,
@@ -1607,6 +1626,8 @@ export function ReportSimulatorCard({
             enableSandboxCompletion
             showAllCardDetails={showAllCardDetails}
             onToggleShowAllCardDetails={onToggleShowAllCardDetails}
+            flowHistoryPoints={flowHistoryPoints}
+            hiddenLogRowKeys={hiddenLogRowKeys}
           />
         </div>
       )}

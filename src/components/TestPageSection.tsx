@@ -10,6 +10,7 @@ import {
   type TestCardItem,
 } from '../services/reorderApi';
 import { isAdminSession, type EditorSession } from '../utils/editorSession';
+import type { FlowHistorySample } from '../utils/pumpSpeed';
 import { AuthSignInForm, ConfirmModal } from './PortalModals';
 import { ReportSimulatorCard, type SimulatedReportResult } from './ReportSimulatorCard';
 
@@ -29,6 +30,8 @@ interface TestPageSectionProps {
     modeLabel: string;
     result: SimulatedReportResult;
   }) => void;
+  flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
+  hiddenLogRowKeys?: ReadonlyArray<string> | null;
 }
 
 const LEGACY_LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
@@ -259,6 +262,8 @@ export function TestPageSection({
   onNavigateToReport,
   onSendSandboxToReport,
   onOpenSandboxEmail,
+  flowHistoryPoints,
+  hiddenLogRowKeys,
 }: TestPageSectionProps) {
   const unlocked = isAdminSession(editorSession);
   const isSignedInNonAdmin = Boolean(editorSession && !unlocked);
@@ -756,6 +761,8 @@ export function TestPageSection({
             onToggleTestMode={(next) => runTest(next ? 'enableTestMode' : 'disableTestMode')}
             onSendToLatestReport={onSendSandboxToReport}
             onOpenSendEmail={onOpenSandboxEmail}
+            flowHistoryPoints={flowHistoryPoints}
+            hiddenLogRowKeys={hiddenLogRowKeys}
             onSimulatedResult={({ modeLabel, result }) => {
               setOutputTitle(`simulateWaterGuruReport() — ${modeLabel} (Dry-Run)`);
               setRunStatus('ok');

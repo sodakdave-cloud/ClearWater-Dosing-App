@@ -531,7 +531,7 @@ export function buildSimulatedProductionReportHtml(
   return (
     `<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:640px;margin:0 auto;color:#0F172A;">` +
     `<div style="background:${headerBg};color:#FFFFFF;padding:16px 20px;border-radius:10px 10px 0 0;">` +
-    `<div style="font-size:16px;font-weight:700;">ClearWater Dosing Report</div>` +
+    `<div class="cw-report-title-line" style="font-size:16px;font-weight:700;">ClearWater Dosing Report</div>` +
     `<div style="margin-top:6px;">${headerBadges.join('')}</div>` +
     `<div style="font-size:12px;opacity:0.9;margin-top:4px;">${safePoolName} · 13,440 gal · Uniform Depth · Ozone + UV · ${Math.round(v.borates)} ppm Borates · ${seasonLabel} Season</div>` +
     `<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.25);font-size:12px;font-weight:600;">WaterGuru: ${escapeHtml(report.generatedAtLabel)}</div>` +

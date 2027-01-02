@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import {
   getAuthUsersAction,
   setInitialPasswordAction,
@@ -7,6 +8,11 @@ import {
   type AuthUserSummary,
 } from '../services/reorderApi';
 import { formatRoleLabel, type EditorSession } from '../utils/editorSession';
+import {
+  bumpDateBuildVersion,
+  bumpSemver,
+  normalizeVersionString,
+} from '../utils/appVersion';
 import { toSafeHttpUrl } from '../utils/sanitize';
 
 export interface AuthSignInFormProps {
@@ -701,4 +707,425 @@ export function ContentEditModal({
     </div>
   );
 }
+
+interface AdminPasswordConfirmModalProps {
+  open: boolean;
+  adminName: string;
+  onVerify?: (
+    passcode: string,
+    rememberDevice: boolean,
+    user?: string
+  ) => Promise<AuthCheckSuccess | { ok: false; error: string }>;
+  onVerified: () => void;
+  onCancel: () => void;
+}
+
+export function AdminPasswordConfirmModal({
+  open,
+  adminName,
+  onVerify = verifyPasscodeAction,
+  onVerified,
+  onCancel,
+}: AdminPasswordConfirmModalProps) {
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [adminUsers, setAdminUsers] = useState<string[]>(['Dave', 'Tim']);
+  const [error, setError] = useState<string | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const clearPasswordField = () => {
+    setPassword('');
+    if (inputRef.current) {
+      inputRef.current.value = '';
+    }
+  };
+
+  const handleDismiss = () => {
+    if (isChecking) return;
+    clearPasswordField();
+    setShowPassword(false);
+    setError(null);
+    onCancel();
+  };
+
+  useEffect(() => {
+    if (!open) {
+      clearPasswordField();
+      setShowPassword(false);
+      setError(null);
+      setIsChecking(false);
+      return;
+    }
+
+    let mounted = true;
+    void getAuthUsersAction().then((res) => {
+      if (!mounted) return;
+      if (res.ok && res.users.length > 0) {
+        const admins = res.users.filter((u) => u.role === 'admin').map((u) => u.name);
+        if (admins.length > 0) {
+          setAdminUsers(admins);
+        }
+      }
+    });
+
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 25);
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isChecking) {
+        clearPasswordField();
+        setShowPassword(false);
+        setError(null);
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, isChecking, onCancel]);
+
+  if (!open) {
+    return null;
+  }
+
+  const trimmedAdminName = adminName.trim();
+  const matchedAdminAccount = adminUsers.find(
+    (name) => name.toLowerCase() === trimmedAdminName.toLowerCase()
+  );
+  const displayAdminName = matchedAdminAccount || trimmedAdminName || 'Admin';
+  const keychainUsername = matchedAdminAccount
+    ? `clearwater-${matchedAdminAccount.toLowerCase().replace(/[^a-z0-9]/g, '')}`
+    : `clearwater-${displayAdminName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'admin'}`;
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isChecking) return;
+
+    // Read DOM value as fallback in case browser password manager autofilled without firing onChange
+    const rawValue = password || inputRef.current?.value || '';
+    const trimmed = rawValue.trim();
+
+    // Clear immediately on submit so the password never lingers in state or the input
+    clearPasswordField();
+
+    if (!trimmed) {
+      setError('Please enter your login password.');
+      window.setTimeout(() => inputRef.current?.focus(), 10);
+      return;
+    }
+
+    setIsChecking(true);
+    setError(null);
+
+    // Build ordered candidate user hints so the exact Login password always verifies reliably
+    // against the backend (matching the signed-in admin first, then fallback admin accounts).
+    const attempts: Array<string | undefined> = [];
+    if (matchedAdminAccount) {
+      attempts.push(matchedAdminAccount);
+    }
+    attempts.push(undefined);
+    for (const candidate of adminUsers) {
+      if (!attempts.some((a) => a?.toLowerCase() === candidate.toLowerCase())) {
+        attempts.push(candidate);
+      }
+    }
+
+    let verifiedAdmin = false;
+    let lastError = 'Incorrect admin password. Please enter your ClearWater login password.';
+    let sawNonAdminMatch = false;
+
+    for (const userHint of attempts) {
+      const result = await onVerify(trimmed, false, userHint);
+      if (result.ok) {
+        if (result.role === 'admin') {
+          verifiedAdmin = true;
+          break;
+        }
+        sawNonAdminMatch = true;
+      } else if (result.error) {
+        lastError = result.error;
+      }
+    }
+
+    setIsChecking(false);
+
+    if (verifiedAdmin) {
+      onVerified();
+      return;
+    }
+
+    setError(
+      sawNonAdminMatch
+        ? 'Admin access is required to manage the site version.'
+        : lastError || 'Incorrect admin password. Please try again.'
+    );
+    window.setTimeout(() => inputRef.current?.focus(), 10);
+  };
+
+  return (
+    <div
+      id="admin-password-confirm-modal"
+      className="cw-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-password-confirm-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          handleDismiss();
+        }
+      }}
+    >
+      <div className="cw-modal-card">
+        <h2 id="admin-password-confirm-title">Confirm Admin Password</h2>
+        <p>Enter {displayAdminName}&apos;s login password again to manage the site version.</p>
+
+        <form onSubmit={handleSubmit} className="cw-modal-form" autoComplete="on">
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            value={keychainUsername}
+            readOnly
+            className="cw-keychain-username"
+            tabIndex={-1}
+            aria-hidden="true"
+          />
+
+          <div className="cw-password-input-wrap">
+            <input
+              ref={inputRef}
+              type={showPassword ? 'text' : 'password'}
+              name="password"
+              className="cw-edit-input cw-password-input-with-toggle"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={`Enter ${displayAdminName}'s login password`}
+              autoComplete="current-password"
+              disabled={isChecking}
+              required
+            />
+            <button
+              type="button"
+              className="cw-password-toggle-btn"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              title={showPassword ? 'Hide password' : 'Show password'}
+              disabled={isChecking}
+              onClick={() => setShowPassword((prev) => !prev)}
+            >
+              {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+          </div>
+
+          {error && (
+            <div className="cw-modal-error" role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className="cw-modal-actions">
+            <button
+              type="button"
+              className="cw-refresh-btn"
+              disabled={isChecking}
+              onClick={handleDismiss}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="cw-btn-primary" disabled={isChecking}>
+              {isChecking ? 'Verifying...' : 'Unlock Version'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface ManageVersionModalProps {
+  open: boolean;
+  currentVersion: string;
+  isBusy: boolean;
+  statusMessage?: { text: string; isError: boolean } | null;
+  onSave: (rawVersion: string) => Promise<boolean>;
+  onCancel: () => void;
+}
+
+export function ManageVersionModal({
+  open,
+  currentVersion,
+  isBusy,
+  statusMessage,
+  onSave,
+  onCancel,
+}: ManageVersionModalProps) {
+  const [draft, setDraft] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const nextPatch = useMemo(() => bumpSemver(currentVersion, 'patch'), [currentVersion]);
+  const nextMinor = useMemo(() => bumpSemver(currentVersion, 'minor'), [currentVersion]);
+  const nextMajor = useMemo(() => bumpSemver(currentVersion, 'major'), [currentVersion]);
+  const nextDateBuild = useMemo(() => bumpDateBuildVersion(currentVersion), [currentVersion]);
+
+  useEffect(() => {
+    if (!open) {
+      setDraft('');
+      setLocalError(null);
+      return;
+    }
+    setDraft(nextPatch);
+    setLocalError(null);
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }, 25);
+    return () => window.clearTimeout(timer);
+  }, [open, nextPatch]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isBusy) {
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, isBusy, onCancel]);
+
+  if (!open) {
+    return null;
+  }
+
+  const quickGenerators: ReadonlyArray<{ id: string; label: string; value: string }> = [
+    { id: 'patch', label: '+ Patch', value: nextPatch },
+    { id: 'minor', label: '+ Minor', value: nextMinor },
+    { id: 'major', label: '+ Major', value: nextMajor },
+    { id: 'date', label: 'Date Build', value: nextDateBuild },
+  ];
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isBusy) return;
+
+    const normalized = normalizeVersionString(draft);
+    if (!normalized) {
+      setLocalError(
+        'Enter a valid version using digits, dots, hyphens, or letters (for example, 1.1.0 or 2027.01.01.1).'
+      );
+      inputRef.current?.focus();
+      return;
+    }
+
+    setLocalError(null);
+    const ok = await onSave(normalized);
+    if (ok) {
+      onCancel();
+    }
+  };
+
+  return (
+    <div
+      id="manage-version-modal"
+      className="cw-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="manage-version-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isBusy) {
+          onCancel();
+        }
+      }}
+    >
+      <div className="cw-modal-card cw-manage-version-modal-card">
+        <h2 id="manage-version-modal-title">Manage Version</h2>
+        <p className="cw-manage-version-sub">
+          Current footer version: <strong>v{currentVersion}</strong>
+        </p>
+
+        <form onSubmit={handleSubmit} className="cw-modal-form">
+          <div className="cw-version-quick-grid" role="group" aria-label="Quick version generators">
+            {quickGenerators.map((gen) => {
+              const isSelected = normalizeVersionString(draft) === gen.value;
+              return (
+                <button
+                  key={gen.id}
+                  type="button"
+                  className={`cw-version-quick-btn${isSelected ? ' is-selected' : ''}`}
+                  disabled={isBusy}
+                  onClick={() => {
+                    setDraft(gen.value);
+                    setLocalError(null);
+                  }}
+                >
+                  <span className="cw-version-quick-title">{gen.label}</span>
+                  <span className="cw-version-quick-preview">v{gen.value}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="cw-manage-version-field">
+            <label htmlFor="cw-manage-version-input" className="cw-manage-version-label">
+              Version Number
+            </label>
+            <input
+              ref={inputRef}
+              id="cw-manage-version-input"
+              type="text"
+              className="cw-edit-input cw-manage-version-input"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (localError) setLocalError(null);
+              }}
+              placeholder={nextPatch}
+              maxLength={64}
+              disabled={isBusy}
+              required
+            />
+          </div>
+
+          {localError && (
+            <div className="cw-modal-error" role="alert">
+              {localError}
+            </div>
+          )}
+
+          {statusMessage && (
+            <div
+              className={statusMessage.isError ? 'cw-modal-error' : 'cw-status-banner'}
+              role={statusMessage.isError ? 'alert' : 'status'}
+            >
+              {statusMessage.text}
+            </div>
+          )}
+
+          <div className="cw-modal-actions">
+            <button
+              type="button"
+              className="cw-refresh-btn"
+              disabled={isBusy}
+              onClick={onCancel}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="cw-btn-primary" disabled={isBusy}>
+              {isBusy ? 'Saving...' : 'Save Version'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 

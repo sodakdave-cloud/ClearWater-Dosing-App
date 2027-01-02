@@ -6,7 +6,15 @@ import {
 } from './contentOverrides';
 import { formatPoolTimestamp, parseTimestampMs } from './time';
 import { getChemicalWhyItMatters, getDosingWaitGuidance } from './dosingWait';
-import { derivePumpSpeedInfo } from './pumpSpeed';
+import {
+  derivePumpSpeedInfo,
+  deriveWaterGuruFlowTargets,
+  evaluateFlowRangeStatus,
+  type FlowHistorySample,
+  type FlowRangeStatus,
+  type PumpSpeedInfo,
+  type WaterGuruFlowTargets,
+} from './pumpSpeed';
 
 const REMOVED_REPORT_SECTION_HEADING_RE =
   /^(?:target\s*(?:&|and)\s*acceptable\s+chemistry\s+ranges|[\W_]*retest\s+waterguru\s*\(if\s+needed\)[\W_]*)$/i;
@@ -225,7 +233,298 @@ export interface ReportTagOptions {
   latestFlow?: number | null;
   readingTimestampMs?: number | null;
   lowFlow?: boolean | null;
+  flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
+  hiddenLogRowKeys?: ReadonlyArray<string> | null;
   contentOverrides?: Record<string, string>;
+}
+
+interface FlowBandSpec {
+  weight: number;
+  min: number;
+  max: number;
+  tone: 'red' | 'amber' | 'ideal';
+}
+
+const FLOW_BAND_COLORS: Record<FlowBandSpec['tone'], string> = {
+  red: '#DC2626',
+  amber: '#F59E0B',
+  ideal: '#0284C7',
+};
+
+function getFlowBadgeAppearance(status: FlowRangeStatus): { style: string; prefix: string } {
+  switch (status) {
+    case 'ok':
+      return {
+        style: 'background:#E0F2FE;color:#0369A1;border:1px solid #38BDF8;',
+        prefix: '✓ ',
+      };
+    case 'warn':
+      return {
+        style: 'background:#FEF3C7;color:#92400E;border:1px solid #F59E0B;',
+        prefix: '! ',
+      };
+    case 'high':
+      return {
+        style: 'background:#FEE2E2;color:#991B1B;border:1px solid #F87171;',
+        prefix: '▲ ',
+      };
+    case 'low':
+      return {
+        style: 'background:#FEE2E2;color:#991B1B;border:1px solid #F87171;',
+        prefix: '▼ ',
+      };
+    case 'unknown':
+    default:
+      return {
+        style: 'background:#F1F5F9;color:#475569;border:1px solid #CBD5E1;',
+        prefix: '',
+      };
+  }
+}
+
+function buildFlowRangeBarElement(
+  doc: Document,
+  value: number | null,
+  targets: WaterGuruFlowTargets
+): HTMLDivElement {
+  const bands: FlowBandSpec[] = [
+    { weight: 16, min: 0, max: targets.lowCutoff, tone: 'red' },
+    { weight: 16, min: targets.lowCutoff, max: targets.min, tone: 'amber' },
+    { weight: 36, min: targets.min, max: targets.max, tone: 'ideal' },
+    { weight: 16, min: targets.max, max: targets.watchHigh, tone: 'amber' },
+    { weight: 16, min: targets.watchHigh, max: targets.scaleMax, tone: 'red' },
+  ];
+
+  const hasValue = typeof value === 'number' && Number.isFinite(value);
+  let markerPct: number | null = null;
+  if (hasValue) {
+    let accum = 0;
+    let placed = false;
+    for (let i = 0; i < bands.length; i += 1) {
+      const b = bands[i];
+      if (i === 0 && value <= b.min) {
+        markerPct = 2;
+        placed = true;
+        break;
+      }
+      if (value <= b.max) {
+        const span = Math.max(0.0001, b.max - b.min);
+        const frac = Math.max(0, Math.min(1, (value - b.min) / span));
+        markerPct = accum + frac * b.weight;
+        placed = true;
+        break;
+      }
+      accum += b.weight;
+    }
+    if (!placed) {
+      markerPct = 98;
+    }
+    markerPct = Math.max(2, Math.min(98, markerPct ?? 50));
+  }
+
+  type Segment = { kind: 'band'; width: number; color: string } | { kind: 'marker' };
+  const segments: Segment[] = [];
+  let cursor = 0;
+  let markerInserted = false;
+  const scaleFactor = markerPct !== null ? 0.99 : 1;
+
+  for (const band of bands) {
+    const start = cursor;
+    const end = cursor + band.weight;
+    const color = FLOW_BAND_COLORS[band.tone];
+
+    if (markerPct !== null && !markerInserted && markerPct >= start && markerPct <= end) {
+      const leftW = (markerPct - start) * scaleFactor;
+      const rightW = (end - markerPct) * scaleFactor;
+      if (leftW >= 0.4) {
+        segments.push({ kind: 'band', width: leftW, color });
+      }
+      segments.push({ kind: 'marker' });
+      if (rightW >= 0.4) {
+        segments.push({ kind: 'band', width: rightW, color });
+      }
+      markerInserted = true;
+    } else {
+      segments.push({ kind: 'band', width: band.weight * scaleFactor, color });
+    }
+    cursor = end;
+  }
+
+  if (markerPct !== null && !markerInserted) {
+    segments.push({ kind: 'marker' });
+  }
+
+  const wrap = doc.createElement('div');
+  wrap.setAttribute('style', 'padding:6px 0 4px;');
+
+  const table = doc.createElement('table');
+  table.setAttribute('role', 'presentation');
+  table.setAttribute('width', '100%');
+  table.setAttribute('cellspacing', '0');
+  table.setAttribute('cellpadding', '0');
+  table.setAttribute('border', '0');
+  table.setAttribute('style', 'border-collapse:collapse;table-layout:fixed;');
+
+  const tbody = doc.createElement('tbody');
+  const topRow = doc.createElement('tr');
+  topRow.setAttribute('height', '5');
+  const midRow = doc.createElement('tr');
+  midRow.setAttribute('height', '14');
+  const botRow = doc.createElement('tr');
+  botRow.setAttribute('height', '5');
+
+  const lastIdx = segments.length - 1;
+  segments.forEach((seg, idx) => {
+    const isFirst = idx === 0;
+    const isLast = idx === lastIdx;
+    const nextIsBand = idx < lastIdx && segments[idx + 1].kind === 'band';
+
+    const tdTop = doc.createElement('td');
+    const tdMid = doc.createElement('td');
+    const tdBot = doc.createElement('td');
+    tdTop.textContent = '\u00a0';
+    tdMid.textContent = '\u00a0';
+    tdBot.textContent = '\u00a0';
+
+    if (seg.kind === 'marker') {
+      tdTop.setAttribute('width', '6');
+      tdTop.setAttribute('height', '5');
+      tdTop.setAttribute(
+        'style',
+        'width:6px;height:5px;padding:0;font-size:1px;line-height:5px;background:#0F172A;border-left:1.5px solid #FFFFFF;border-right:1.5px solid #FFFFFF;border-radius:3px 3px 0 0;'
+      );
+      tdMid.setAttribute('width', '6');
+      tdMid.setAttribute('height', '14');
+      tdMid.setAttribute(
+        'style',
+        'width:6px;height:14px;padding:0;font-size:1px;line-height:14px;background:#0F172A;border-left:1.5px solid #FFFFFF;border-right:1.5px solid #FFFFFF;'
+      );
+      tdBot.setAttribute('width', '6');
+      tdBot.setAttribute('height', '5');
+      tdBot.setAttribute(
+        'style',
+        'width:6px;height:5px;padding:0;font-size:1px;line-height:5px;background:#0F172A;border-left:1.5px solid #FFFFFF;border-right:1.5px solid #FFFFFF;border-radius:0 0 3px 3px;'
+      );
+    } else {
+      const w = `${Math.max(0.5, Math.round(seg.width * 100) / 100)}%`;
+      const radius = isFirst
+        ? 'border-radius:7px 0 0 7px;'
+        : isLast
+          ? 'border-radius:0 7px 7px 0;'
+          : '';
+      const borderRight = nextIsBand ? 'border-right:1px solid #FFFFFF;' : '';
+      tdTop.setAttribute('height', '5');
+      tdTop.setAttribute('style', `width:${w};height:5px;padding:0;font-size:1px;line-height:5px;`);
+      tdMid.setAttribute('height', '14');
+      tdMid.setAttribute(
+        'style',
+        `width:${w};height:14px;padding:0;font-size:1px;line-height:14px;background:${seg.color};${borderRight}${radius}`
+      );
+      tdBot.setAttribute('height', '5');
+      tdBot.setAttribute('style', `width:${w};height:5px;padding:0;font-size:1px;line-height:5px;`);
+    }
+
+    topRow.appendChild(tdTop);
+    midRow.appendChild(tdMid);
+    botRow.appendChild(tdBot);
+  });
+
+  tbody.appendChild(topRow);
+  tbody.appendChild(midRow);
+  tbody.appendChild(botRow);
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function buildPumpFlowRangeCardElement(
+  doc: Document,
+  pumpSpeed: PumpSpeedInfo,
+  flow: number | null,
+  lowFlow: boolean | null,
+  targets: WaterGuruFlowTargets
+): HTMLDivElement {
+  const status = evaluateFlowRangeStatus(flow, lowFlow, targets);
+  const badge = getFlowBadgeAppearance(status);
+  const hasFlow = typeof flow === 'number' && Number.isFinite(flow);
+
+  const card = doc.createElement('div');
+  card.className = 'cw-flow-range-card';
+  card.setAttribute(
+    'style',
+    'background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;padding:12px 14px;margin-bottom:10px;'
+  );
+
+  const headerTable = doc.createElement('table');
+  headerTable.setAttribute('role', 'presentation');
+  headerTable.setAttribute('width', '100%');
+  headerTable.setAttribute('cellpadding', '0');
+  headerTable.setAttribute('cellspacing', '0');
+  headerTable.setAttribute('border', '0');
+  headerTable.setAttribute('style', 'border-collapse:collapse;margin-bottom:4px;');
+
+  const headerTbody = doc.createElement('tbody');
+  const headerTr = doc.createElement('tr');
+
+  const titleTd = doc.createElement('td');
+  titleTd.setAttribute(
+    'style',
+    'vertical-align:top;font-size:13px;font-weight:700;color:#0F172A;padding-right:8px;'
+  );
+  titleTd.textContent = 'Pump Speed & Skimmer Flow';
+
+  const rightTd = doc.createElement('td');
+  rightTd.setAttribute('style', 'vertical-align:top;text-align:right;');
+
+  const liveSpan = doc.createElement('span');
+  liveSpan.setAttribute(
+    'style',
+    `display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:6px;margin-bottom:2px;${badge.style}`
+  );
+  liveSpan.appendChild(
+    doc.createTextNode(`${hasFlow ? badge.prefix : ''}Live: ${pumpSpeed.shortLabel}`)
+  );
+  if (pumpSpeed.mode !== 'unknown') {
+    const rpmSmall = doc.createElement('small');
+    rpmSmall.className = 'cw-flow-rpm-est';
+    rpmSmall.setAttribute('style', 'font-size:0.74em;font-weight:600;opacity:0.8;margin-left:4px;');
+    rpmSmall.textContent = `(${pumpSpeed.rpmEstimate})`;
+    liveSpan.appendChild(rpmSmall);
+  }
+  liveSpan.appendChild(
+    doc.createTextNode(hasFlow ? ` · Flow ${flow.toFixed(1)}` : ' · Flow —')
+  );
+
+  const idealSpan = doc.createElement('span');
+  idealSpan.setAttribute('style', 'display:inline-block;font-size:12px;font-weight:700;color:#0369A1;');
+  idealSpan.textContent = targets.isAutoAdjusted
+    ? `Target: ${targets.min.toFixed(1)} – ${targets.max.toFixed(1)} (WaterGuru Min–Max · Auto)`
+    : `Target: ${targets.min.toFixed(1)} – ${targets.max.toFixed(1)} (WaterGuru Min–Max)`;
+
+  rightTd.appendChild(liveSpan);
+  rightTd.appendChild(idealSpan);
+  headerTr.appendChild(titleTd);
+  headerTr.appendChild(rightTd);
+  headerTbody.appendChild(headerTr);
+  headerTable.appendChild(headerTbody);
+
+  const barEl = buildFlowRangeBarElement(doc, hasFlow ? flow : null, targets);
+
+  const noteEl = doc.createElement('div');
+  noteEl.setAttribute('style', 'font-size:12px;color:#475569;margin-top:6px;line-height:1.45;');
+  const calibrationText = targets.isAutoAdjusted
+    ? `WaterGuru accurate flow target (${targets.min.toFixed(1)}–${targets.max.toFixed(1)}) auto-adjusted from ${targets.sampleCount} accurate WaterGuru log tests${
+        targets.observedMin !== null && targets.observedMax !== null
+          ? ` (observed ${targets.observedMin.toFixed(1)}–${targets.observedMax.toFixed(1)})`
+          : ''
+      }; hidden, low-flow (≤ ${targets.lowCutoff.toFixed(1)}), and suspicious tests are ignored.`
+    : `Baseline WaterGuru accurate reading flow target (${targets.baselineMin.toFixed(1)}–${targets.baselineMax.toFixed(1)}; low-flow cutoff ≤ ${targets.lowCutoff.toFixed(1)}). Automatically calibrates once 3+ accurate non-hidden WaterGuru log tests are recorded.`;
+  noteEl.textContent = `Current Pump: ${pumpSpeed.label} (${pumpSpeed.rpmEstimate}). ${calibrationText} ${pumpSpeed.detail}`;
+
+  card.appendChild(headerTable);
+  card.appendChild(barEl);
+  card.appendChild(noteEl);
+  return card;
 }
 
 export function readEditTargetFromPencil(btn: HTMLButtonElement): ContentEditTarget | null {
@@ -262,6 +561,21 @@ export function tagInactiveCardBars(
 
   const doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html');
   const allNodes = Array.from(doc.body.querySelectorAll('div, h1, h2, h3, h4, section'));
+
+  // Tag the Dosing Report header title line so it can be right-justified on the report page
+  const reportRoot = doc.body.firstElementChild;
+  const reportHeader = reportRoot?.firstElementChild ?? null;
+  if (reportHeader) {
+    const headerTitleCandidate =
+      Array.from(reportHeader.querySelectorAll('div, h1, h2, h3, h4, p, td, th')).find((el) => {
+        if (el.children.length > 1) return false;
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        return /ClearWater\s+Dosing\s+Report/i.test(text);
+      }) ?? reportHeader.firstElementChild;
+    if (headerTitleCandidate) {
+      headerTitleCandidate.classList.add('cw-report-title-line');
+    }
+  }
 
   // Normalize any "WaterGuru Cloud: <timestamp>" header line into explicit Las Vegas PT (PST/PDT)
   // so Chrome and Safari always display identical Pacific timestamps.
@@ -442,6 +756,42 @@ export function tagInactiveCardBars(
     slot.id = 'cw-legend-toggle-slot';
     slot.className = 'cw-legend-toggle-slot';
     legendBar.appendChild(slot);
+  }
+
+  // Insert the Pump Speed & Skimmer Flow card directly above the first Free Chlorine card
+  // inside Chemistry Ranges & Live Readings using the same card format and auto-adjusted targets.
+  if (headingEl && !searchRoot.querySelector('.cw-flow-range-card')) {
+    const firstChemCard =
+      candidateCards.find((card) => {
+        const ch = Array.from(card.children);
+        const header = ch[0];
+        if (!header) return false;
+        const hasBar = ch.slice(1).some((child) => isBarElement(child));
+        return hasBar && /Free\s+Chlorine/i.test((header.textContent || '').replace(/\s+/g, ' '));
+      }) ??
+      candidateCards.find((card) => Array.from(card.children).slice(1).some((child) => isBarElement(child))) ??
+      null;
+
+    if (firstChemCard && firstChemCard.parentNode) {
+      const flowTargets = deriveWaterGuruFlowTargets(
+        options?.flowHistoryPoints,
+        options?.hiddenLogRowKeys
+      );
+      const flowCard = buildPumpFlowRangeCardElement(
+        doc,
+        pumpSpeed,
+        effectiveFlow,
+        options?.lowFlow ?? null,
+        flowTargets
+      );
+      firstChemCard.parentNode.insertBefore(flowCard, firstChemCard);
+      const insertIdx = candidateCards.indexOf(firstChemCard);
+      if (insertIdx >= 0) {
+        candidateCards.splice(insertIdx, 0, flowCard);
+      } else {
+        candidateCards.unshift(flowCard);
+      }
+    }
   }
 
   let reportTempF: number | null = null;
@@ -1045,8 +1395,12 @@ export function tagInactiveCardBars(
       prepNote.textContent =
         'Why this matters: Running high-speed Cleaning Mode while adding chemicals and for 30 minutes afterward disperses pre-dissolved doses immediately away from Spring 2026 plaster, skimmer, heater, and Ozone/UV equipment. Evening doses (5:00–10:00 PM) then blend overnight via 24/7 low-speed laminar spa-to-pool spillover and get homogenized during the 10:00 AM Clean cycle ahead of the 10:30 AM WaterGuru test.';
 
-      prepBody.appendChild(prepTitle);
-      prepBody.appendChild(prepActions);
+      const prepTop = doc.createElement('div');
+      prepTop.className = 'cw-dosing-prep-top';
+      prepTop.appendChild(prepTitle);
+      prepTop.appendChild(prepActions);
+
+      prepBody.appendChild(prepTop);
       prepBody.appendChild(prepDetail);
       prepBody.appendChild(prepNote);
 

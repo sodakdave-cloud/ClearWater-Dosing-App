@@ -9,8 +9,25 @@ import {
   type UsageWindow,
 } from '../utils/dosingAnalytics';
 import { isSkippedText, stripSkippedPrefix } from '../utils/skippedStatus';
-import { formatPoolTimeOnly, formatPoolTimestamp, parseTimestampMs } from '../utils/time';
+import {
+  formatPoolTimeOnly,
+  formatPoolTimestamp,
+  getPacificWallClockParts,
+  pacificDateTimeLocalToISO,
+  parseTimestampMs,
+} from '../utils/time';
 import type { ChartPoint } from './ChartsSection';
+
+type ReadingsTimeWindow = '7d' | '30d' | 'ytd' | 'all';
+
+const READINGS_WINDOW_OPTIONS: ReadonlyArray<{ id: ReadingsTimeWindow; label: string }> = [
+  { id: '7d', label: '7 Days' },
+  { id: '30d', label: '30 Days' },
+  { id: 'ytd', label: 'YTD' },
+  { id: 'all', label: 'All Time' },
+];
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 export function getLogRowKey(point: Pick<ChartPoint, 'ts' | 'label'>): string {
   if (Number.isFinite(point.ts) && point.ts > 0) {
@@ -71,11 +88,11 @@ export function LoggerSheetSection({
   isBusy = false,
   statusMessage = null,
   requestedSubView = null,
-  onSubViewChange,
   onToggleHideRow,
   onOpenPastReport,
 }: LoggerSheetSectionProps) {
   const [activeSubView, setActiveSubView] = useState<'readings' | 'dosing'>('readings');
+  const [readingsWindow, setReadingsWindow] = useState<ReadingsTimeWindow>('30d');
   const [usageWindow, setUsageWindow] = useState<UsageWindow>('30d');
   const [showHiddenRows, setShowHiddenRows] = useState(false);
   const [busyRowKey, setBusyRowKey] = useState<string | null>(null);
@@ -85,11 +102,6 @@ export function LoggerSheetSection({
       setActiveSubView(requestedSubView.view);
     }
   }, [requestedSubView]);
-
-  const handleSelectSubView = (view: 'readings' | 'dosing') => {
-    setActiveSubView(view);
-    onSubViewChange?.(view);
-  };
 
   const hiddenSet = useMemo(() => new Set(hiddenRowKeys), [hiddenRowKeys]);
   const newestFirst = useMemo(() => [...points].sort((a, b) => b.ts - a.ts), [points]);
@@ -103,7 +115,7 @@ export function LoggerSheetSection({
     [newestFirst, hiddenSet]
   );
 
-  const displayedRows = useMemo(() => {
+  const allVisibleRows = useMemo(() => {
     if (isAdmin && showHiddenRows) {
       return newestFirst;
     }
@@ -111,7 +123,40 @@ export function LoggerSheetSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, showHiddenRows, newestFirst, hiddenSet]);
 
+  const displayedRows = useMemo(() => {
+    if (readingsWindow === 'all') {
+      return allVisibleRows;
+    }
+    const nowMs = Date.now();
+    const newestTs = allVisibleRows.length > 0 ? allVisibleRows[0].ts : nowMs;
+    const anchorMs = Math.max(nowMs, Number.isFinite(newestTs) ? newestTs : nowMs);
+
+    let cutoffMs = 0;
+    if (readingsWindow === '7d') {
+      cutoffMs = anchorMs - 7 * ONE_DAY_MS;
+    } else if (readingsWindow === '30d') {
+      cutoffMs = anchorMs - 30 * ONE_DAY_MS;
+    } else if (readingsWindow === 'ytd') {
+      const { year } = getPacificWallClockParts(new Date(anchorMs));
+      const ytdIso = pacificDateTimeLocalToISO(`${year}-01-01T00:00:00`);
+      const parsedYtd = ytdIso ? Date.parse(ytdIso) : Date.UTC(year, 0, 1);
+      cutoffMs = Number.isFinite(parsedYtd) ? parsedYtd : Date.UTC(year, 0, 1);
+    }
+
+    return allVisibleRows.filter((row) => Number.isFinite(row.ts) && row.ts >= cutoffMs);
+  }, [allVisibleRows, readingsWindow]);
+
+  const prevChronoRowMap = useMemo(() => {
+    const map = new Map<ChartPoint, ChartPoint | null>();
+    for (let i = 0; i < allVisibleRows.length; i += 1) {
+      map.set(allVisibleRows[i], allVisibleRows[i + 1] ?? null);
+    }
+    return map;
+  }, [allVisibleRows]);
+
   const activeCount = newestFirst.length - hiddenCount;
+  const activeReadingsWindowLabel =
+    READINGS_WINDOW_OPTIONS.find((opt) => opt.id === readingsWindow)?.label ?? 'All Time';
 
   const parsedCompletions = useMemo(
     () =>
@@ -190,12 +235,14 @@ export function LoggerSheetSection({
     <div className="cw-sheet-wrap">
       <div className="header">
         <div>
-          <h1>WaterGuru &amp; Dosing Log</h1>
+          <h1>{activeSubView === 'readings' ? 'WaterGuru Log' : 'Dosing Log'}</h1>
           <p>
             {activeSubView === 'readings' ? (
               <>
-                Showing {activeCount} active {activeCount === 1 ? 'reading' : 'readings'}
-                {hiddenCount > 0 ? ` (${hiddenCount} hidden from charts)` : ''} &middot; Newest
+                Showing {displayedRows.length}
+                {readingsWindow !== 'all' ? ` of ${allVisibleRows.length}` : ''}{' '}
+                {displayedRows.length === 1 ? 'reading' : 'readings'} ({activeReadingsWindowLabel})
+                {hiddenCount > 0 ? ` · ${hiddenCount} hidden from charts` : ''} &middot; Newest
                 first &middot; Las Vegas time (PST/PDT)
               </>
             ) : (
@@ -230,29 +277,30 @@ export function LoggerSheetSection({
         </div>
       </div>
 
-      <div className="cw-log-subtabs" role="tablist" aria-label="Log view">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSubView === 'readings'}
-          className={`cw-log-subtab-btn${activeSubView === 'readings' ? ' active' : ''}`}
-          onClick={() => handleSelectSubView('readings')}
-        >
-          WaterGuru Readings ({activeCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSubView === 'dosing'}
-          className={`cw-log-subtab-btn${activeSubView === 'dosing' ? ' active' : ''}`}
-          onClick={() => handleSelectSubView('dosing')}
-        >
-          Dosing History &amp; Analytics ({completions.length})
-        </button>
-      </div>
-
       {activeSubView === 'readings' ? (
         <div className="panel">
+          <div className="cw-log-readings-toolbar">
+            <div className="cw-toolbar-group" role="group" aria-label="WaterGuru readings time window">
+              <span className="cw-toolbar-label">Window</span>
+              {READINGS_WINDOW_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`cw-seg-btn${readingsWindow === opt.id ? ' active' : ''}`}
+                  aria-pressed={readingsWindow === opt.id}
+                  onClick={() => setReadingsWindow(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="cw-points-summary">
+              {displayedRows.length}
+              {readingsWindow !== 'all' ? ` of ${allVisibleRows.length}` : ''}{' '}
+              {displayedRows.length === 1 ? 'reading' : 'readings'}
+            </div>
+          </div>
+
           {statusMessage && (
             <div
               role="status"
@@ -265,15 +313,33 @@ export function LoggerSheetSection({
           {displayedRows.length === 0 ? (
             <div className="empty-state">
               <h2>
-                {hiddenCount > 0
-                  ? 'All logged readings are currently hidden'
-                  : 'No logged readings yet'}
+                {allVisibleRows.length > 0
+                  ? `No WaterGuru readings in ${activeReadingsWindowLabel}`
+                  : hiddenCount > 0
+                    ? 'All logged readings are currently hidden'
+                    : 'No logged readings yet'}
               </h2>
               <p>
-                {hiddenCount > 0 && isAdmin
-                  ? 'Click "Show Hidden" above to inspect or unhide readings.'
-                  : 'WaterGuru Cloud readings will appear here as soon as they are logged.'}
+                {allVisibleRows.length > 0 ? (
+                  <>
+                    Switch to <strong>All Time</strong> to view all {activeCount} logged{' '}
+                    {activeCount === 1 ? 'reading' : 'readings'}.
+                  </>
+                ) : hiddenCount > 0 && isAdmin ? (
+                  'Click "Show Hidden" above to inspect or unhide readings.'
+                ) : (
+                  'WaterGuru Cloud readings will appear here as soon as they are logged.'
+                )}
               </p>
+              {allVisibleRows.length > 0 && readingsWindow !== 'all' && (
+                <button
+                  type="button"
+                  className="cw-btn-secondary cw-log-reset-window-btn"
+                  onClick={() => setReadingsWindow('all')}
+                >
+                  Show All Time
+                </button>
+              )}
             </div>
           ) : (
             <div className="table-wrap">
@@ -302,7 +368,7 @@ export function LoggerSheetSection({
                     const hidden = isRowHidden(row);
                     const doseBadge = getDoseBadgeForRow(row);
                     const rowBusy = isBusy && busyRowKey === rowKey;
-                    const prevChronoRow = displayedRows[idx + 1] ?? null;
+                    const prevChronoRow = prevChronoRowMap.get(row) ?? null;
                     const postDoseEval =
                       completions.length > 0
                         ? evaluatePostDoseReading(row, prevChronoRow, completions)

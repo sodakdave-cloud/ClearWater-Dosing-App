@@ -82,3 +82,174 @@ export function derivePumpSpeedInfo(
       'No skimmer flow measurement was included in this report. Pump runs 24/7 low-speed laminar spillover with daily 10:00–11:00 AM PT high-speed Clean Mode and 30 min high-speed mixing during evening dosing.',
   };
 }
+
+export interface FlowHistorySample {
+  ts?: number | null;
+  label?: string | null;
+  flow?: number | null;
+  lowFlow?: boolean | null;
+  suspicious?: boolean | null;
+  hidden?: boolean | null;
+}
+
+export type FlowRangeStatus = 'ok' | 'warn' | 'low' | 'high' | 'unknown';
+
+export interface WaterGuruFlowTargets {
+  min: number;
+  max: number;
+  lowCutoff: number;
+  watchHigh: number;
+  scaleMax: number;
+  baselineMin: number;
+  baselineMax: number;
+  sampleCount: number;
+  isAutoAdjusted: boolean;
+  observedMin: number | null;
+  observedMax: number | null;
+  medianFlow: number | null;
+}
+
+export const WATERGURU_LOW_FLOW_CUTOFF = 2.0;
+export const WATERGURU_BASELINE_MIN_FLOW = 3.0;
+export const WATERGURU_BASELINE_MAX_FLOW = 10.0;
+
+const MIN_ACCURATE_SAMPLES_FOR_ADJUST = 3;
+const FULL_CALIBRATION_SAMPLE_COUNT = 10;
+
+function roundOneDecimal(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function getSampleRowKey(sample: Pick<FlowHistorySample, 'ts' | 'label'>): string {
+  if (typeof sample.ts === 'number' && Number.isFinite(sample.ts) && sample.ts > 0) {
+    return String(Math.round(sample.ts));
+  }
+  return String(sample.label || '').trim();
+}
+
+function quantile(sortedAsc: number[], p: number): number {
+  if (sortedAsc.length === 0) return 0;
+  if (sortedAsc.length === 1) return sortedAsc[0];
+  const clampedP = Math.max(0, Math.min(1, p));
+  const idx = clampedP * (sortedAsc.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sortedAsc[lo];
+  const frac = idx - lo;
+  return sortedAsc[lo] + (sortedAsc[hi] - sortedAsc[lo]) * frac;
+}
+
+/**
+ * Computes WaterGuru accurate-reading Min & Max Skimmer Flow targets.
+ * Starts from the WaterGuru accurate baseline (3.0–10.0, low-flow cutoff ≤ 2.0)
+ * and automatically adjusts over time from real-world accurate WaterGuru log readings.
+ * Strictly ignores any tests hidden in the WaterGuru log as well as low-flow or suspicious tests.
+ */
+export function deriveWaterGuruFlowTargets(
+  samples?: ReadonlyArray<FlowHistorySample> | null,
+  hiddenRowKeys?: ReadonlyArray<string> | null
+): WaterGuruFlowTargets {
+  const hiddenSet = new Set(hiddenRowKeys ?? []);
+  const accurateFlows: number[] = [];
+
+  if (samples && samples.length > 0) {
+    for (const sample of samples) {
+      if (!sample) continue;
+      if (sample.hidden === true) continue;
+      const key = getSampleRowKey(sample);
+      if (key && hiddenSet.has(key)) continue;
+      if (sample.lowFlow === true || sample.suspicious === true) continue;
+      if (
+        typeof sample.flow !== 'number' ||
+        !Number.isFinite(sample.flow) ||
+        sample.flow <= WATERGURU_LOW_FLOW_CUTOFF
+      ) {
+        continue;
+      }
+      accurateFlows.push(sample.flow);
+    }
+  }
+
+  accurateFlows.sort((a, b) => a - b);
+  const sampleCount = accurateFlows.length;
+  const observedMin = sampleCount > 0 ? roundOneDecimal(accurateFlows[0]) : null;
+  const observedMax = sampleCount > 0 ? roundOneDecimal(accurateFlows[sampleCount - 1]) : null;
+  const medianFlow = sampleCount > 0 ? roundOneDecimal(quantile(accurateFlows, 0.5)) : null;
+
+  let min = WATERGURU_BASELINE_MIN_FLOW;
+  let max = WATERGURU_BASELINE_MAX_FLOW;
+  let isAutoAdjusted = false;
+
+  if (sampleCount >= MIN_ACCURATE_SAMPLES_FOR_ADJUST) {
+    const p05 = quantile(accurateFlows, 0.05);
+    const p95 = quantile(accurateFlows, 0.95);
+    const spread = Math.max(0, p95 - p05);
+    const pad = Math.max(0.4, Math.min(1.0, spread * 0.15));
+
+    const calibratedMin = Math.max(WATERGURU_LOW_FLOW_CUTOFF + 0.2, p05 - pad);
+    const calibratedMax = Math.max(calibratedMin + 1.5, p95 + pad);
+
+    const blendWeight = Math.min(
+      1,
+      (sampleCount - (MIN_ACCURATE_SAMPLES_FOR_ADJUST - 1)) /
+        (FULL_CALIBRATION_SAMPLE_COUNT - (MIN_ACCURATE_SAMPLES_FOR_ADJUST - 1))
+    );
+
+    min = roundOneDecimal(
+      WATERGURU_BASELINE_MIN_FLOW * (1 - blendWeight) + calibratedMin * blendWeight
+    );
+    max = roundOneDecimal(
+      WATERGURU_BASELINE_MAX_FLOW * (1 - blendWeight) + calibratedMax * blendWeight
+    );
+
+    min = Math.max(WATERGURU_LOW_FLOW_CUTOFF + 0.2, min);
+    if (max < min + 1.5) {
+      max = roundOneDecimal(min + 1.5);
+    }
+    isAutoAdjusted = true;
+  }
+
+  const span = Math.max(2.0, max - min);
+  const watchHigh = roundOneDecimal(max + Math.max(1.5, span * 0.35));
+  const scaleMax = roundOneDecimal(watchHigh + Math.max(2.0, span * 0.45));
+
+  return {
+    min,
+    max,
+    lowCutoff: WATERGURU_LOW_FLOW_CUTOFF,
+    watchHigh,
+    scaleMax,
+    baselineMin: WATERGURU_BASELINE_MIN_FLOW,
+    baselineMax: WATERGURU_BASELINE_MAX_FLOW,
+    sampleCount,
+    isAutoAdjusted,
+    observedMin,
+    observedMax,
+    medianFlow,
+  };
+}
+
+export function evaluateFlowRangeStatus(
+  flow: number | null | undefined,
+  lowFlow: boolean | null | undefined,
+  targets: WaterGuruFlowTargets
+): FlowRangeStatus {
+  const hasFlow = typeof flow === 'number' && Number.isFinite(flow);
+  if (lowFlow === true || (hasFlow && flow <= targets.lowCutoff)) {
+    return 'low';
+  }
+  if (!hasFlow) {
+    return 'unknown';
+  }
+  if (flow < targets.min) {
+    return 'warn';
+  }
+  if (flow <= targets.max) {
+    return 'ok';
+  }
+  if (flow <= targets.watchHigh) {
+    return 'warn';
+  }
+  return 'high';
+}
+
