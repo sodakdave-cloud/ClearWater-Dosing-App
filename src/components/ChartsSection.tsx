@@ -711,11 +711,14 @@ export function ChartsSection({
       {
         id: 'flow',
         title: 'Skimmer Flow',
-        targetLabel: 'Normal > 2',
-        band: { min: 3, max: 10 },
-        refLines: [{ value: 2, label: 'Low Flow Threshold (2)', color: '#dc2626' }],
+        targetLabel: 'Ideal 20–25 GPM (Low Flow ≤ 10)',
+        band: { min: 20, max: 25 },
+        refLines: [
+          { value: 10, label: 'Low Flow Action Needed (10 GPM)', color: '#dc2626' },
+          { value: 20, label: 'Ideal Min (20 GPM)', color: '#0284c7' },
+        ],
         decimals: 1,
-        unit: '',
+        unit: ' GPM',
         floorZero: true,
         series: [{ key: 'flow', label: 'Skimmer Flow', color: '#0891b2' }],
       },

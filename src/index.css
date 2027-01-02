@@ -3251,6 +3251,273 @@ body.cw-reorder-editing .cw-edit-form-card {
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }
 
+.cw-combobox {
+  position: relative;
+  width: 100%;
+}
+
+.cw-combobox-input {
+  padding-right: 2.1rem;
+}
+
+.cw-combobox-toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.cw-combobox-toggle:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.cw-combobox-toggle.open svg {
+  transform: rotate(180deg);
+}
+
+.cw-combobox-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.cw-equipment-card .panel {
+  overflow: visible;
+}
+
+.cw-combobox-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  min-width: 100%;
+  max-height: 290px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  padding: 4px;
+}
+
+.cw-combobox-group + .cw-combobox-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cw-combobox-group-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.cw-combobox-option,
+.cw-combobox-option-main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cw-combobox-option:hover,
+.cw-combobox-option-row:hover {
+  background: #f1f5f9;
+}
+
+.cw-combobox-option.selected,
+.cw-combobox-option-row.selected {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 600;
+}
+
+.cw-combobox-option-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 5px;
+}
+
+.cw-combobox-option-row .cw-combobox-option-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+}
+
+.cw-combobox-option-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cw-combobox-option-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  flex-shrink: 0;
+}
+
+.cw-combobox-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.cw-combobox-icon-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.cw-combobox-icon-btn.confirm {
+  color: #0369a1;
+}
+
+.cw-combobox-icon-btn.confirm:hover {
+  background: #bae6fd;
+  color: #0c4a6e;
+}
+
+.cw-combobox-icon-btn.danger:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.cw-combobox-empty {
+  padding: 5px 8px 6px;
+  font-size: 12px;
+  color: #64748b;
+  font-style: italic;
+}
+
+.cw-combobox-quick-add {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px dashed #7dd3fc;
+  border-radius: 6px;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cw-combobox-quick-add:hover {
+  background: #e0f2fe;
+}
+
+.cw-combobox-inline-edit,
+.cw-combobox-add-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+
+.cw-combobox-add-row {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cw-combobox-inline-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.cw-combobox-inline-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.cw-combobox-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border: 1px solid #0284c7;
+  border-radius: 5px;
+  background: #0284c7;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cw-combobox-add-btn:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+.cw-combobox-add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cw-equip-system-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.cw-equip-custom-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .cw-equip-replaced-cell {
   display: flex;
   flex-direction: column;
@@ -7151,141 +7418,6 @@ textarea {
 }
 
 /* ============================================================================
-   Pump Speed Card (Reports)
-   ============================================================================ */
-.cw-pump-speed-card {
-  background: #f0f9ff;
-  border: 1.5px solid #7dd3fc;
-  border-radius: 9px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  color: #0c4a6e;
-}
-
-.cw-pump-speed-card.is-low {
-  background: #f8fafc;
-  border-color: #94a3b8;
-  color: #1e293b;
-}
-
-.cw-pump-speed-card.is-off {
-  background: #fef2f2;
-  border-color: #ef4444;
-  color: #991b1b;
-}
-
-.cw-pump-speed-card.is-unknown {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  color: #334155;
-}
-
-.cw-pump-speed-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.cw-pump-speed-left {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.cw-pump-speed-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.cw-pump-speed-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.cw-pump-speed-label-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.cw-pump-speed-kicker {
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #475569;
-}
-
-.cw-pump-speed-card.is-off .cw-pump-speed-kicker {
-  color: #991b1b;
-}
-
-.cw-pump-speed-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.cw-pump-speed-badge.is-high {
-  background: #0369a1;
-  color: #ffffff;
-}
-
-.cw-pump-speed-badge.is-low {
-  background: #1e3a8a;
-  color: #ffffff;
-}
-
-.cw-pump-speed-badge.is-off {
-  background: #dc2626;
-  color: #ffffff;
-}
-
-.cw-pump-speed-badge.is-unknown {
-  background: #475569;
-  color: #ffffff;
-}
-
-.cw-pump-speed-sub {
-  font-size: 12px;
-  font-weight: 600;
-  color: #334155;
-  line-height: 1.35;
-}
-
-.cw-pump-speed-card.is-off .cw-pump-speed-sub {
-  color: #991b1b;
-}
-
-.cw-pump-speed-note {
-  display: none;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(15, 23, 42, 0.16);
-  font-size: 12px;
-  line-height: 1.5;
-  color: #334155;
-}
-
-.cw-pump-speed-card.is-off .cw-pump-speed-note {
-  color: #7f1d1d;
-}
-
-.cw-pump-speed-card.cw-info-open .cw-pump-speed-note {
-  display: block;
-}
-
-/* ============================================================================
    Past Dosing Reports Toolbar & Log View Report Button
    ============================================================================ */
 .cw-past-reports-bar {
@@ -7946,12 +8078,12 @@ textarea {
 
 /* Global App Footer & Admin Version Generator */
 .cw-app-footer {
-  margin-top: 24px;
-  padding: 14px 16px 24px;
+  margin-top: 28px;
+  padding: 20px 16px 24px;
   border-top: 1px solid #cbd5e1;
-  background: #f1f5f9;
+  background: #ffffff;
   color: #475569;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cw-app-footer-inner {
@@ -7960,110 +8092,51 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
 }
 
 .cw-app-footer-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
-  gap: 6px 9px;
+  gap: 4px 8px;
   text-align: center;
+  line-height: 1.65;
 }
 
-.cw-app-footer-brand {
-  font-weight: 700;
-  color: #0f172a;
+.cw-app-footer-copy {
+  font-weight: 400;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.cw-app-footer-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.cw-app-footer-token {
+  white-space: nowrap;
 }
 
 .cw-app-footer-dot {
   color: #94a3b8;
+  user-select: none;
 }
 
 .cw-app-version-pill {
   font-weight: 700;
   color: #334155;
   font-variant-numeric: tabular-nums;
-}
-
-.cw-build-info-card {
-  width: 100%;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.cw-build-info-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px 12px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.cw-build-info-heading-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cw-build-info-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #0f172a;
-  line-height: 1.3;
-}
-
-.cw-build-info-subtitle {
-  margin: 0;
-  font-size: 11.5px;
-  color: #64748b;
-  line-height: 1.35;
-}
-
-.cw-build-info-grid {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 16px;
-}
-
-.cw-build-info-item {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cw-build-info-label {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-}
-
-.cw-build-info-value {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #0f172a;
-  font-variant-numeric: tabular-nums;
-  word-break: break-word;
-}
-
-@media (max-width: 640px) {
-  .cw-build-info-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .cw-password-input-wrap {

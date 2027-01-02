@@ -32,9 +32,9 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'architecture.md',
     scope: 'Frontend · UI · Security',
     summary:
-      'SPA navigation, Dosing Report cards (Cleaning Mode, Wait windows, Skim & Brush, Why this matters toggles), Tools & Simulator, outdoor/color-deficiency accessibility, Edit Mode, and HTML/URL sanitization.',
+      'SPA navigation (including Lookup Old Reports, separate WaterGuru/Dosing Logs, and Admin Manage Version), Dosing Report cards (Pump Speed & Skimmer Flow with auto-adjusting targets, inline Start Adding Chemicals, Wait cards, Skim & Brush), Sandbox 1-year generator, Build Information footer, accessibility, and HTML/URL sanitization.',
     keywords:
-      'architecture frontend react vite spa tools simulator cleaning mode wait cards accessibility edit mode modals security dompurify',
+      'architecture frontend react vite spa pump speed skimmer flow rpm lookup old reports waterguru log filters tools simulator sandbox manage version build information cleaning mode wait cards accessibility edit mode modals security dompurify',
   },
   {
     id: 'gas-api-contract',
@@ -43,9 +43,9 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'gas-api-contract.md',
     scope: 'Backend · JSON · Auth',
     summary:
-      'Exact ?format=json payload schema, named-user auth (Dave/Tim/Paul) & 30-day device sessions, plus ?action= specs for dosing/maintenance/equipment logging, sandbox email, log row hiding, diagnostics, and reorder sync.',
+      'Exact ?format=json payload schema, named-user auth (Dave/Tim/Paul), Manage Version password re-verification, 30-day device sessions, plus ?action= specs for dosing/maintenance/equipment logging, hidden log rows, Lookup Old Reports overrides, diagnostics, and reorder sync.',
     keywords:
-      'api contract gas google apps script json actions authCheck markDoseComplete markMaintenanceComplete logEquipmentReplacement sendSandboxReportEmail runTest saveReorderLinks',
+      'api contract gas google apps script json actions authCheck markDoseComplete markMaintenanceComplete logEquipmentReplacement toggleHideLogRow saveContentOverride app-version sendSandboxReportEmail runTest saveReorderLinks',
   },
   {
     id: 'pool-chemistry-spec',
@@ -54,20 +54,20 @@ export const DESIGN_DOCS: DesignDocMeta[] = [
     file: 'pool-chemistry-spec.md',
     scope: '13,440 gal · Hardware · Safety',
     summary:
-      '13,440-gallon Las Vegas pool profile, Winter/Summer targets, Carbonate Alkalinity vs raw TA, equipment schedule, mandatory 5-gallon pre-dissolve/pre-dilute protocol, inter-step wait windows, and Cleaning Mode / Skim & Brush guidance.',
+      '13,440-gallon Las Vegas pool profile, Winter/Summer targets, Pump Speed RPM inference & auto-adjusting WaterGuru accurate Flow Targets (ignoring hidden/flagged tests), Carbonate Alkalinity vs raw TA, equipment schedule, 5-gallon pre-dissolve protocol, inter-step wait windows, and Cleaning Mode / Skim & Brush guidance.',
     keywords:
-      'chemistry 13440 gallons targets lsi borates boric acid pre-dissolve wait times cleaning mode jandy waterguru equipment dosing safety',
+      'chemistry 13440 gallons targets pump speed rpm skimmer flow auto adjust lsi borates boric acid pre-dissolve wait times cleaning mode jandy waterguru equipment dosing safety',
   },
   {
     id: 'deployment-guide',
     title: 'Build & Deployment Guide',
     shortTitle: 'Deployment',
     file: 'deployment-guide.md',
-    scope: 'GitHub Pages · CI/CD · GAS',
+    scope: 'GitHub Pages · Versioning · GAS',
     summary:
-      'Vite subfolder base path (/ClearWater-Dosing-App/), GitHub Actions static workflow, Apps Script deployment versioning, Dave/Tim/Paul account password resets, and release checklist.',
+      'Vite subfolder base path (/ClearWater-Dosing-App/), automatic version bumping (version.json, bump-version.mjs, GitHub Actions), Build Information footer metadata, Admin Manage Version, Apps Script deployment versioning, password resets, and release checklist.',
     keywords:
-      'deploy deployment github pages vite base path static yml actions versioning script properties resetUserPassword',
+      'deploy deployment github pages vite base path static yml bump-version version.json build information manage version actions versioning script properties resetUserPassword',
   },
 ];
 

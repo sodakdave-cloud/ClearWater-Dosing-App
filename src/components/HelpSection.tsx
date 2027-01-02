@@ -8,6 +8,7 @@ import {
 
 export type HelpTargetTab =
   | 'report'
+  | 'history'
   | 'charts'
   | 'comparison'
   | 'equipment'
@@ -367,11 +368,21 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'report',
     title: 'Dosing Report',
     summary:
-      'Displays the latest WaterGuru Cloud reading (or Sandbox Dry-Run) for your 13,440-gallon pool in Pacific Time (PST/PDT), with automatic Post-Dose Suspicious Reading evaluation, live inter-step wait countdown timers, Cleaning Mode pre-step, ordered dosing cards (all pre-dissolved in a 5-gallon bucket), and a Skim & Brush card during the first wait window. Tap any circular i icon for "Why this matters", Instructions for mixing steps, or Mark Complete / Mark All Complete inside the logging box. Signed-in Admins also see a pencil icon inside notes and instructions to customize copy.',
+      'Displays the latest WaterGuru Cloud reading (or Sandbox Dry-Run) for your 13,440-gallon pool in Pacific Time (PST/PDT), featuring a Pump Speed & Skimmer Flow card directly above Free Chlorine (with inferred VSP speed, estimated RPM, and auto-adjusting WaterGuru accurate min/max flow targets), an inline Start Adding Chemicals button on the Cleaning Mode card, automatic Post-Dose Suspicious Reading evaluation, live inter-step wait countdown timers, ordered dosing cards (all pre-dissolved in a 5-gallon bucket), and a Skim & Brush card. Tap any circular i icon for "Why this matters", Instructions for mixing steps, or Mark Complete / Mark All Complete. Signed-in Admins also see a pencil icon inside notes and instructions to customize copy.',
     actionLabel: 'Open Dosing Report',
     targetTab: 'report',
     keywords:
-      'latest report dosing refresh waterguru reading 13440 gallons cleaning mode wait times countdown skim brush show paused instructions why it matters season safeguard info mark complete mixing window suspicious post-dose admin edit pencil pacific time pst pdt',
+      'latest report dosing refresh waterguru reading 13440 gallons pump speed rpm skimmer flow auto adjust targets cleaning mode start adding chemicals wait times countdown skim brush show details instructions why it matters season safeguard info mark complete mixing window suspicious post-dose admin edit pencil pacific time pst pdt',
+  },
+  {
+    id: 'history',
+    title: 'Lookup Old Reports',
+    summary:
+      'Found under Utilities → Lookup Old Reports. Browse any historical WaterGuru reading to inspect its full reconstructed Dosing Report, chemistry bars, and recorded dosing steps. Signed-in Admins also have an Edit Report card (with helper guidance tucked under the i icon) to correct historical readings, adjust season mode, add an admin note, or edit completed dosing steps.',
+    actionLabel: 'Open Lookup Old Reports',
+    targetTab: 'history',
+    keywords:
+      'lookup old reports history past reports historical edit report admin note override reconstruct',
   },
   {
     id: 'charts',
@@ -393,12 +404,12 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
   },
   {
     id: 'sheet',
-    title: 'WaterGuru & Dosing Log',
+    title: 'WaterGuru Log & Dosing Log',
     summary:
-      'Includes both the WaterGuru Readings log (with Pre-Mix / Unblended, Low Flow, Suspicious, Post-Dose Shift, Mixing Window, and Dosed badges plus Admin row hiding) and the Dosing History & Analytics tab—showing 30D / YTD / All-Time chemical usage totals and estimated spend, Dose Effectiveness vs 13,440-gal expectations, rolling Daily Chlorine Demand alerts, and a chronological log of every completed dose.',
+      'Open Utilities → WaterGuru Log for the WaterGuru Readings table—now with 7 Days, 30 Days, YTD, and All Time filters, Pre-Mix / Unblended, Low Flow, Suspicious, Post-Dose Shift, Mixing Window, and Dosed badges, plus Admin row hiding (hidden tests are automatically ignored by Charts and auto-adjusted Flow Targets). Open Utilities → Dosing Log for Dosing History & Analytics: 30D / YTD / All-Time chemical usage totals and estimated spend, Dose Effectiveness vs 13,440-gal expectations, rolling Daily Chlorine Demand alerts, and chronological dosing completions.',
     actionLabel: 'Open WaterGuru Log',
     targetTab: 'sheet',
-    keywords: 'waterguru log dosing history analytics chemical usage spend effectiveness chlorine demand pre-mix unblended post-dose shift mixing window logger sheet spreadsheet table history log dosed badge hide row pacific time pst pdt',
+    keywords: 'waterguru log dosing log history analytics 7 days 30 days ytd all time filter chemical usage spend effectiveness chlorine demand pre-mix unblended post-dose shift mixing window logger sheet spreadsheet table dosed badge hide row pacific time pst pdt',
   },
   {
     id: 'reorder',
@@ -423,11 +434,11 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'test',
     title: 'Tools & Simulator',
     summary:
-      'Admin-only workspace combining the WaterGuru Dosing Report Simulator (Low/Normal/High presets, Auto/On/Off Season, Suspicious Data & Cold-Water Safeguard dropdowns, Test Mode toggle, Reset Targets, live Preview Here, Send to Dosing Page, and Send Dosing Email) with a hideable terminal and collapsible Google Apps Script diagnostic groups.',
+      'Admin-only workspace combining the WaterGuru Dosing Report Simulator (Low/Normal/High presets, Auto/On/Off Season, Suspicious Data & Cold-Water Safeguard dropdowns, Test Mode toggle, Reset Targets, live Preview Here, Send to Dosing Page, and Send Dosing Email) with a hideable terminal and collapsible Google Apps Script diagnostic groups. Entering Sandbox mode also generates in-memory sample readings for any missing days across the past year so Charts, Logs, and Lookup Old Reports can be tested cleanly without touching Google Sheets.',
     actionLabel: 'Open Tools & Simulator',
     targetTab: 'test',
     keywords:
-      'tools simulator dry-run sandbox preset high low normal season suspicious cold water safeguard test mode preview send email terminal diagnostics runner triggers sms email quota',
+      'tools simulator dry-run sandbox 1 year sample data preset high low normal season suspicious cold water safeguard test mode preview send email terminal diagnostics runner triggers sms email quota',
   },
 ];
 
@@ -480,11 +491,11 @@ const CHEMISTRY_ROWS: ChemistryRow[] = [
       'No salt added to keep TDS low. Pre-dissolve boric acid completely in a 5-gallon bucket of pool water before pouring in front of return jets. Locks pH steady and softens water without evaporating.',
   },
   {
-    parameter: 'Water Temp & Skimmer Flow',
-    target: 'Cold Guard < 65°F · Flow > 2',
+    parameter: 'Pump Speed, Temp & Skimmer Flow',
+    target: 'Cold Guard < 65°F · Ideal 20–25 GPM (auto-adjusts) · Low Flow ≤ 10 GPM',
     adjustment: '10:00 AM Clean Mode · 10:30 AM WaterGuru test',
     notes:
-      'Daily 1-hr high-speed Clean Mode starts at 10:00 AM so the 10:30 AM WaterGuru C5+ test runs mid-cycle (Flow OK baseline). Readings logged after 5:00–10:00 PM dosing and before the next 10:30 AM test are flagged Pre-Mix / Unblended.',
+      'Shown in the Pump Speed & Skimmer Flow card directly above Free Chlorine with inferred VSP mode and estimated RPM. Ideal baseline is 20–25 GPM with Action Needed Low Flow at ≤ 10 GPM, and targets auto-adjust from accurate non-hidden WaterGuru log tests (floored at 15 GPM; hidden, low-flow, and suspicious tests ignored).',
   },
 ];
 
@@ -562,7 +573,23 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'chemistry',
     question: 'What is the safest dosing sequence, pre-dissolving rule, and wait time between chemicals?',
     answer:
-      'Dose during the 5:00 PM – 10:00 PM window with the pool in Cleaning Mode (high-speed circulation), keeping Clean Mode running for 30 minutes after your final addition. Pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first (always add chemical to water). Wait at least 30 minutes of high-speed circulation between Muriatic Acid and 12.5% Liquid Chlorine (never mix them), wait 4 hours between pH/alkalinity raisers (Soda Ash or Baking Soda) and Calcium Chloride, wait 30 minutes between other separate chemical additions, and rinse the bucket thoroughly between chemicals.',
+      'Tap Start Adding Chemicals on the Cleaning Mode card to review your pre-dosing prep. Dose during the 5:00 PM – 10:00 PM window with the pool in Cleaning Mode (high-speed circulation), keeping Clean Mode running for 30 minutes after your final addition. Pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first (always add chemical to water). Wait at least 30 minutes of high-speed circulation between Muriatic Acid and 12.5% Liquid Chlorine (never mix them), wait 4 hours between pH/alkalinity raisers (Soda Ash or Baking Soda) and Calcium Chloride, wait 30 minutes between other separate chemical additions, and rinse the bucket thoroughly between chemicals.',
+  },
+  {
+    id: 'faq-pump-flow-targets',
+    category: 'chemistry',
+    question: 'How do Pump Speed, estimated RPM, and the auto-adjusting WaterGuru Flow targets work?',
+    answer:
+      'The Pump Speed & Skimmer Flow card above Free Chlorine infers VSP operating speed and estimated RPM from Skimmer Flow and the Pacific Time schedule (Off / < 1,200 RPM at flow ≤ 2, High Speed ~2,800–3,200 RPM at flow ≥ 6 or during the 10:00–11:05 AM PT Clean Mode window, and Low Speed ~1,400–1,800 RPM otherwise). Its baseline Ideal range is 20.0–25.0 GPM with Action Needed Low Flow at ≤ 10.0 GPM, and it automatically adjusts over time from accurate real-world WaterGuru log readings (starting at 3 tests, full calibration at 10+ tests, floored at 15.0 GPM). Any test hidden in the WaterGuru Log, flagged Low Flow, or flagged Suspicious is strictly ignored.',
+    actionLabel: 'Open Dosing Report',
+    targetTab: 'report',
+  },
+  {
+    id: 'faq-version-build',
+    category: 'editing',
+    question: 'How do Manage Version and the footer version block work?',
+    answer:
+      'The footer displays the copyright line alongside live monospace build metadata (Version, Build number, short Commit hash, Build date, and Branch, with the full timestamp and environment available on hover). Every push to GitHub main automatically bumps the patch version and build number, and newer versions from GitHub always take numeric precedence over older cached versions. Signed-in Admins can also open User Avatar Menu → Manage Version, re-confirm their Admin login password, and select + Patch, + Minor, + Major, Date Build, or a custom version number.',
   },
 ];
 
@@ -650,7 +677,7 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
     if (activeCategory !== 'all' && activeCategory !== 'editing') return false;
     if (!normalizedQuery) return true;
     const editingCorpus =
-      'passcode script properties edit links quick reorder drag drop arrow test cards edit mode lock session memory reset defaults';
+      'passcode password script properties edit links quick reorder drag drop arrow test cards edit mode edit report lookup old reports manage version build information lock session memory reset defaults';
     return editingCorpus.includes(normalizedQuery);
   }, [activeCategory, normalizedQuery]);
 
@@ -1075,6 +1102,14 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                     <strong>Reordering &amp; Deleting:</strong> Drag any card onto another card (or
                     click the <em>&uarr;</em> / <em>&darr;</em> buttons) to reorder immediately with
                     automatic rollback if saving fails. Deleting always asks for confirmation first.
+                  </li>
+                  <li>
+                    <strong>Version Management &amp; Historical Report Edits (Admin):</strong> Open{' '}
+                    <em>User Avatar Menu &rarr; Manage Version</em> and re-enter your Admin login
+                    password to bump or customize the active site version (displayed in the footer{' '}
+                    <em>Build Information</em> card). On <em>Utilities &rarr; Lookup Old Reports</em>,
+                    use the <em>Edit Report</em> card to adjust historical chemistry readings,
+                    season mode, admin notes, or dosing steps.
                   </li>
                   <li>
                     <strong>Exiting Cleanly:</strong> Click <em>Done Editing</em>—or switch to

@@ -492,14 +492,14 @@ function buildPumpFlowRangeCardElement(
     liveSpan.appendChild(rpmSmall);
   }
   liveSpan.appendChild(
-    doc.createTextNode(hasFlow ? ` · Flow ${flow.toFixed(1)}` : ' · Flow —')
+    doc.createTextNode(hasFlow ? ` · Flow ${flow.toFixed(1)} GPM` : ' · Flow —')
   );
 
   const idealSpan = doc.createElement('span');
   idealSpan.setAttribute('style', 'display:inline-block;font-size:12px;font-weight:700;color:#0369A1;');
   idealSpan.textContent = targets.isAutoAdjusted
-    ? `Target: ${targets.min.toFixed(1)} – ${targets.max.toFixed(1)} (WaterGuru Min–Max · Auto)`
-    : `Target: ${targets.min.toFixed(1)} – ${targets.max.toFixed(1)} (WaterGuru Min–Max)`;
+    ? `Target: ${targets.min.toFixed(1)} – ${targets.max.toFixed(1)} GPM (WaterGuru Min–Max · Auto)`
+    : `Target: ${targets.min.toFixed(1)} – ${targets.max.toFixed(1)} GPM (WaterGuru Min–Max)`;
 
   rightTd.appendChild(liveSpan);
   rightTd.appendChild(idealSpan);
@@ -513,12 +513,12 @@ function buildPumpFlowRangeCardElement(
   const noteEl = doc.createElement('div');
   noteEl.setAttribute('style', 'font-size:12px;color:#475569;margin-top:6px;line-height:1.45;');
   const calibrationText = targets.isAutoAdjusted
-    ? `WaterGuru accurate flow target (${targets.min.toFixed(1)}–${targets.max.toFixed(1)}) auto-adjusted from ${targets.sampleCount} accurate WaterGuru log tests${
+    ? `WaterGuru recommends ~20–25 GPM during the daily measurement window (Action Needed Low Flow ≤ ${targets.lowCutoff.toFixed(0)} GPM; 15 GPM min floor). Ideal target (${targets.min.toFixed(1)}–${targets.max.toFixed(1)} GPM) auto-adjusted from ${targets.sampleCount} accurate WaterGuru log tests${
         targets.observedMin !== null && targets.observedMax !== null
-          ? ` (observed ${targets.observedMin.toFixed(1)}–${targets.observedMax.toFixed(1)})`
+          ? ` (observed ${targets.observedMin.toFixed(1)}–${targets.observedMax.toFixed(1)} GPM)`
           : ''
-      }; hidden, low-flow (≤ ${targets.lowCutoff.toFixed(1)}), and suspicious tests are ignored.`
-    : `Baseline WaterGuru accurate reading flow target (${targets.baselineMin.toFixed(1)}–${targets.baselineMax.toFixed(1)}; low-flow cutoff ≤ ${targets.lowCutoff.toFixed(1)}). Automatically calibrates once 3+ accurate non-hidden WaterGuru log tests are recorded.`;
+      }; hidden, low-flow (≤ ${targets.lowCutoff.toFixed(0)} GPM), and suspicious tests are ignored.`
+    : `WaterGuru recommends ~20–25 GPM during the daily measurement window (Ideal ${targets.baselineMin.toFixed(1)}–${targets.baselineMax.toFixed(1)} GPM; Action Needed Low Flow ≤ ${targets.lowCutoff.toFixed(0)} GPM). Automatically calibrates once 3+ accurate non-hidden WaterGuru log tests are recorded.`;
   noteEl.textContent = `Current Pump: ${pumpSpeed.label} (${pumpSpeed.rpmEstimate}). ${calibrationText} ${pumpSpeed.detail}`;
 
   card.appendChild(headerTable);
@@ -650,88 +650,6 @@ export function tagInactiveCardBars(
     mixingSlotEl = doc.createElement('div');
     mixingSlotEl.id = 'cw-mixing-window-slot';
     doc.body.insertBefore(mixingSlotEl, doc.body.firstChild);
-  }
-
-  // Insert Pump Speed card at the top of the report body (just above the mixing window slot)
-  if (mixingSlotEl && mixingSlotEl.parentNode && !doc.body.querySelector('.cw-pump-speed-card')) {
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const pumpCard = doc.createElement('div');
-    pumpCard.className = `cw-pump-speed-card is-${pumpSpeed.mode}`;
-    pumpCard.setAttribute('role', 'status');
-
-    const topRow = doc.createElement('div');
-    topRow.className = 'cw-pump-speed-row';
-
-    const leftGroup = doc.createElement('div');
-    leftGroup.className = 'cw-pump-speed-left';
-
-    const gaugeSvg = doc.createElementNS(svgNS, 'svg');
-    gaugeSvg.setAttribute('class', 'cw-pump-speed-icon');
-    gaugeSvg.setAttribute('width', '16');
-    gaugeSvg.setAttribute('height', '16');
-    gaugeSvg.setAttribute('viewBox', '0 0 24 24');
-    gaugeSvg.setAttribute('fill', 'none');
-    gaugeSvg.setAttribute('stroke', 'currentColor');
-    gaugeSvg.setAttribute('stroke-width', '2.2');
-    gaugeSvg.setAttribute('stroke-linecap', 'round');
-    gaugeSvg.setAttribute('stroke-linejoin', 'round');
-    gaugeSvg.setAttribute('aria-hidden', 'true');
-
-    const pathArc = doc.createElementNS(svgNS, 'path');
-    pathArc.setAttribute('d', 'm12 14 4-4');
-    const pathDial = doc.createElementNS(svgNS, 'path');
-    pathDial.setAttribute('d', 'M3.34 19a10 10 0 1 1 17.32 0');
-    gaugeSvg.appendChild(pathArc);
-    gaugeSvg.appendChild(pathDial);
-
-    const textWrap = doc.createElement('div');
-    textWrap.className = 'cw-pump-speed-text';
-
-    const labelLine = doc.createElement('div');
-    labelLine.className = 'cw-pump-speed-label-line';
-
-    const titleEl = doc.createElement('span');
-    titleEl.className = 'cw-pump-speed-kicker';
-    titleEl.textContent = 'Pump Speed';
-
-    const modeBadge = doc.createElement('span');
-    modeBadge.className = `cw-pump-speed-badge is-${pumpSpeed.mode}`;
-    modeBadge.textContent = pumpSpeed.label;
-
-    labelLine.appendChild(titleEl);
-    labelLine.appendChild(modeBadge);
-
-    const subLine = doc.createElement('div');
-    subLine.className = 'cw-pump-speed-sub';
-    subLine.textContent = pumpSpeed.flowDisplay
-      ? `${pumpSpeed.rpmEstimate} · Skimmer Flow: ${pumpSpeed.flowDisplay}`
-      : pumpSpeed.rpmEstimate;
-
-    textWrap.appendChild(labelLine);
-    textWrap.appendChild(subLine);
-
-    leftGroup.appendChild(gaugeSvg);
-    leftGroup.appendChild(textWrap);
-
-    const infoBtn = doc.createElement('button');
-    infoBtn.type = 'button';
-    infoBtn.className = 'cw-card-info-btn';
-    infoBtn.setAttribute('aria-expanded', 'false');
-    infoBtn.setAttribute('aria-label', 'Pump speed and circulation schedule info');
-    infoBtn.setAttribute('title', 'More info');
-    infoBtn.textContent = 'i';
-
-    topRow.appendChild(leftGroup);
-    topRow.appendChild(infoBtn);
-
-    const noteDiv = doc.createElement('div');
-    noteDiv.className = 'cw-pump-speed-note';
-    noteDiv.textContent = pumpSpeed.detail;
-
-    pumpCard.appendChild(topRow);
-    pumpCard.appendChild(noteDiv);
-
-    mixingSlotEl.parentNode.insertBefore(pumpCard, mixingSlotEl);
   }
 
   const searchRoot =

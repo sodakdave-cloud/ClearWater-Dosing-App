@@ -52,7 +52,18 @@ import {
   WaitCountdownBadge,
   type ParsedDosingStep,
 } from './components/DoseCompletionControls';
-import { EquipmentRosterSection } from './components/EquipmentRosterSection';
+import {
+  CUSTOM_EQUIPMENT_OVERRIDE_KEY,
+  EQUIPMENT_CONTRACTORS_OVERRIDE_KEY,
+  EquipmentRosterSection,
+  loadCachedCustomEquipment,
+  loadCachedEquipmentContractors,
+  parseContractorsFromOverride,
+  parseCustomEquipmentFromOverride,
+  saveCachedCustomEquipment,
+  saveCachedEquipmentContractors,
+  type EquipmentRosterItem,
+} from './components/EquipmentRosterSection';
 import { HelpSection } from './components/HelpSection';
 import { getLogRowKey, LoggerSheetSection } from './components/LoggerSheetSection';
 import {
@@ -776,6 +787,12 @@ export default function App() {
   >(() => loadCachedMaintenanceCompletions());
   const [maintenanceReminders, setMaintenanceReminders] = useState<MaintenanceReminderMap>(() =>
     loadCachedMaintenanceReminders()
+  );
+  const [equipmentContractors, setEquipmentContractors] = useState<string[]>(() =>
+    loadCachedEquipmentContractors()
+  );
+  const [customEquipment, setCustomEquipment] = useState<EquipmentRosterItem[]>(() =>
+    loadCachedCustomEquipment()
   );
   const [isSavingMaintenance, setIsSavingMaintenance] = useState<boolean>(false);
   const [maintenanceStatusMsg, setMaintenanceStatusMsg] = useState<{
@@ -2059,6 +2076,66 @@ export default function App() {
     [contentOverrides, remoteAppVersion, localAppVersion, sessionVersionOverride]
   );
 
+  const footerBuildMeta = useMemo(() => {
+    const year = new Date().getFullYear();
+
+    const rawCommit = (effectiveAppVersion.commit || '').trim();
+    const hexMatch = rawCommit.match(/^([0-9a-f]{7,40})\b/i);
+    const shortCommit = hexMatch
+      ? hexMatch[1].slice(0, 7)
+      : !rawCommit || /local|uncommitted/i.test(rawCommit)
+        ? 'local'
+        : rawCommit;
+
+    const rawBuiltAt = (effectiveAppVersion.builtAt || '').trim();
+    let shortDate = '';
+    if (rawBuiltAt && rawBuiltAt.toLowerCase() !== 'unknown') {
+      shortDate = rawBuiltAt.split(/\s+at\s+/i)[0].trim();
+    } else if (effectiveAppVersion.updatedAt) {
+      const m = effectiveAppVersion.updatedAt.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) {
+        const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+        shortDate = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'UTC',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }).format(dt);
+      }
+    }
+    if (!shortDate) {
+      shortDate = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Los_Angeles',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date());
+    }
+
+    const buildLabel = effectiveAppVersion.buildNumber.startsWith('#')
+      ? `Build ${effectiveAppVersion.buildNumber}`
+      : `Build #${effectiveAppVersion.buildNumber}`;
+
+    const fullTitle = [
+      `v${effectiveAppVersion.version}`,
+      buildLabel,
+      rawCommit || shortCommit,
+      rawBuiltAt && rawBuiltAt.toLowerCase() !== 'unknown' ? rawBuiltAt : shortDate,
+      effectiveAppVersion.branch,
+      effectiveAppVersion.environment,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    return {
+      year,
+      buildLabel,
+      shortCommit,
+      shortDate,
+      fullTitle,
+    };
+  }, [effectiveAppVersion]);
+
   const handleSaveManagedVersion = useCallback(
     async (rawNext: string): Promise<boolean> => {
       if (
@@ -2370,6 +2447,44 @@ export default function App() {
     [effectiveSession]
   );
 
+  const handleUpdateEquipmentContractors = useCallback(
+    (nextContractors: string[]) => {
+      setEquipmentContractors(nextContractors);
+      saveCachedEquipmentContractors(nextContractors);
+
+      if (effectiveSession && isAdminSession(effectiveSession)) {
+        void saveContentOverrideAction({
+          auth: { token: effectiveSession.token, passcode: effectiveSession.passcode },
+          key: EQUIPMENT_CONTRACTORS_OVERRIDE_KEY,
+          value: JSON.stringify(nextContractors),
+          label: 'Equipment Contractors',
+        }).catch(() => {
+          // Local contractor list already persisted
+        });
+      }
+    },
+    [effectiveSession]
+  );
+
+  const handleUpdateCustomEquipment = useCallback(
+    (nextItems: EquipmentRosterItem[]) => {
+      setCustomEquipment(nextItems);
+      saveCachedCustomEquipment(nextItems);
+
+      if (effectiveSession && isAdminSession(effectiveSession)) {
+        void saveContentOverrideAction({
+          auth: { token: effectiveSession.token, passcode: effectiveSession.passcode },
+          key: CUSTOM_EQUIPMENT_OVERRIDE_KEY,
+          value: JSON.stringify(nextItems),
+          label: 'Custom Equipment Roster',
+        }).catch(() => {
+          // Local custom equipment list already persisted
+        });
+      }
+    },
+    [effectiveSession]
+  );
+
   const handleReportClick = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
@@ -2406,7 +2521,7 @@ export default function App() {
       const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
       if (!btn) return;
       const card = btn.closest(
-        '.cw-chem-card, .cw-safeguard-card, .cw-pump-speed-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
       );
       if (!card) return;
       const isOpen = card.classList.toggle('cw-info-open');
@@ -2524,6 +2639,16 @@ export default function App() {
                 saveCachedMaintenanceReminders(mergedRem);
                 return mergedRem;
               });
+            }
+            const backendContractors = parseContractorsFromOverride(normalizedOverrides);
+            if (backendContractors) {
+              setEquipmentContractors(backendContractors);
+              saveCachedEquipmentContractors(backendContractors);
+            }
+            const backendCustomEquipment = parseCustomEquipmentFromOverride(normalizedOverrides);
+            if (backendCustomEquipment) {
+              setCustomEquipment(backendCustomEquipment);
+              saveCachedCustomEquipment(backendCustomEquipment);
             }
           }
         }
@@ -4461,6 +4586,10 @@ export default function App() {
             history={sandboxReport ? sandboxEquipmentHistory : equipmentHistory}
             isUnlocked={canMarkDoseComplete(effectiveSession)}
             currentEditorName={effectiveSession?.editor}
+            contractors={equipmentContractors}
+            onUpdateContractors={handleUpdateEquipmentContractors}
+            customEquipment={customEquipment}
+            onUpdateCustomEquipment={handleUpdateCustomEquipment}
             isBusy={isSavingEquipment}
             statusMessage={equipmentStatusMsg}
             onRequestUnlock={handleRequestUnlock}
@@ -4519,42 +4648,32 @@ export default function App() {
 
       <footer className="cw-app-footer" aria-label="Build Information">
         <div className="cw-app-footer-inner">
-          <div className="cw-build-info-card">
-            <div className="cw-build-info-header">
-              <div className="cw-build-info-heading-group">
-                <h2 className="cw-build-info-title">Build Information</h2>
-                <p className="cw-build-info-subtitle">
-                  Current deployment version and build metadata.
-                </p>
-              </div>
-              <span className="cw-app-footer-brand">ClearWater Dosing</span>
-            </div>
-            <dl className="cw-build-info-grid">
-              <div className="cw-build-info-item">
-                <dt className="cw-build-info-label">Version</dt>
-                <dd className="cw-build-info-value">v{effectiveAppVersion.version}</dd>
-              </div>
-              <div className="cw-build-info-item">
-                <dt className="cw-build-info-label">Build</dt>
-                <dd className="cw-build-info-value">{effectiveAppVersion.buildNumber}</dd>
-              </div>
-              <div className="cw-build-info-item">
-                <dt className="cw-build-info-label">Built</dt>
-                <dd className="cw-build-info-value">{effectiveAppVersion.builtAt}</dd>
-              </div>
-              <div className="cw-build-info-item">
-                <dt className="cw-build-info-label">Commit</dt>
-                <dd className="cw-build-info-value">{effectiveAppVersion.commit}</dd>
-              </div>
-              <div className="cw-build-info-item">
-                <dt className="cw-build-info-label">Branch</dt>
-                <dd className="cw-build-info-value">{effectiveAppVersion.branch}</dd>
-              </div>
-              <div className="cw-build-info-item">
-                <dt className="cw-build-info-label">Environment</dt>
-                <dd className="cw-build-info-value">{effectiveAppVersion.environment}</dd>
-              </div>
-            </dl>
+          <div className="cw-app-footer-row" title={footerBuildMeta.fullTitle}>
+            <span className="cw-app-footer-copy">
+              &copy; {footerBuildMeta.year} Dave Butterfield
+            </span>
+            <span className="cw-app-footer-dot" aria-hidden="true">
+              &middot;
+            </span>
+            <span className="cw-app-footer-meta">
+              <span className="cw-app-footer-token">v{effectiveAppVersion.version}</span>
+              <span className="cw-app-footer-dot" aria-hidden="true">
+                &middot;
+              </span>
+              <span className="cw-app-footer-token">{footerBuildMeta.buildLabel}</span>
+              <span className="cw-app-footer-dot" aria-hidden="true">
+                &middot;
+              </span>
+              <span className="cw-app-footer-token">{footerBuildMeta.shortCommit}</span>
+              <span className="cw-app-footer-dot" aria-hidden="true">
+                &middot;
+              </span>
+              <span className="cw-app-footer-token">{footerBuildMeta.shortDate}</span>
+              <span className="cw-app-footer-dot" aria-hidden="true">
+                &middot;
+              </span>
+              <span className="cw-app-footer-token">{effectiveAppVersion.branch}</span>
+            </span>
           </div>
         </div>
       </footer>

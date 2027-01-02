@@ -252,12 +252,12 @@ export function buildSandboxMissingYearData(
       const coldCyaOffset = tempF < 65 ? -6 : 0;
       const cya = Math.round(clamp(cyaState + coldCyaOffset, 20, 48));
 
-      // WaterGuru SENSE S2 runs daily at 10:30 AM PT (mid-Clean Mode high flow ~11.8–13.6 GPM)
+      // WaterGuru SENSE S2 runs daily at 10:30 AM PT (mid-Clean Mode high flow ~20.5–23.5 GPM)
       const minuteJitter = Math.floor(rand() * 5); // 10:30 - 10:34 AM
       const dt = buildPacificDateTimeMs(cal.year, cal.month, cal.day, 10, 30 + minuteJitter);
       if (!dt) continue;
 
-      const flow = roundTo(12.2 + (rand() - 0.45) * 1.6, 1);
+      const flow = roundTo(21.8 + (rand() - 0.45) * 3.0, 1);
       const lsi = calculateLsi(ph, tempF, ch, carbAlk, 500);
 
       generatedChartPoints.push({

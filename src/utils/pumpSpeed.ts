@@ -109,9 +109,10 @@ export interface WaterGuruFlowTargets {
   medianFlow: number | null;
 }
 
-export const WATERGURU_LOW_FLOW_CUTOFF = 2.0;
-export const WATERGURU_BASELINE_MIN_FLOW = 3.0;
-export const WATERGURU_BASELINE_MAX_FLOW = 10.0;
+export const WATERGURU_LOW_FLOW_CUTOFF = 10.0;
+export const WATERGURU_MIN_FLOW_FLOOR = 15.0;
+export const WATERGURU_BASELINE_MIN_FLOW = 20.0;
+export const WATERGURU_BASELINE_MAX_FLOW = 25.0;
 
 const MIN_ACCURATE_SAMPLES_FOR_ADJUST = 3;
 const FULL_CALIBRATION_SAMPLE_COUNT = 10;
@@ -140,9 +141,11 @@ function quantile(sortedAsc: number[], p: number): number {
 }
 
 /**
- * Computes WaterGuru accurate-reading Min & Max Skimmer Flow targets.
- * Starts from the WaterGuru accurate baseline (3.0–10.0, low-flow cutoff ≤ 2.0)
- * and automatically adjusts over time from real-world accurate WaterGuru log readings.
+ * Computes WaterGuru accurate-reading Min & Max Skimmer Flow targets (GPM).
+ * WaterGuru recommends ~20–25 GPM during the daily measurement window:
+ * - Action Needed (Low Flow): ≤ 10.0 GPM
+ * - Watch / Buffer (Low): > 10.0 GPM to < Ideal min
+ * - Ideal baseline: 20.0–25.0 GPM (auto-adjusts from accurate non-hidden tests, floored at 15.0 GPM)
  * Strictly ignores any tests hidden in the WaterGuru log as well as low-flow or suspicious tests.
  */
 export function deriveWaterGuruFlowTargets(
@@ -184,10 +187,10 @@ export function deriveWaterGuruFlowTargets(
     const p05 = quantile(accurateFlows, 0.05);
     const p95 = quantile(accurateFlows, 0.95);
     const spread = Math.max(0, p95 - p05);
-    const pad = Math.max(0.4, Math.min(1.0, spread * 0.15));
+    const pad = Math.max(0.5, Math.min(2.0, spread * 0.15));
 
-    const calibratedMin = Math.max(WATERGURU_LOW_FLOW_CUTOFF + 0.2, p05 - pad);
-    const calibratedMax = Math.max(calibratedMin + 1.5, p95 + pad);
+    const calibratedMin = Math.max(WATERGURU_MIN_FLOW_FLOOR, p05 - pad);
+    const calibratedMax = Math.max(calibratedMin + 3.0, p95 + pad);
 
     const blendWeight = Math.min(
       1,
@@ -202,16 +205,16 @@ export function deriveWaterGuruFlowTargets(
       WATERGURU_BASELINE_MAX_FLOW * (1 - blendWeight) + calibratedMax * blendWeight
     );
 
-    min = Math.max(WATERGURU_LOW_FLOW_CUTOFF + 0.2, min);
-    if (max < min + 1.5) {
-      max = roundOneDecimal(min + 1.5);
+    min = Math.max(WATERGURU_MIN_FLOW_FLOOR, min);
+    if (max < min + 3.0) {
+      max = roundOneDecimal(min + 3.0);
     }
     isAutoAdjusted = true;
   }
 
-  const span = Math.max(2.0, max - min);
-  const watchHigh = roundOneDecimal(max + Math.max(1.5, span * 0.35));
-  const scaleMax = roundOneDecimal(watchHigh + Math.max(2.0, span * 0.45));
+  const span = Math.max(4.0, max - min);
+  const watchHigh = roundOneDecimal(max + Math.max(3.0, span * 0.35));
+  const scaleMax = roundOneDecimal(watchHigh + Math.max(4.0, span * 0.45));
 
   return {
     min,

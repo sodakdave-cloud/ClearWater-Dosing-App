@@ -62,7 +62,7 @@ export const BALANCED_WATERGURU_DEFAULTS: WaterGuruSimInputs = {
   ch: '270',
   cya: '35',
   tempF: '76',
-  flow: '12',
+  flow: '22',
   borates: '50',
   tds: '1000',
   seasonMode: 'auto',
@@ -78,7 +78,7 @@ export const HIGH_WATERGURU_PRESET: WaterGuruSimInputs = {
   ch: '420',
   cya: '75',
   tempF: '88',
-  flow: '18',
+  flow: '32',
   borates: '75',
   tds: '2600',
   seasonMode: 'auto',
@@ -460,8 +460,8 @@ export function simulateWaterGuruReport(
   metrics.push({
     key: 'tempFlow',
     label: 'Water Temp & Skimmer Flow',
-    valueDisplay: `${tempF.toFixed(0)}°F · Flow ${flow.toFixed(1)}`,
-    targetDisplay: 'Flow > 2 (Ideal 8–15)',
+    valueDisplay: `${tempF.toFixed(0)}°F · Flow ${flow.toFixed(1)} GPM`,
+    targetDisplay: 'Ideal 20–25 GPM (Low Flow ≤ 10)',
     status: lowFlowDetected ? 'low' : 'ok',
     statusLabel: lowFlowDetected ? 'Low Flow' : activeSeason,
     note: lowFlowDetected
@@ -877,7 +877,7 @@ export function SimulatedReportPreview({
       const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
       if (!btn) return;
       const card = btn.closest(
-        '.cw-chem-card, .cw-safeguard-card, .cw-pump-speed-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
       );
       if (!card) return;
       const isOpen = card.classList.toggle('cw-info-open');
@@ -1140,11 +1140,11 @@ const WATERGURU_FIELD_LIST: SimFieldMeta[] = [
   {
     key: 'flow',
     label: 'Skimmer Flow',
-    unit: 'index',
-    targetHint: 'Normal > 2 (Ideal 8–15)',
+    unit: 'GPM',
+    targetHint: 'Ideal 20–25 GPM (Low Flow ≤ 10)',
     step: '0.5',
     min: '0',
-    max: '30',
+    max: '50',
   },
   {
     key: 'borates',
