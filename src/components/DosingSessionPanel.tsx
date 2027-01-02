@@ -522,6 +522,7 @@ export function DosingSessionPanel({
 
   const dosingTimerCountdownLabel = formatLiveClockMs(dosingTimerRemainingMs);
   const dosingTimerEndLabel = formatPoolTimeOnly(dosingTimerEndMs) || '';
+  const isInActiveWait = Boolean(activeTimer && !isTimerReady);
   const isNextStepInstructionsOpen = Boolean(
     nextPendingStep && expandedInstructionsStep === nextPendingStep.stepNumber
   );
@@ -651,18 +652,28 @@ export function DosingSessionPanel({
       <div className="cw-session-header">
         <div className="cw-session-clock-group">
           <span
-            className={`cw-session-live-dot${dosingTimerRemainingMs === 0 ? ' is-done' : ''}`}
+            className={`cw-session-live-dot${allStepsDone && !isInActiveWait ? ' is-done' : ''}`}
             aria-hidden="true"
           />
           <span className="cw-session-clock-label">Dosing Timer</span>
-          <strong className="cw-session-clock-value">{dosingTimerCountdownLabel}</strong>
+          {isInActiveWait && (
+            <strong className="cw-session-clock-value">{dosingTimerCountdownLabel}</strong>
+          )}
           <span className="cw-session-started-meta">
-            {dosingTimerRemainingMs > 0 && dosingTimerEndLabel
-              ? `Ends at ${dosingTimerEndLabel} PT`
-              : dosingTimerEndLabel && activeTimer?.kind === 'final_clean'
-                ? `Ended at ${dosingTimerEndLabel} PT`
-                : 'Complete'}{' '}
-            &middot; {completedCount}/{steps.length} steps
+            {isInActiveWait && dosingTimerEndLabel ? (
+              <>
+                Ends at {dosingTimerEndLabel} PT &middot; {completedCount}/{steps.length} steps
+              </>
+            ) : allStepsDone ? (
+              <>
+                {dosingTimerEndLabel && activeTimer?.kind === 'final_clean'
+                  ? `Ended at ${dosingTimerEndLabel} PT`
+                  : 'Complete'}{' '}
+                &middot; {completedCount}/{steps.length} steps
+              </>
+            ) : (
+              `${completedCount}/${steps.length} steps`
+            )}
           </span>
         </div>
         <div className="cw-session-header-actions">
@@ -964,7 +975,7 @@ export function DosingSessionPanel({
               >
                 {isBusy ? 'Saving...' : 'Mark Complete'}
               </button>
-              {onQuickSkipStep && (
+              {onQuickSkipStep && !isNonChemicalStep(nextPendingStep) && (
                 <button
                   type="button"
                   className="cw-session-skip-btn"

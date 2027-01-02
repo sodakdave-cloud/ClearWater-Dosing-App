@@ -1400,8 +1400,60 @@ export function ReportSimulatorCard({
       setLocalFastWaitMode(nextMode);
     }
   };
+  const prevAlertModesRef = useRef<{
+    suspiciousMode: SimulatorTriStateMode;
+    coldWaterSafeguardMode: SimulatorTriStateMode;
+    preMixMode: SimulatorTriStateMode;
+    fastWaitMode: SimulatorFastWaitMode;
+  } | null>(null);
+  const allWarningsHidden =
+    inputs.suspiciousMode === 'off' &&
+    inputs.coldWaterSafeguardMode === 'off' &&
+    effectivePreMixMode === 'off' &&
+    effectiveFastWaitMode === 'all';
+  const handleToggleHideAllWarnings = (checked: boolean) => {
+    if (checked) {
+      prevAlertModesRef.current = {
+        suspiciousMode: inputs.suspiciousMode,
+        coldWaterSafeguardMode: inputs.coldWaterSafeguardMode,
+        preMixMode: effectivePreMixMode,
+        fastWaitMode: effectiveFastWaitMode,
+      };
+      setInputs((prev) => ({
+        ...prev,
+        suspiciousMode: 'off',
+        coldWaterSafeguardMode: 'off',
+      }));
+      handleChangePreMixMode('off');
+      handleChangeFastWaitMode('all');
+    } else {
+      const saved = prevAlertModesRef.current;
+      const restoreSuspicious =
+        saved && saved.suspiciousMode !== 'off' ? saved.suspiciousMode : 'auto';
+      const restoreColdWater =
+        saved && saved.coldWaterSafeguardMode !== 'off' ? saved.coldWaterSafeguardMode : 'auto';
+      const restorePreMix = saved && saved.preMixMode !== 'off' ? saved.preMixMode : 'auto';
+      const restoreFastWait = saved ? saved.fastWaitMode : 'all';
+      prevAlertModesRef.current = null;
+      setInputs((prev) => ({
+        ...prev,
+        suspiciousMode: restoreSuspicious,
+        coldWaterSafeguardMode: restoreColdWater,
+      }));
+      handleChangePreMixMode(restorePreMix);
+      handleChangeFastWaitMode(restoreFastWait);
+    }
+  };
   const [openInfoTip, setOpenInfoTip] = useState<
-    'header' | 'allValues' | 'season' | 'suspicious' | 'coldWater' | 'preMix' | 'fastWait' | null
+    | 'header'
+    | 'allValues'
+    | 'season'
+    | 'suspicious'
+    | 'coldWater'
+    | 'preMix'
+    | 'fastWait'
+    | 'hideWarnings'
+    | null
   >(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -1813,6 +1865,40 @@ export function ReportSimulatorCard({
                   <strong>All</strong> (default) shortens every simulated wait timer to 5 seconds
                   for fast testing. <strong>30 Min Only</strong> shortens 30-min timers while
                   keeping 4-hr waits full length. <strong>Auto</strong> uses real durations.
+                </span>
+              )}
+            </div>
+
+            <div className="cw-sim-checkbox-group" data-info-tip="hideWarnings">
+              <label className="cw-sim-flag-label">
+                <input
+                  type="checkbox"
+                  checked={allWarningsHidden}
+                  onChange={(e) => handleToggleHideAllWarnings(e.target.checked)}
+                />
+                <span>Hide All Warnings &amp; Notices</span>
+              </label>
+              <button
+                type="button"
+                className={`cw-card-info-btn${openInfoTip === 'hideWarnings' ? ' is-open' : ''}`}
+                aria-label="About Hide All Warnings and Notices"
+                aria-expanded={openInfoTip === 'hideWarnings'}
+                title="Sets Suspicious Data: Off, Cold-Water Safeguard: Off, PRE-MIX / UNBLENDED: Off, and 5-Sec Wait: All for clean fast testing."
+                onClick={() =>
+                  setOpenInfoTip((prev) => (prev === 'hideWarnings' ? null : 'hideWarnings'))
+                }
+              >
+                i
+              </button>
+              {openInfoTip === 'hideWarnings' && (
+                <span
+                  className="cw-sim-info-popover cw-sim-info-popover-wide cw-sim-info-popover-right"
+                  role="note"
+                >
+                  Turns <strong>Suspicious Data: Off</strong>,{' '}
+                  <strong>Cold-Water Safeguard: Off</strong>,{' '}
+                  <strong>PRE-MIX / UNBLENDED: Off</strong>, and sets{' '}
+                  <strong>5-Sec Wait: All</strong>. Uncheck to restore Auto defaults.
                 </span>
               )}
             </div>
