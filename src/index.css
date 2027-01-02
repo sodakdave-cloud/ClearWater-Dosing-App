@@ -6851,11 +6851,12 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   display: inline-flex;
 }
 
-/* When dosing steps are shrunk while Dosing Timer is running, show only the Final Step card */
+/* When dosing steps are shrunk while Dosing Timer is running, hide step cards and wait connectors */
 .cw-report-wrap.cw-compact-step-cards .cw-dosing-mark-tip,
 .cw-report-wrap.cw-compact-step-cards .cw-dosing-prep-card,
 .cw-report-wrap.cw-compact-step-cards .cw-dosing-card,
-.cw-report-wrap.cw-compact-step-cards .cw-dosing-wait-connector {
+.cw-report-wrap.cw-compact-step-cards .cw-dosing-wait-connector,
+.cw-report-wrap.cw-dosing-session-active .cw-dosing-finish-card {
   display: none !important;
 }
 
@@ -10025,7 +10026,8 @@ textarea {
   }
 
   .cw-report-wrap.cw-compact-step-cards .cw-dosing-card,
-  .cw-report-wrap.cw-compact-step-cards .cw-dosing-mark-tip {
+  .cw-report-wrap.cw-compact-step-cards .cw-dosing-mark-tip,
+  .cw-report-wrap.cw-dosing-session-active .cw-dosing-finish-card {
     display: block !important;
   }
 
