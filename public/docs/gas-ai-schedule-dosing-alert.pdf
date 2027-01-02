@@ -1,0 +1,398 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 6914 >>
+stream
+0.043 0.412 0.616 rg
+0 720 612 72 re f
+1 1 1 rg
+BT /F2 17 Tf 50 758 Td (ClearWater Dosing - GAS AI Instructions) Tj ET
+0.85 0.93 0.98 rg
+BT /F1 10 Tf 50 739 Td (Implement & Deploy the scheduleDosingAlert Pushover Notification Handler in Google Apps Script) Tj ET
+0.150 0.190 0.240 rg
+BT /F1 9.5 Tf 50 698.0 Td (Give these instructions to your Google Apps Script AI \(or apply them directly in your ClearWater Pool Apps Script) Tj ET
+0.150 0.190 0.240 rg
+BT /F1 9.5 Tf 50 684.5 Td (project\) to implement and deploy the scheduleDosingAlert action for immediate and delayed Pushover iPhone alerts.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 12 Tf 50 664.0 Td (1. Routing & Authentication) Tj ET
+0.80 0.87 0.92 RG 0.7 w
+50 659.0 m 562 659.0 l S
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 646.0 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 646.0 Td (Route in doGet\(e\): Handle action === 'scheduleDosingAlert' by calling handleScheduleDosingAlert_\(params\) and) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 632.8 Td (returning the result through your existing JSON / JSONP response helper.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 617.1 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 617.1 Td (Authentication: Validate the caller using your existing auth resolver \(matching sessionToken or password to {) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 603.9 Td (editor, role }\). If unauthorized, return { ok: false, error: 'Unauthorized: Invalid password or expired session.' }.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 588.2 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 588.2 Td (Safety: Do not modify any existing actions, log sheet writers, or pool chemistry calculations.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 12 Tf 50 568.5 Td (2. Query Parameters Sent by ClearWater Frontend) Tj ET
+0.80 0.87 0.92 RG 0.7 w
+50 563.5 m 562 563.5 l S
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 550.5 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 550.5 Td (alertId: String \(max 80 chars\) used to deduplicate pending alerts in the queue.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 534.8 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 534.8 Td (delayMinutes: Integer string clamped to 0..240. 0 = send immediately \(used by Send Test Pushover\); > 0 = schedule) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 521.6 Td (via a one-shot time-based trigger.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 505.9 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 505.9 Td (readyAtISO: ISO-8601 timestamp string for when the wait completes.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 490.2 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 490.2 Td (title: String \(max 120 chars, default 'ClearWater Dosing Timer'\).) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 474.5 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 474.5 Td (message: String \(max 400 chars, default 'Wait complete - safe to add next chemical step.'\).) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 458.8 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 458.8 Td (priority: '0' \(normal\) or '1' \(high priority, used for critical safety waits\).) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 443.1 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 443.1 Td (sound: Optional string \(max 40 chars, default 'pushover'; 'siren' for critical waits\).) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 12 Tf 50 423.4 Td (3. Script Properties Configuration \(No Hardcoded Secrets\)) Tj ET
+0.80 0.87 0.92 RG 0.7 w
+50 418.4 m 562 418.4 l S
+0.150 0.190 0.240 rg
+BT /F1 9.5 Tf 50 405.4 Td (Store Pushover credentials in Apps Script under Project Settings -> Script Properties:) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 388.9 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 388.9 Td (PUSHOVER_API_TOKEN: Your Pushover application API token.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 373.2 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 373.2 Td (Per-user keys: Match caller.editor case-insensitively to PUSHOVER_USER_<UPPERCASE_EDITOR> \(for) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 360.0 Td (example, PUSHOVER_USER_DAVE\), or fall back to a JSON map in PUSHOVER_USER_KEYS such as) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 346.8 Td ({"Dave":"u...","Tim":"u..."}.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 331.1 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 331.1 Td (Missing config error: If either PUSHOVER_API_TOKEN or the user key is missing, return an error containing the) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 317.9 Td (phrase 'Pushover not configured' so the frontend shows a clear setup notice.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 12 Tf 50 298.2 Td (4. Delivery, Queueing & Expected JSON Response) Tj ET
+0.80 0.87 0.92 RG 0.7 w
+50 293.2 m 562 293.2 l S
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 280.2 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 280.2 Td (Pushover API: POST to https://api.pushover.net/1/messages.json via UrlFetchApp.fetch with muteHttpExceptions:) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 267.0 Td (true and form payload { token, user, title, message, priority, sound }. Throw if HTTP status is outside 200..299.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 251.3 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 251.3 Td (Immediate mode \(delayMinutes === 0\): Send immediately and return { ok: true, editor, role, mode: 'immediate',) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 238.1 Td (scheduledForISO, recipient }.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 222.4 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 222.4 Td (Scheduled mode \(delayMinutes > 0\): Acquire LockService.getScriptLock\(\) \(10s wait, release in finally\), load) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 209.2 Td (PENDING_DOSING_ALERTS JSON array from Script Properties, prune items older than 1 hour, replace any) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 196.0 Td (existing item with the same alertId, append the new alert, save PENDING_DOSING_ALERTS, and create a one-shot) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 182.8 Td (trigger ScriptApp.newTrigger\('deliverScheduledDosingAlerts_'\).timeBased\(\).after\(Math.max\(1, delayMinutes\) *) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 169.6 Td (60 * 1000\).create\(\). Return { ok: true, editor, role, mode: 'scheduled', scheduledForISO, recipient }.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 153.9 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 153.9 Td (Trigger worker deliverScheduledDosingAlerts_\(\): Acquire script lock \(15s\), send any queued alert where) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 140.7 Td (fireAtMs <= Date.now\(\) + 45000, keep future items in PENDING_DOSING_ALERTS, and delete all triggers pointing) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 127.5 Td (to deliverScheduledDosingAlerts_ once the queue is empty.) Tj ET
+0.84 0.88 0.91 RG 0.5 w
+50 42 m 562 42 l S
+0.42 0.48 0.55 rg
+BT /F1 8.5 Tf 50 28 Td (ClearWater Dosing Portal  |  Google Apps Script AI Setup Instructions) Tj ET
+BT /F1 8.5 Tf 514 28 Td (Page 1 of 4) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4569 >>
+stream
+0.043 0.412 0.616 rg
+BT /F2 12 Tf 50 738.0 Td (5. Reference Google Apps Script Implementation) Tj ET
+0.80 0.87 0.92 RG 0.7 w
+50 733.0 m 562 733.0 l S
+0.955 0.968 0.980 rg
+50 68.0 512 652.0 re f
+0.82 0.87 0.91 RG 0.6 w
+50 68.0 512 652.0 re S
+0.11 0.16 0.22 rg
+BT /F3 7.8 Tf 60 705.2 Td (// Inside doGet\(e\), alongside your existing action routes:) Tj ET
+BT /F3 7.8 Tf 60 694.6 Td (if \(action === 'scheduleDosingAlert'\) {) Tj ET
+BT /F3 7.8 Tf 60 684.0 Td (  return jsonpOrJsonResponse_\(params, handleScheduleDosingAlert_\(params\)\);) Tj ET
+BT /F3 7.8 Tf 60 673.4 Td (}) Tj ET
+BT /F3 7.8 Tf 60 652.2 Td (function resolvePushoverUserKey_\(editorName\) {) Tj ET
+BT /F3 7.8 Tf 60 641.6 Td (  var props = PropertiesService.getScriptProperties\(\);) Tj ET
+BT /F3 7.8 Tf 60 631.0 Td (  var normalized = String\(editorName || ''\).trim\(\);) Tj ET
+BT /F3 7.8 Tf 60 620.4 Td (  if \(!normalized\) return '';) Tj ET
+BT /F3 7.8 Tf 60 609.8 Td (  var upperKey = 'PUSHOVER_USER_' +) Tj ET
+BT /F3 7.8 Tf 60 599.2 Td (    normalized.toUpperCase\(\).replace\(/[^A-Z0-9]+/g, '_'\);) Tj ET
+BT /F3 7.8 Tf 60 588.6 Td (  var direct = String\(props.getProperty\(upperKey\) || ''\).trim\(\);) Tj ET
+BT /F3 7.8 Tf 60 578.0 Td (  if \(direct\) return direct;) Tj ET
+BT /F3 7.8 Tf 60 567.4 Td (  var rawMap = props.getProperty\('PUSHOVER_USER_KEYS'\);) Tj ET
+BT /F3 7.8 Tf 60 556.8 Td (  if \(rawMap\) {) Tj ET
+BT /F3 7.8 Tf 60 546.2 Td (    try {) Tj ET
+BT /F3 7.8 Tf 60 535.6 Td (      var parsed = JSON.parse\(rawMap\);) Tj ET
+BT /F3 7.8 Tf 60 525.0 Td (      var target = normalized.toLowerCase\(\);) Tj ET
+BT /F3 7.8 Tf 60 514.4 Td (      for \(var k in parsed\) {) Tj ET
+BT /F3 7.8 Tf 60 503.8 Td (        if \(String\(k\).trim\(\).toLowerCase\(\) === target && parsed[k]\) {) Tj ET
+BT /F3 7.8 Tf 60 493.2 Td (          return String\(parsed[k]\).trim\(\);) Tj ET
+BT /F3 7.8 Tf 60 482.6 Td (        }) Tj ET
+BT /F3 7.8 Tf 60 472.0 Td (      }) Tj ET
+BT /F3 7.8 Tf 60 461.4 Td (    } catch \(e\) {}) Tj ET
+BT /F3 7.8 Tf 60 450.8 Td (  }) Tj ET
+BT /F3 7.8 Tf 60 440.2 Td (  return '';) Tj ET
+BT /F3 7.8 Tf 60 429.6 Td (}) Tj ET
+BT /F3 7.8 Tf 60 408.4 Td (function sendPushoverMessage_\(apiToken, userKey, alert\) {) Tj ET
+BT /F3 7.8 Tf 60 397.8 Td (  var payload = {) Tj ET
+BT /F3 7.8 Tf 60 387.2 Td (    token: apiToken,) Tj ET
+BT /F3 7.8 Tf 60 376.6 Td (    user: userKey,) Tj ET
+BT /F3 7.8 Tf 60 366.0 Td (    title: String\(alert.title || 'ClearWater Dosing Timer'\).slice\(0, 120\),) Tj ET
+BT /F3 7.8 Tf 60 355.4 Td (    message: String\() Tj ET
+BT /F3 7.8 Tf 60 344.8 Td (      alert.message || 'Your dosing wait time is complete.') Tj ET
+BT /F3 7.8 Tf 60 334.2 Td (    \).slice\(0, 400\),) Tj ET
+BT /F3 7.8 Tf 60 323.6 Td (    priority: Number\(alert.priority\) === 1 ? 1 : 0,) Tj ET
+BT /F3 7.8 Tf 60 313.0 Td (    sound: String\(alert.sound || 'pushover'\).slice\(0, 40\),) Tj ET
+BT /F3 7.8 Tf 60 302.4 Td (  };) Tj ET
+BT /F3 7.8 Tf 60 291.8 Td (  var resp = UrlFetchApp.fetch\('https://api.pushover.net/1/messages.json', {) Tj ET
+BT /F3 7.8 Tf 60 281.2 Td (    method: 'post',) Tj ET
+BT /F3 7.8 Tf 60 270.6 Td (    payload: payload,) Tj ET
+BT /F3 7.8 Tf 60 260.0 Td (    muteHttpExceptions: true) Tj ET
+BT /F3 7.8 Tf 60 249.4 Td (  }\);) Tj ET
+BT /F3 7.8 Tf 60 238.8 Td (  var code = resp.getResponseCode\(\);) Tj ET
+BT /F3 7.8 Tf 60 228.2 Td (  if \(code < 200 || code >= 300\) {) Tj ET
+BT /F3 7.8 Tf 60 217.6 Td (    throw new Error\('Pushover API error \(' + code + '\): ' + resp.getContentText\(\)\);) Tj ET
+BT /F3 7.8 Tf 60 207.0 Td (  }) Tj ET
+BT /F3 7.8 Tf 60 196.4 Td (}) Tj ET
+BT /F3 7.8 Tf 60 175.2 Td (function handleScheduleDosingAlert_\(params\) {) Tj ET
+BT /F3 7.8 Tf 60 164.6 Td (  var caller = resolveAuthCaller_\(params\);) Tj ET
+BT /F3 7.8 Tf 60 154.0 Td (  if \(!caller\) {) Tj ET
+BT /F3 7.8 Tf 60 143.4 Td (    return { ok: false, error: 'Unauthorized: Invalid password or expired session.' };) Tj ET
+BT /F3 7.8 Tf 60 132.8 Td (  }) Tj ET
+BT /F3 7.8 Tf 60 122.2 Td (  var props = PropertiesService.getScriptProperties\(\);) Tj ET
+BT /F3 7.8 Tf 60 111.6 Td (  var apiToken = String\(props.getProperty\('PUSHOVER_API_TOKEN'\) || ''\).trim\(\);) Tj ET
+BT /F3 7.8 Tf 60 101.0 Td (  var userKey = resolvePushoverUserKey_\(caller.editor\);) Tj ET
+BT /F3 7.8 Tf 60 90.4 Td (  if \(!apiToken || !userKey\) {) Tj ET
+BT /F3 7.8 Tf 60 79.8 Td (    return {) Tj ET
+0.84 0.88 0.91 RG 0.5 w
+50 42 m 562 42 l S
+0.42 0.48 0.55 rg
+BT /F1 8.5 Tf 50 28 Td (ClearWater Dosing Portal  |  Google Apps Script AI Setup Instructions) Tj ET
+BT /F1 8.5 Tf 514 28 Td (Page 2 of 4) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 4950 >>
+stream
+0.955 0.968 0.980 rg
+50 68.8 512 673.2 re f
+0.82 0.87 0.91 RG 0.6 w
+50 68.8 512 673.2 re S
+0.11 0.16 0.22 rg
+BT /F3 7.8 Tf 60 727.2 Td (      ok: false,) Tj ET
+BT /F3 7.8 Tf 60 716.6 Td (      error: 'Pushover not configured for ' + caller.editor +) Tj ET
+BT /F3 7.8 Tf 60 706.0 Td (        ' \(set PUSHOVER_API_TOKEN and PUSHOVER_USER_<NAME> in Script Properties\).') Tj ET
+BT /F3 7.8 Tf 60 695.4 Td (    };) Tj ET
+BT /F3 7.8 Tf 60 684.8 Td (  }) Tj ET
+BT /F3 7.8 Tf 60 674.2 Td (  var alertId = String\(params.alertId || \('cw-' + Date.now\(\)\)\).trim\(\).slice\(0, 80\);) Tj ET
+BT /F3 7.8 Tf 60 663.6 Td (  var delayMinutes = Math.max\() Tj ET
+BT /F3 7.8 Tf 60 653.0 Td (    0, Math.min\(240, Math.round\(Number\(params.delayMinutes || 0\)\)\)) Tj ET
+BT /F3 7.8 Tf 60 642.4 Td (  \);) Tj ET
+BT /F3 7.8 Tf 60 631.8 Td (  var fireAtMs = Date.now\(\) + delayMinutes * 60000;) Tj ET
+BT /F3 7.8 Tf 60 621.2 Td (  var readyAtISO = String\(params.readyAtISO || new Date\(fireAtMs\).toISOString\(\)\);) Tj ET
+BT /F3 7.8 Tf 60 610.6 Td (  var alert = {) Tj ET
+BT /F3 7.8 Tf 60 600.0 Td (    alertId: alertId,) Tj ET
+BT /F3 7.8 Tf 60 589.4 Td (    editor: caller.editor,) Tj ET
+BT /F3 7.8 Tf 60 578.8 Td (    userKey: userKey,) Tj ET
+BT /F3 7.8 Tf 60 568.2 Td (    title: String\(params.title || 'ClearWater Dosing Timer'\).trim\(\).slice\(0, 120\),) Tj ET
+BT /F3 7.8 Tf 60 557.6 Td (    message: String\() Tj ET
+BT /F3 7.8 Tf 60 547.0 Td (      params.message || 'Wait complete - safe to add next chemical step.') Tj ET
+BT /F3 7.8 Tf 60 536.4 Td (    \).trim\(\).slice\(0, 400\),) Tj ET
+BT /F3 7.8 Tf 60 525.8 Td (    priority: Number\(params.priority\) === 1 ? 1 : 0,) Tj ET
+BT /F3 7.8 Tf 60 515.2 Td (    sound: String\(params.sound || 'pushover'\).trim\(\).slice\(0, 40\),) Tj ET
+BT /F3 7.8 Tf 60 504.6 Td (    fireAtMs: fireAtMs,) Tj ET
+BT /F3 7.8 Tf 60 494.0 Td (    readyAtISO: readyAtISO) Tj ET
+BT /F3 7.8 Tf 60 483.4 Td (  };) Tj ET
+BT /F3 7.8 Tf 60 472.8 Td (  if \(delayMinutes === 0\) {) Tj ET
+BT /F3 7.8 Tf 60 462.2 Td (    sendPushoverMessage_\(apiToken, userKey, alert\);) Tj ET
+BT /F3 7.8 Tf 60 451.6 Td (    return {) Tj ET
+BT /F3 7.8 Tf 60 441.0 Td (      ok: true, editor: caller.editor, role: caller.role, mode: 'immediate',) Tj ET
+BT /F3 7.8 Tf 60 430.4 Td (      scheduledForISO: new Date\(\).toISOString\(\), recipient: caller.editor) Tj ET
+BT /F3 7.8 Tf 60 419.8 Td (    };) Tj ET
+BT /F3 7.8 Tf 60 409.2 Td (  }) Tj ET
+BT /F3 7.8 Tf 60 398.6 Td (  var lock = LockService.getScriptLock\(\);) Tj ET
+BT /F3 7.8 Tf 60 388.0 Td (  lock.waitLock\(10000\);) Tj ET
+BT /F3 7.8 Tf 60 377.4 Td (  try {) Tj ET
+BT /F3 7.8 Tf 60 366.8 Td (    var queue = [];) Tj ET
+BT /F3 7.8 Tf 60 356.2 Td (    var raw = props.getProperty\('PENDING_DOSING_ALERTS'\);) Tj ET
+BT /F3 7.8 Tf 60 345.6 Td (    if \(raw\) {) Tj ET
+BT /F3 7.8 Tf 60 335.0 Td (      try { var p = JSON.parse\(raw\); if \(Array.isArray\(p\)\) queue = p; } catch \(e\) {}) Tj ET
+BT /F3 7.8 Tf 60 324.4 Td (    }) Tj ET
+BT /F3 7.8 Tf 60 313.8 Td (    var cutoffMs = Date.now\(\) - 3600000;) Tj ET
+BT /F3 7.8 Tf 60 303.2 Td (    queue = queue.filter\(function\(item\) {) Tj ET
+BT /F3 7.8 Tf 60 292.6 Td (      return item && item.alertId !== alertId && Number\(item.fireAtMs || 0\) > cutoffMs;) Tj ET
+BT /F3 7.8 Tf 60 282.0 Td (    }\);) Tj ET
+BT /F3 7.8 Tf 60 271.4 Td (    queue.push\(alert\);) Tj ET
+BT /F3 7.8 Tf 60 260.8 Td (    props.setProperty\('PENDING_DOSING_ALERTS', JSON.stringify\(queue\)\);) Tj ET
+BT /F3 7.8 Tf 60 250.2 Td (    ScriptApp.newTrigger\('deliverScheduledDosingAlerts_'\)) Tj ET
+BT /F3 7.8 Tf 60 239.6 Td (      .timeBased\(\).after\(Math.max\(1, delayMinutes\) * 60 * 1000\).create\(\);) Tj ET
+BT /F3 7.8 Tf 60 229.0 Td (  } finally { lock.releaseLock\(\); }) Tj ET
+BT /F3 7.8 Tf 60 218.4 Td (  return {) Tj ET
+BT /F3 7.8 Tf 60 207.8 Td (    ok: true, editor: caller.editor, role: caller.role, mode: 'scheduled',) Tj ET
+BT /F3 7.8 Tf 60 197.2 Td (    scheduledForISO: new Date\(alert.fireAtMs\).toISOString\(\), recipient: caller.editor) Tj ET
+BT /F3 7.8 Tf 60 186.6 Td (  };) Tj ET
+BT /F3 7.8 Tf 60 176.0 Td (}) Tj ET
+BT /F3 7.8 Tf 60 154.8 Td (function deliverScheduledDosingAlerts_\(\) {) Tj ET
+BT /F3 7.8 Tf 60 144.2 Td (  var lock = LockService.getScriptLock\(\);) Tj ET
+BT /F3 7.8 Tf 60 133.6 Td (  lock.waitLock\(15000\);) Tj ET
+BT /F3 7.8 Tf 60 123.0 Td (  try {) Tj ET
+BT /F3 7.8 Tf 60 112.4 Td (    var props = PropertiesService.getScriptProperties\(\);) Tj ET
+BT /F3 7.8 Tf 60 101.8 Td (    var apiToken = String\(props.getProperty\('PUSHOVER_API_TOKEN'\) || ''\).trim\(\);) Tj ET
+BT /F3 7.8 Tf 60 91.2 Td (    var raw = props.getProperty\('PENDING_DOSING_ALERTS'\);) Tj ET
+BT /F3 7.8 Tf 60 80.6 Td (    if \(!raw || !apiToken\) return;) Tj ET
+0.84 0.88 0.91 RG 0.5 w
+50 42 m 562 42 l S
+0.42 0.48 0.55 rg
+BT /F1 8.5 Tf 50 28 Td (ClearWater Dosing Portal  |  Google Apps Script AI Setup Instructions) Tj ET
+BT /F1 8.5 Tf 514 28 Td (Page 3 of 4) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 3217 >>
+stream
+0.955 0.968 0.980 rg
+50 461.0 512 281.0 re f
+0.82 0.87 0.91 RG 0.6 w
+50 461.0 512 281.0 re S
+0.11 0.16 0.22 rg
+BT /F3 7.8 Tf 60 727.2 Td (    var queue = JSON.parse\(raw\);) Tj ET
+BT /F3 7.8 Tf 60 716.6 Td (    if \(!Array.isArray\(queue\) || queue.length === 0\) return;) Tj ET
+BT /F3 7.8 Tf 60 706.0 Td (    var now = Date.now\(\), remaining = [];) Tj ET
+BT /F3 7.8 Tf 60 695.4 Td (    for \(var i = 0; i < queue.length; i++\) {) Tj ET
+BT /F3 7.8 Tf 60 684.8 Td (      var item = queue[i];) Tj ET
+BT /F3 7.8 Tf 60 674.2 Td (      if \(!item || !item.userKey\) continue;) Tj ET
+BT /F3 7.8 Tf 60 663.6 Td (      if \(Number\(item.fireAtMs || 0\) <= now + 45000\) {) Tj ET
+BT /F3 7.8 Tf 60 653.0 Td (        try {) Tj ET
+BT /F3 7.8 Tf 60 642.4 Td (          sendPushoverMessage_\(apiToken, item.userKey, item\);) Tj ET
+BT /F3 7.8 Tf 60 631.8 Td (        } catch \(err\) {) Tj ET
+BT /F3 7.8 Tf 60 621.2 Td (          Logger.log\(err\);) Tj ET
+BT /F3 7.8 Tf 60 610.6 Td (        }) Tj ET
+BT /F3 7.8 Tf 60 600.0 Td (      } else { remaining.push\(item\); }) Tj ET
+BT /F3 7.8 Tf 60 589.4 Td (    }) Tj ET
+BT /F3 7.8 Tf 60 578.8 Td (    props.setProperty\('PENDING_DOSING_ALERTS', JSON.stringify\(remaining\)\);) Tj ET
+BT /F3 7.8 Tf 60 568.2 Td (    if \(remaining.length === 0\) {) Tj ET
+BT /F3 7.8 Tf 60 557.6 Td (      var triggers = ScriptApp.getProjectTriggers\(\);) Tj ET
+BT /F3 7.8 Tf 60 547.0 Td (      for \(var t = 0; t < triggers.length; t++\) {) Tj ET
+BT /F3 7.8 Tf 60 536.4 Td (        if \(triggers[t].getHandlerFunction\(\) === 'deliverScheduledDosingAlerts_'\) {) Tj ET
+BT /F3 7.8 Tf 60 525.8 Td (          ScriptApp.deleteTrigger\(triggers[t]\);) Tj ET
+BT /F3 7.8 Tf 60 515.2 Td (        }) Tj ET
+BT /F3 7.8 Tf 60 504.6 Td (      }) Tj ET
+BT /F3 7.8 Tf 60 494.0 Td (    }) Tj ET
+BT /F3 7.8 Tf 60 483.4 Td (  } finally { lock.releaseLock\(\); }) Tj ET
+BT /F3 7.8 Tf 60 472.8 Td (}) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 12 Tf 50 447.0 Td (6. Deployment & Verification Checklist) Tj ET
+0.80 0.87 0.92 RG 0.7 w
+50 442.0 m 562 442.0 l S
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 429.0 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 429.0 Td (Step 1: Add PUSHOVER_API_TOKEN and PUSHOVER_USER_<NAME> \(or PUSHOVER_USER_KEYS\) in Apps) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 415.8 Td (Script under Project Settings -> Script Properties.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 400.1 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 400.1 Td (Step 2: Save the updated script and deploy a new Web App version \(Deploy -> Manage deployments -> Edit -> New) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 386.9 Td (version -> Deploy\) so the live /exec URL serves scheduleDosingAlert.) Tj ET
+0.043 0.412 0.616 rg
+BT /F2 9.5 Tf 52 371.2 Td (-) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 371.2 Td (Step 3: Open ClearWater Dosing, open the Dosing Timer -> Bell icon \(Setup iPhone Alerts\), and click Send Test) Tj ET
+0.15 0.19 0.24 rg
+BT /F1 9.5 Tf 62 358.0 Td (Pushover to verify immediate delivery to your iPhone.) Tj ET
+0.84 0.88 0.91 RG 0.5 w
+50 42 m 562 42 l S
+0.42 0.48 0.55 rg
+BT /F1 8.5 Tf 50 28 Td (ClearWater Dosing Portal  |  Google Apps Script AI Setup Instructions) Tj ET
+BT /F1 8.5 Tf 514 28 Td (Page 4 of 4) Tj ET
+endstream
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000141 00000 n 
+0000000211 00000 n 
+0000000286 00000 n 
+0000000354 00000 n 
+0000000500 00000 n 
+0000007466 00000 n 
+0000007612 00000 n 
+0000012233 00000 n 
+0000012381 00000 n 
+0000017384 00000 n 
+0000017532 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R >>
+startxref
+20802
+%%EOF

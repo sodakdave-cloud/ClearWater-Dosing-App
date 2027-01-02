@@ -1136,6 +1136,13 @@ export function DosingSessionPanel({
                       : 'Sign in above to send Pushover alerts.'}
                   </span>
                 )}
+                <a
+                  href="./docs/gas-ai-schedule-dosing-alert.pdf"
+                  download="ClearWater-GAS-AI-ScheduleDosingAlert.pdf"
+                  className="cw-session-test-btn"
+                >
+                  GAS AI Setup PDF
+                </a>
               </div>
               {testAlertState.message && (
                 <div
