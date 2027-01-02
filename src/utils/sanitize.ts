@@ -1191,18 +1191,8 @@ export function tagInactiveCardBars(
         'Why this matters: (1) Prevents double-dosing — everyone caring for the pool can see immediately that a step was already taken care of, by whom, and when. (2) Explains post-dose reading shifts — if a WaterGuru or manual test runs soon after dosing, the logged timestamp explains why temporary FC, pH, or alkalinity readings may look off while chemicals finish mixing.';
 
       if (hasMultipleDosingSteps) {
-        const allSlot = doc.createElement('span');
-        allSlot.id = 'cw-dosing-all-slot';
-        allSlot.className = 'cw-dosing-all-slot';
-        tipRow.appendChild(allSlot);
-
-        const allFormSlot = doc.createElement('div');
-        allFormSlot.id = 'cw-dosing-all-form-slot';
-        allFormSlot.className = 'cw-dosing-all-form-slot';
-
         markTip.appendChild(tipRow);
         markTip.appendChild(tipNote);
-        markTip.appendChild(allFormSlot);
 
         firstCard.parentNode.insertBefore(markTip, firstCard);
       } else {
@@ -1333,17 +1323,20 @@ export function tagInactiveCardBars(
     }
 
     const hasMultipleSteps = dosingCards.length > 1;
-    const anchorCard = hasMultipleSteps ? dosingCards[1] : dosingCards[0];
-    if (anchorCard.parentNode && !doc.body.querySelector('.cw-dosing-finish-card')) {
+    const lastCard = dosingCards[dosingCards.length - 1];
+    if (lastCard.parentNode && !doc.body.querySelector('.cw-dosing-finish-card')) {
       const finishCard = doc.createElement('div');
       finishCard.className = 'cw-dosing-finish-card';
 
       const headerRow = doc.createElement('div');
       headerRow.className = 'cw-dosing-finish-header';
 
+      const headerMain = doc.createElement('div');
+      headerMain.className = 'cw-dosing-finish-header-main';
+
       const badge = doc.createElement('span');
       badge.className = 'cw-dosing-finish-badge';
-      badge.textContent = hasMultipleSteps ? 'While Waiting' : 'Final Step';
+      badge.textContent = 'Final Step';
 
       const title = doc.createElement('span');
       title.className = 'cw-dosing-finish-title';
@@ -1364,8 +1357,16 @@ export function tagInactiveCardBars(
       tail.appendChild(infoBtn);
       title.appendChild(tail);
 
-      headerRow.appendChild(badge);
-      headerRow.appendChild(title);
+      headerMain.appendChild(badge);
+      headerMain.appendChild(title);
+      headerRow.appendChild(headerMain);
+
+      if (hasMultipleSteps) {
+        const allSlot = doc.createElement('span');
+        allSlot.id = 'cw-dosing-all-slot';
+        allSlot.className = 'cw-dosing-all-slot';
+        headerRow.appendChild(allSlot);
+      }
 
       const infoPanel = doc.createElement('div');
       infoPanel.className = 'cw-dosing-finish-info-panel';
@@ -1387,10 +1388,13 @@ export function tagInactiveCardBars(
       finishCard.appendChild(infoPanel);
 
       if (hasMultipleSteps) {
-        anchorCard.parentNode.insertBefore(finishCard, anchorCard);
-      } else {
-        anchorCard.parentNode.insertBefore(finishCard, anchorCard.nextSibling);
+        const allFormSlot = doc.createElement('div');
+        allFormSlot.id = 'cw-dosing-all-form-slot';
+        allFormSlot.className = 'cw-dosing-all-form-slot';
+        finishCard.appendChild(allFormSlot);
       }
+
+      lastCard.parentNode.insertBefore(finishCard, lastCard.nextSibling);
     }
   } else if (!doc.body.querySelector('.cw-balanced-hero')) {
     const fullBodyText = (doc.body.textContent || '').replace(/\s+/g, ' ');

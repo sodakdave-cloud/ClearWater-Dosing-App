@@ -1245,7 +1245,45 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.cw-dosing-finish-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 7px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.cw-dosing-finish-card .cw-dosing-all-slot {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.cw-dosing-finish-card .cw-dosing-all-slot .cw-mark-all-btn {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cw-dosing-finish-card .cw-dosing-all-form-slot:empty {
+  display: none;
+}
+
+.cw-dosing-finish-card .cw-dosing-all-form-slot:not(:empty) {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #cbd5e1;
+}
+
+@media (max-width: 560px) {
+  .cw-dosing-finish-card .cw-dosing-all-slot {
+    margin-left: 0;
+  }
 }
 
 .cw-dosing-finish-badge {
@@ -6719,6 +6757,162 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   }
 }
 
+/* QA Mode Banner, Controls & Restore Notice */
+.cw-avatar-menu-item.cw-avatar-menu-qa {
+  color: #6d28d9;
+  font-weight: 700;
+}
+
+.cw-avatar-menu-item.cw-avatar-menu-qa-active {
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-weight: 800;
+}
+
+.cw-qa-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 0 auto 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4c1d95 0%, #6d28d9 100%);
+  border: 2px solid #a78bfa;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(76, 29, 149, 0.24);
+}
+
+.cw-qa-banner-body {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.cw-qa-banner-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.cw-qa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f5f3ff;
+  color: #4c1d95;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.cw-qa-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.cw-qa-banner-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #ede9fe;
+}
+
+.cw-qa-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cw-qa-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.cw-qa-reset-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.cw-qa-reset-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.cw-qa-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1.5px solid #ffffff;
+  background: #ffffff;
+  color: #4c1d95;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cw-qa-exit-btn:hover {
+  background: #f5f3ff;
+}
+
+.cw-qa-restored-toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 auto 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1.5px solid #34d399;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cw-qa-restored-dismiss {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #6ee7b7;
+  background: #ffffff;
+  color: #065f46;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cw-qa-restored-dismiss:hover {
+  background: #d1fae5;
+}
+
 /* Charts: Dose Event Markers & Readout */
 .cw-chart-dose-marker {
   cursor: pointer;
@@ -9510,7 +9704,9 @@ textarea {
   }
 
   .cw-session-panel,
-  .cw-wait-countdown-actions {
+  .cw-wait-countdown-actions,
+  .cw-qa-banner,
+  .cw-qa-restored-toast {
     display: none !important;
   }
 

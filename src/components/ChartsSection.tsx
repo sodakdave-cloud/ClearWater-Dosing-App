@@ -1177,12 +1177,19 @@ export function ChartsSection({
 
   const filteredPoints = useMemo(() => {
     if (!selectedDays || selectedDays <= 0) return allPoints;
+    if (allPoints.length === 0) return allPoints;
     const nowMs = Date.now();
-    const newestTs = allPoints.length > 0 ? allPoints[allPoints.length - 1].ts : nowMs;
+    const newestTs = allPoints[allPoints.length - 1].ts;
     const anchorMs = Math.max(nowMs, Number.isFinite(newestTs) ? newestTs : nowMs);
     const cutoff = anchorMs - selectedDays * 86400000;
     const out = allPoints.filter((p) => p.ts >= cutoff);
-    return out.length > 0 ? out : allPoints;
+    if (out.length > 0) return out;
+    if (Number.isFinite(newestTs)) {
+      const latestCutoff = newestTs - selectedDays * 86400000;
+      const latestWindow = allPoints.filter((p) => p.ts >= latestCutoff);
+      if (latestWindow.length > 0) return latestWindow;
+    }
+    return allPoints;
   }, [allPoints, selectedDays]);
 
   const chartConfigs = useMemo<ChartConfig[]>(() => {

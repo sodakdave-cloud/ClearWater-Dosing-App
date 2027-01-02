@@ -15,6 +15,7 @@ interface QuickReorderSectionProps {
   links: ReorderLinkItem[] | null;
   isActive: boolean;
   isSandbox?: boolean;
+  sandboxModeLabel?: string;
   onLinksChange: (nextLinks: ReorderLinkItem[]) => void;
   editorSession: EditorSession | null;
   onUnlockSession: (session: EditorSession) => void;
@@ -25,6 +26,7 @@ export function QuickReorderSection({
   links,
   isActive,
   isSandbox = false,
+  sandboxModeLabel = 'Sandbox mode',
   onLinksChange,
   editorSession,
   onUnlockSession,
@@ -221,7 +223,7 @@ export function QuickReorderSection({
         onLinksChange(nextList);
         resetForm();
         setStatusMsg({
-          text: 'Sandbox mode: updated in memory only — not saved to history.',
+          text: `${sandboxModeLabel}: updated in memory only — not saved to production.`,
           isError: false,
         });
         return;
@@ -254,6 +256,7 @@ export function QuickReorderSection({
       labelInput,
       onLinksChange,
       resetForm,
+      sandboxModeLabel,
       urlInput,
     ]
   );
@@ -274,7 +277,7 @@ export function QuickReorderSection({
           resetForm();
         }
         setStatusMsg({
-          text: 'Sandbox mode: deleted in memory only — not saved to history.',
+          text: `${sandboxModeLabel}: deleted in memory only — not saved to production.`,
           isError: false,
         });
         return;
@@ -301,6 +304,7 @@ export function QuickReorderSection({
       items,
       onLinksChange,
       resetForm,
+      sandboxModeLabel,
       showConfirmModal,
     ]
   );
@@ -327,7 +331,7 @@ export function QuickReorderSection({
 
       if (isSandbox) {
         setStatusMsg({
-          text: 'Sandbox mode: reordered in memory only — not saved to history.',
+          text: `${sandboxModeLabel}: reordered in memory only — not saved to production.`,
           isError: false,
         });
         return;
@@ -351,7 +355,7 @@ export function QuickReorderSection({
       onLinksChange(result.links);
       setStatusMsg({ text: 'Order saved.', isError: false });
     },
-    [getAdminCredential, handleApiError, isSandbox, items, onLinksChange]
+    [getAdminCredential, handleApiError, isSandbox, items, onLinksChange, sandboxModeLabel]
   );
 
   const groupedItems = useMemo(() => {

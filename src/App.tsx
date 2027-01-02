@@ -205,6 +205,28 @@ interface MountedWaitTimerSlot {
   severity: DosingWaitSeverity;
 }
 
+interface QaProductionSnapshot {
+  doseCompletions: DoseCompletionRecord[];
+  maintenanceCompletions: MaintenanceCompletionRecord[];
+  maintenanceReminders: MaintenanceReminderMap;
+  equipmentHistory: EquipmentHistoryRecord[];
+  equipmentContractors: EquipmentContractor[];
+  customEquipment: EquipmentRosterItem[];
+  equipmentReceipts: EquipmentReceiptMap;
+  hiddenLogRowKeys: string[];
+  contentOverrides: Record<string, string>;
+  reorderLinks: ReorderLinkItem[] | null;
+  activeDosingSession: ActiveDosingSession | null;
+  dosingAlertPrefs: DosingAlertPrefs;
+}
+
+function cloneSnapshotValue<T>(value: T): T {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(value);
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 type TabName =
   | 'report'
   | 'history'
@@ -797,18 +819,37 @@ export default function App() {
   const [editorSession, setEditorSession] = useState<EditorSession | null>(() =>
     loadEditorSession()
   );
+  // QA Mode: isolates all adds/updates in memory and restores production snapshot on exit
+  const [isQaMode, setIsQaMode] = useState<boolean>(false);
+  const [qaChangeCount, setQaChangeCount] = useState<number>(0);
+  const [qaResetSeq, setQaResetSeq] = useState<number>(0);
+  const [qaExitNotice, setQaExitNotice] = useState<string | null>(null);
+  const qaProductionSnapshotRef = useRef<QaProductionSnapshot | null>(null);
+  const isQaModeRef = useRef<boolean>(false);
+  isQaModeRef.current = isQaMode;
+
   // Admin-only role emulation ('off' = normal Admin, 'dosing' = signed-in non-admin, 'guest' = signed-out visitor)
   const [emulatedRole, setEmulatedRole] = useState<'off' | 'dosing' | 'guest'>('off');
   const isRealAdmin = isAdminSession(editorSession);
-  const activeEmulatedRole: 'off' | 'dosing' | 'guest' = isRealAdmin ? emulatedRole : 'off';
+  const activeEmulatedRole: 'off' | 'dosing' | 'guest' =
+    isRealAdmin || isQaMode ? emulatedRole : 'off';
   const effectiveSession = useMemo<EditorSession | null>(() => {
+    if (isQaMode) {
+      if (activeEmulatedRole === 'guest') return null;
+      return {
+        editor: editorSession ? `${editorSession.editor} (QA)` : 'QA Tester',
+        role: activeEmulatedRole === 'dosing' ? 'dosing' : 'admin',
+        token: 'qa-mode-local',
+        passcode: '',
+      };
+    }
     if (!editorSession) return null;
     if (activeEmulatedRole === 'guest') return null;
     if (activeEmulatedRole === 'dosing') {
       return { ...editorSession, role: 'dosing' };
     }
     return editorSession;
-  }, [editorSession, activeEmulatedRole]);
+  }, [isQaMode, editorSession, activeEmulatedRole]);
 
   // Dose completion state
   const [doseCompletions, setDoseCompletions] = useState<DoseCompletionRecord[]>(() =>
@@ -1078,20 +1119,29 @@ export default function App() {
     startBtn.textContent = isRunning ? 'Dosing Clock Running' : 'Start Adding Chemicals';
   }, [activeDosingSession, sessionSlot]);
 
-  const handleUpdateDosingAlertPrefs = useCallback((next: DosingAlertPrefs) => {
-    setDosingAlertPrefs(next);
-    saveDosingAlertPrefs(next);
-  }, []);
+  const handleUpdateDosingAlertPrefs = useCallback(
+    (next: DosingAlertPrefs) => {
+      setDosingAlertPrefs(next);
+      if (isQaMode) {
+        setQaChangeCount((c) => c + 1);
+      } else {
+        saveDosingAlertPrefs(next);
+      }
+    },
+    [isQaMode]
+  );
 
   const handleUpdateDosingSession = useCallback(
     (updater: (prev: ActiveDosingSession | null) => ActiveDosingSession | null) => {
       setActiveDosingSession((prev) => {
         const next = updater(prev);
-        saveActiveDosingSession(next);
+        if (!isQaMode) {
+          saveActiveDosingSession(next);
+        }
         return next;
       });
     },
-    []
+    [isQaMode]
   );
 
   const handleStartDosingSession = useCallback(() => {
@@ -1107,15 +1157,19 @@ export default function App() {
         firedTimerIds: [],
         scheduledPushoverIds: [],
       };
-      saveActiveDosingSession(next);
+      if (!isQaMode) {
+        saveActiveDosingSession(next);
+      }
       return next;
     });
-  }, [currentReportTimestamp]);
+  }, [currentReportTimestamp, isQaMode]);
 
   const handleEndDosingSession = useCallback(() => {
     setActiveDosingSession(null);
-    saveActiveDosingSession(null);
-  }, []);
+    if (!isQaMode) {
+      saveActiveDosingSession(null);
+    }
+  }, [isQaMode]);
 
   const promptForEditorSession = useCallback((): Promise<EditorSession | null> => {
     return new Promise((resolve) => {
@@ -1174,6 +1228,17 @@ export default function App() {
         updates,
         session.editor
       );
+
+      if (isQaMode) {
+        setDoseCompletions(optimistic);
+        setQaChangeCount((c) => c + 1);
+        setDoseStatusMsg({
+          text: 'QA Mode: dose updated in memory only — will be removed when QA Mode exits.',
+          isError: false,
+        });
+        return true;
+      }
+
       setDoseCompletions(optimistic);
       saveCachedCompletions(optimistic);
       setIsSavingDose(true);
@@ -1226,6 +1291,7 @@ export default function App() {
       ensureEditorSession,
       handleLockSession,
       handleUnlockSession,
+      isQaMode,
     ]
   );
 
@@ -1407,6 +1473,16 @@ export default function App() {
         return true;
       }
 
+      if (isQaMode) {
+        setMaintenanceCompletions(optimistic);
+        setQaChangeCount((c) => c + 1);
+        setMaintenanceStatusMsg({
+          text: 'QA Mode: updated in memory only — will be removed when QA Mode exits.',
+          isError: false,
+        });
+        return true;
+      }
+
       setMaintenanceCompletions(optimistic);
       saveCachedMaintenanceCompletions(optimistic);
       setIsSavingMaintenance(true);
@@ -1464,6 +1540,7 @@ export default function App() {
       ensureEditorSession,
       handleLockSession,
       handleUnlockSession,
+      isQaMode,
       maintenanceCompletions,
       sandboxMaintenanceCompletions,
       sandboxReport,
@@ -1540,6 +1617,16 @@ export default function App() {
         return true;
       }
 
+      if (isQaMode) {
+        setEquipmentHistory(optimistic);
+        setQaChangeCount((c) => c + 1);
+        setEquipmentStatusMsg({
+          text: 'QA Mode: equipment log updated in memory only — will be removed when QA Mode exits.',
+          isError: false,
+        });
+        return true;
+      }
+
       setEquipmentHistory(optimistic);
       saveCachedEquipmentHistory(optimistic);
       setIsSavingEquipment(true);
@@ -1602,6 +1689,7 @@ export default function App() {
       equipmentHistory,
       handleLockSession,
       handleUnlockSession,
+      isQaMode,
       sandboxEquipmentHistory,
       sandboxReport,
     ]
@@ -1641,6 +1729,23 @@ export default function App() {
 
   const handleToggleHideLogRow = useCallback(
     async (row: ChartPoint, hide: boolean): Promise<boolean> => {
+      const rowKey = getLogRowKey(row);
+      const rowLabel = formatPoolTimestamp(row.ts, row.label);
+      const previous = sandboxReport ? sandboxHiddenLogRowKeys : hiddenLogRowKeys;
+      const optimistic = hide
+        ? Array.from(new Set([...previous, rowKey]))
+        : previous.filter((k) => k !== rowKey);
+
+      if (isQaMode) {
+        setHiddenLogRowKeys(optimistic);
+        setQaChangeCount((c) => c + 1);
+        setLogStatusMsg({
+          text: `QA Mode: ${hide ? 'hid' : 'restored'} reading (${rowLabel}) in memory only — will be removed when QA Mode exits.`,
+          isError: false,
+        });
+        return true;
+      }
+
       if (!editorSession || !isAdminSession(editorSession)) {
         setLogStatusMsg({
           text: 'Admin access (Dave or Tim) is required to hide or unhide WaterGuru Log rows.',
@@ -1648,13 +1753,6 @@ export default function App() {
         });
         return false;
       }
-
-      const rowKey = getLogRowKey(row);
-      const rowLabel = formatPoolTimestamp(row.ts, row.label);
-      const previous = sandboxReport ? sandboxHiddenLogRowKeys : hiddenLogRowKeys;
-      const optimistic = hide
-        ? Array.from(new Set([...previous, rowKey]))
-        : previous.filter((k) => k !== rowKey);
 
       if (sandboxReport) {
         setSandboxHiddenLogRowKeys(optimistic);
@@ -1733,6 +1831,7 @@ export default function App() {
       handleLockSession,
       handleUnlockSession,
       hiddenLogRowKeys,
+      isQaMode,
       sandboxHiddenLogRowKeys,
       sandboxReport,
     ]
@@ -1995,6 +2094,14 @@ export default function App() {
       note: string;
       payload: SandboxEmailPayload;
     }): Promise<boolean> => {
+      if (isQaMode) {
+        setSandboxEmailStatus({
+          text: 'QA Mode active: live email sending is disabled during QA. Use "Copy Text" or exit QA Mode to send real emails.',
+          isError: false,
+        });
+        return false;
+      }
+
       if (!editorSession || !isAdminSession(editorSession)) {
         setSandboxEmailStatus({
           text: 'Admin access (Dave or Tim) is required to send sandbox emails via Apps Script.',
@@ -2194,6 +2301,16 @@ export default function App() {
 
   const handleSaveContentOverride = useCallback(
     async (key: string, value: string, label: string): Promise<boolean> => {
+      const previous = contentOverrides;
+      const optimistic = { ...previous, [key]: value };
+
+      if (isQaMode) {
+        setContentOverrides(optimistic);
+        setQaChangeCount((c) => c + 1);
+        setContentOverrideStatus(null);
+        return true;
+      }
+
       if (!editorSession || !isAdminSession(editorSession)) {
         setContentOverrideStatus({
           text: 'Admin access (Dave or Tim) is required to edit notes and instructions.',
@@ -2202,8 +2319,6 @@ export default function App() {
         return false;
       }
 
-      const previous = contentOverrides;
-      const optimistic = { ...previous, [key]: value };
       setContentOverrides(optimistic);
       saveCachedContentOverrides(optimistic);
       setIsSavingContentOverride(true);
@@ -2250,18 +2365,26 @@ export default function App() {
       });
       return false;
     },
-    [contentOverrides, editorSession, handleLockSession, handleUnlockSession]
+    [contentOverrides, editorSession, handleLockSession, handleUnlockSession, isQaMode]
   );
 
   const handleResetContentOverride = useCallback(
     async (key: string, label: string): Promise<boolean> => {
+      const previous = contentOverrides;
+      const optimistic = { ...previous };
+      delete optimistic[key];
+
+      if (isQaMode) {
+        setContentOverrides(optimistic);
+        setQaChangeCount((c) => c + 1);
+        setContentOverrideStatus(null);
+        return true;
+      }
+
       if (!editorSession || !isAdminSession(editorSession)) {
         return false;
       }
 
-      const previous = contentOverrides;
-      const optimistic = { ...previous };
-      delete optimistic[key];
       setContentOverrides(optimistic);
       saveCachedContentOverrides(optimistic);
       setIsSavingContentOverride(true);
@@ -2298,7 +2421,7 @@ export default function App() {
       });
       return false;
     },
-    [contentOverrides, editorSession, handleLockSession]
+    [contentOverrides, editorSession, handleLockSession, isQaMode]
   );
 
   const [remoteAppVersion, setRemoteAppVersion] = useState<VersionJsonPayload | null>(null);
@@ -2688,6 +2811,14 @@ export default function App() {
         } else {
           next[taskId] = config;
         }
+        if (isQaMode) {
+          setQaChangeCount((c) => c + 1);
+          setMaintenanceStatusMsg({
+            text: 'QA Mode: reminder updated in memory only — will be removed when QA Mode exits.',
+            isError: false,
+          });
+          return next;
+        }
         saveCachedMaintenanceReminders(next);
 
         if (effectiveSession && isAdminSession(effectiveSession)) {
@@ -2703,12 +2834,20 @@ export default function App() {
         return next;
       });
     },
-    [effectiveSession]
+    [effectiveSession, isQaMode]
   );
 
   const handleUpdateEquipmentContractors = useCallback(
     (nextContractors: EquipmentContractor[]) => {
       setEquipmentContractors(nextContractors);
+      if (isQaMode) {
+        setQaChangeCount((c) => c + 1);
+        setEquipmentStatusMsg({
+          text: 'QA Mode: contractors updated in memory only — will be removed when QA Mode exits.',
+          isError: false,
+        });
+        return;
+      }
       saveCachedEquipmentContractors(nextContractors);
 
       if (effectiveSession && isAdminSession(effectiveSession)) {
@@ -2722,12 +2861,20 @@ export default function App() {
         });
       }
     },
-    [effectiveSession]
+    [effectiveSession, isQaMode]
   );
 
   const handleUpdateCustomEquipment = useCallback(
     (nextItems: EquipmentRosterItem[]) => {
       setCustomEquipment(nextItems);
+      if (isQaMode) {
+        setQaChangeCount((c) => c + 1);
+        setEquipmentStatusMsg({
+          text: 'QA Mode: equipment roster updated in memory only — will be removed when QA Mode exits.',
+          isError: false,
+        });
+        return;
+      }
       saveCachedCustomEquipment(nextItems);
 
       if (effectiveSession && isAdminSession(effectiveSession)) {
@@ -2741,12 +2888,20 @@ export default function App() {
         });
       }
     },
-    [effectiveSession]
+    [effectiveSession, isQaMode]
   );
 
   const handleUpdateEquipmentReceipts = useCallback(
     (nextReceipts: EquipmentReceiptMap) => {
       setEquipmentReceipts(nextReceipts);
+      if (isQaMode) {
+        setQaChangeCount((c) => c + 1);
+        setEquipmentStatusMsg({
+          text: 'QA Mode: receipts updated in memory only — will be removed when QA Mode exits.',
+          isError: false,
+        });
+        return;
+      }
       const savedLocally = saveCachedEquipmentReceipts(nextReceipts);
       if (!savedLocally) {
         setEquipmentStatusMsg({
@@ -2767,7 +2922,17 @@ export default function App() {
         });
       }
     },
-    [effectiveSession]
+    [effectiveSession, isQaMode]
+  );
+
+  const handleReorderLinksChange = useCallback(
+    (nextLinks: ReorderLinkItem[]) => {
+      setReorderLinks(nextLinks);
+      if (isQaMode) {
+        setQaChangeCount((c) => c + 1);
+      }
+    },
+    [isQaMode]
   );
 
   const handleReportClick = useCallback(
@@ -2873,6 +3038,9 @@ export default function App() {
 
   const loadPortalData = useCallback(
     async (retryCount?: number) => {
+      if (isQaModeRef.current) {
+        return;
+      }
       const attempt = retryCount || 0;
       if (retryTimerRef.current !== null) {
         window.clearTimeout(retryTimerRef.current);
@@ -3081,6 +3249,106 @@ export default function App() {
     };
   }, [loadPortalData]);
 
+  const restoreProductionFromQaSnapshot = useCallback((snap: QaProductionSnapshot) => {
+    const restored = cloneSnapshotValue(snap);
+    setDoseCompletions(restored.doseCompletions);
+    setMaintenanceCompletions(restored.maintenanceCompletions);
+    setMaintenanceReminders(restored.maintenanceReminders);
+    setEquipmentHistory(restored.equipmentHistory);
+    setEquipmentContractors(restored.equipmentContractors);
+    setCustomEquipment(restored.customEquipment);
+    setEquipmentReceipts(restored.equipmentReceipts);
+    setHiddenLogRowKeys(restored.hiddenLogRowKeys);
+    setContentOverrides(restored.contentOverrides);
+    setReorderLinks(restored.reorderLinks);
+    setActiveDosingSession(restored.activeDosingSession);
+    setDosingAlertPrefs(restored.dosingAlertPrefs);
+    setDoseStatusMsg(null);
+    setMaintenanceStatusMsg(null);
+    setEquipmentStatusMsg(null);
+    setLogStatusMsg(null);
+    setContentOverrideStatus(null);
+    setIsMarkAllOpen(false);
+    setEditingContentTarget(null);
+  }, []);
+
+  const handleEnterQaMode = useCallback(() => {
+    if (isQaModeRef.current) return;
+    if (sandboxReport) {
+      handleExitSandbox();
+    }
+    qaProductionSnapshotRef.current = cloneSnapshotValue<QaProductionSnapshot>({
+      doseCompletions,
+      maintenanceCompletions,
+      maintenanceReminders,
+      equipmentHistory,
+      equipmentContractors,
+      customEquipment,
+      equipmentReceipts,
+      hiddenLogRowKeys,
+      contentOverrides,
+      reorderLinks,
+      activeDosingSession,
+      dosingAlertPrefs,
+    });
+    isQaModeRef.current = true;
+    setIsQaMode(true);
+    setQaChangeCount(0);
+    setQaExitNotice(null);
+    setDoseStatusMsg(null);
+    setMaintenanceStatusMsg(null);
+    setEquipmentStatusMsg(null);
+    setLogStatusMsg(null);
+    setContentOverrideStatus(null);
+  }, [
+    activeDosingSession,
+    contentOverrides,
+    customEquipment,
+    doseCompletions,
+    dosingAlertPrefs,
+    equipmentContractors,
+    equipmentHistory,
+    equipmentReceipts,
+    handleExitSandbox,
+    hiddenLogRowKeys,
+    maintenanceCompletions,
+    maintenanceReminders,
+    reorderLinks,
+    sandboxReport,
+  ]);
+
+  const handleResetQaData = useCallback(() => {
+    if (!isQaModeRef.current || !qaProductionSnapshotRef.current) return;
+    restoreProductionFromQaSnapshot(qaProductionSnapshotRef.current);
+    setQaChangeCount(0);
+    setQaResetSeq((s) => s + 1);
+  }, [restoreProductionFromQaSnapshot]);
+
+  const handleExitQaMode = useCallback(() => {
+    const discarded = qaChangeCount;
+    const snap = qaProductionSnapshotRef.current;
+    isQaModeRef.current = false;
+    setIsQaMode(false);
+    setQaChangeCount(0);
+    setEmulatedRole('off');
+    if (snap) {
+      restoreProductionFromQaSnapshot(snap);
+      qaProductionSnapshotRef.current = null;
+    }
+    setQaExitNotice(
+      discarded > 0
+        ? `QA Mode deactivated — ${discarded} QA ${discarded === 1 ? 'change' : 'changes'} discarded and production restored.`
+        : 'QA Mode deactivated — production restored.'
+    );
+    void loadPortalData(0);
+  }, [loadPortalData, qaChangeCount, restoreProductionFromQaSnapshot]);
+
+  useEffect(() => {
+    if (!qaExitNotice) return;
+    const timer = window.setTimeout(() => setQaExitNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [qaExitNotice]);
+
   const isSubmenuActive = SUBMENU_TABS.includes(currentTab);
   const printViewTitles: Record<TabName, string> = {
     report: 'Dosing Report',
@@ -3216,14 +3484,38 @@ export default function App() {
                     role="menuitem"
                     id="cw-avatar-refresh-btn"
                     className={`cw-avatar-menu-item${isLoading ? ' is-loading' : ''}`}
-                    disabled={isLoading}
+                    disabled={isLoading || isQaMode}
+                    title={isQaMode ? 'Exit QA Mode to refresh live production data' : undefined}
                     onClick={() => {
                       setUserMenuOpen(false);
                       loadPortalData(0);
                     }}
                   >
                     <RefreshCw size={15} className="cw-nav-refresh-icon" aria-hidden="true" />
-                    <span>{isLoading ? 'Refreshing...' : 'Refresh Data'}</span>
+                    <span>
+                      {isQaMode
+                        ? 'Refresh Disabled (QA Mode)'
+                        : isLoading
+                          ? 'Refreshing...'
+                          : 'Refresh Data'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="cw-qa-mode-toggle-btn"
+                    className={`cw-avatar-menu-item${isQaMode ? ' cw-avatar-menu-qa-active' : ' cw-avatar-menu-qa'}`}
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      if (isQaMode) {
+                        handleExitQaMode();
+                      } else {
+                        handleEnterQaMode();
+                      }
+                    }}
+                  >
+                    <FlaskConical size={15} aria-hidden="true" />
+                    <span>{isQaMode ? 'Exit QA Mode & Restore Prod' : 'Start QA Mode'}</span>
                   </button>
                   <button
                     type="button"
@@ -3253,24 +3545,26 @@ export default function App() {
                         <SlidersHorizontal size={15} aria-hidden="true" />
                         <span>Tools &amp; Simulator</span>
                       </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        id="cw-manage-version-btn"
-                        className="cw-avatar-menu-item cw-avatar-menu-version-item"
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          setIsVersionManagerUnlocked(false);
-                          setVersionNotice(null);
-                          setVersionAuthModalOpen(true);
-                        }}
-                      >
-                        <Tag size={15} aria-hidden="true" />
-                        <span>Manage Version</span>
-                        <span className="cw-avatar-menu-version-badge">
-                          v{effectiveAppVersion.version}
-                        </span>
-                      </button>
+                      {isRealAdmin && !isQaMode && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          id="cw-manage-version-btn"
+                          className="cw-avatar-menu-item cw-avatar-menu-version-item"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setIsVersionManagerUnlocked(false);
+                            setVersionNotice(null);
+                            setVersionAuthModalOpen(true);
+                          }}
+                        >
+                          <Tag size={15} aria-hidden="true" />
+                          <span>Manage Version</span>
+                          <span className="cw-avatar-menu-version-badge">
+                            v{effectiveAppVersion.version}
+                          </span>
+                        </button>
+                      )}
                     </>
                   )}
                   {isRealAdmin && (
@@ -3552,6 +3846,66 @@ export default function App() {
           {errorMsg}
         </div>
 
+        {isQaMode && (
+          <div
+            className={`cw-qa-banner${currentTab === 'report' ? ' cw-sandbox-report-strip-narrow' : ''}`}
+            role="status"
+          >
+            <div className="cw-qa-banner-body">
+              <div className="cw-qa-banner-top">
+                <span className="cw-qa-pill">
+                  <FlaskConical size={13} aria-hidden="true" />
+                  <span>QA MODE ACTIVE</span>
+                </span>
+                <span className="cw-qa-count-badge">
+                  {qaChangeCount} {qaChangeCount === 1 ? 'QA change' : 'QA changes'} in memory
+                </span>
+              </div>
+              <p className="cw-qa-banner-sub">
+                Add and update data freely across all pages. Nothing is saved to Google Sheets or
+                production storage — deactivating QA Mode removes all QA changes and restores
+                production.
+              </p>
+            </div>
+            <div className="cw-header-actions cw-qa-banner-actions">
+              <button
+                type="button"
+                className="cw-qa-reset-btn"
+                disabled={qaChangeCount === 0}
+                onClick={handleResetQaData}
+                title="Discard current QA edits and reset back to the production snapshot while staying in QA Mode"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                <span>Reset QA Data</span>
+              </button>
+              <button
+                type="button"
+                className="cw-qa-exit-btn"
+                onClick={handleExitQaMode}
+              >
+                Exit QA Mode &amp; Restore Production
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isQaMode && qaExitNotice && (
+          <div
+            className={`cw-qa-restored-toast${currentTab === 'report' ? ' cw-sandbox-report-strip-narrow' : ''}`}
+            role="status"
+          >
+            <span>{qaExitNotice}</span>
+            <button
+              type="button"
+              className="cw-qa-restored-dismiss"
+              onClick={() => setQaExitNotice(null)}
+              aria-label="Dismiss QA restore notice"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {activeEmulatedRole !== 'off' && (
           <div
             className={`cw-emulate-strip${currentTab === 'report' ? ' cw-sandbox-report-strip-narrow' : ''}`}
@@ -3657,6 +4011,9 @@ export default function App() {
             onOpenSandboxEmail={handleOpenSandboxEmail}
             flowHistoryPoints={effectiveLogPoints}
             hiddenLogRowKeys={effectiveHiddenLogRowKeys}
+            isQaMode={isQaMode}
+            qaResetSeq={qaResetSeq}
+            onQaMutation={() => setQaChangeCount((c) => c + 1)}
           />
         </section>
 
@@ -4217,6 +4574,7 @@ export default function App() {
                       }
                       editorName={effectiveSession?.editor}
                       isBusy={isSavingDose}
+                      isSandbox={isQaMode}
                       onEndSession={handleEndDosingSession}
                       onUpdateSession={handleUpdateDosingSession}
                       onUpdateAlertPrefs={handleUpdateDosingAlertPrefs}
@@ -4978,8 +5336,9 @@ export default function App() {
           <QuickReorderSection
             links={sandboxReport ? sandboxReorderLinks : reorderLinks}
             isActive={activeView === 'reorder'}
-            isSandbox={Boolean(sandboxReport)}
-            onLinksChange={sandboxReport ? setSandboxReorderLinks : setReorderLinks}
+            isSandbox={Boolean(sandboxReport) || isQaMode}
+            sandboxModeLabel={isQaMode ? 'QA Mode' : 'Sandbox mode'}
+            onLinksChange={sandboxReport ? setSandboxReorderLinks : handleReorderLinksChange}
             editorSession={effectiveSession}
             onUnlockSession={handleUnlockSession}
             onLockSession={handleLockSession}

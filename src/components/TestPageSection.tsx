@@ -32,6 +32,9 @@ interface TestPageSectionProps {
   }) => void;
   flowHistoryPoints?: ReadonlyArray<FlowHistorySample> | null;
   hiddenLogRowKeys?: ReadonlyArray<string> | null;
+  isQaMode?: boolean;
+  qaResetSeq?: number;
+  onQaMutation?: () => void;
 }
 
 const LEGACY_LOCAL_CARDS_KEY = 'clearwater_test_cards_v1';
@@ -264,6 +267,9 @@ export function TestPageSection({
   onOpenSandboxEmail,
   flowHistoryPoints,
   hiddenLogRowKeys,
+  isQaMode = false,
+  qaResetSeq = 0,
+  onQaMutation,
 }: TestPageSectionProps) {
   const unlocked = isAdminSession(editorSession);
   const isSignedInNonAdmin = Boolean(editorSession && !unlocked);
@@ -285,6 +291,8 @@ export function TestPageSection({
 
   // Test cards state + Edit mode (Edit Projects pattern)
   const [cards, setCards] = useState<TestCardItem[]>(() => loadCachedCards());
+  const qaCardsSnapshotRef = useRef<TestCardItem[] | null>(null);
+  const wasQaModeRef = useRef<boolean>(false);
   const [isEditingCards, setIsEditingCards] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -314,8 +322,31 @@ export function TestPageSection({
     setTestMode(initialTestMode);
   }, [initialTestMode]);
 
+  // Snapshot test cards when entering QA Mode and restore production cards on reset/exit
+  useEffect(() => {
+    if (isQaMode && !wasQaModeRef.current) {
+      qaCardsSnapshotRef.current = cards.map((c) => ({ ...c }));
+    } else if (!isQaMode && wasQaModeRef.current && qaCardsSnapshotRef.current) {
+      setCards(qaCardsSnapshotRef.current.map((c) => ({ ...c })));
+      qaCardsSnapshotRef.current = null;
+      setEditStatusMsg(null);
+    }
+    wasQaModeRef.current = isQaMode;
+  }, [isQaMode, cards]);
+
+  useEffect(() => {
+    if (isQaMode && qaResetSeq > 0 && qaCardsSnapshotRef.current) {
+      setCards(qaCardsSnapshotRef.current.map((c) => ({ ...c })));
+      setEditStatusMsg({
+        text: 'QA Mode reset: restored production test cards.',
+        isError: false,
+      });
+    }
+  }, [isQaMode, qaResetSeq]);
+
   // Optionally sync cards from GAS if getTestCards is deployed
   useEffect(() => {
+    if (isQaMode) return;
     let active = true;
     listTestCardsAction().then((res) => {
       if (active && res.ok && res.cards.length > 0) {
@@ -326,7 +357,7 @@ export function TestPageSection({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isQaMode]);
 
   const resetForm = useCallback(() => {
     setEditingCardId(null);
@@ -393,6 +424,16 @@ export function TestPageSection({
       nextCards: TestCardItem[],
       successLabel: string
     ): Promise<{ ok: true; cards: TestCardItem[] } | { ok: false }> => {
+      if (isQaMode) {
+        setCards(nextCards);
+        onQaMutation?.();
+        setEditStatusMsg({
+          text: `${successLabel} (QA Mode: in memory only — will be removed when QA Mode exits).`,
+          isError: false,
+        });
+        return { ok: true, cards: nextCards };
+      }
+
       if (!isAdminSession(editorSession) || !editorSession) {
         lockTestPage('Admin access (Dave or Tim) is required to modify test cards.');
         return { ok: false };
@@ -430,7 +471,7 @@ export function TestPageSection({
       setEditStatusMsg({ text: successLabel, isError: false });
       return { ok: true, cards: res.cards };
     },
-    [editorSession, exitEditMode, lockTestPage]
+    [editorSession, exitEditMode, isQaMode, lockTestPage, onQaMutation]
   );
 
   const toggleEditCards = useCallback(() => {
@@ -606,6 +647,15 @@ export function TestPageSection({
       }
 
       const fnLabel = formatTestFnLabel(fnName);
+      if (isQaMode) {
+        setOutputTitle(`${fnLabel} simulated (QA Mode)`);
+        setRunStatus('ok');
+        setOutputLog(
+          `QA Mode is active: "${fnLabel}" was not executed against the live Apps Script backend or Google Sheet. Exit QA Mode to run live server diagnostics.`
+        );
+        return;
+      }
+
       setIsRunning(true);
       setOutputTitle(`Running ${fnLabel}...`);
       setRunStatus('running');
