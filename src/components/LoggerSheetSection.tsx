@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Eye, EyeOff, ShoppingCart } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Eye, EyeOff, FileText } from 'lucide-react';
 import type { DoseCompletionRecord } from '../services/reorderApi';
 import {
   analyzeDoseEffectiveness,
@@ -8,7 +8,6 @@ import {
   type DoseEffectivenessEntry,
   type UsageWindow,
 } from '../utils/dosingAnalytics';
-import { toSafeHttpUrl } from '../utils/sanitize';
 import { isSkippedText, stripSkippedPrefix } from '../utils/skippedStatus';
 import { formatPoolTimeOnly, formatPoolTimestamp, parseTimestampMs } from '../utils/time';
 import type { ChartPoint } from './ChartsSection';
@@ -22,14 +21,16 @@ export function getLogRowKey(point: Pick<ChartPoint, 'ts' | 'label'>): string {
 
 interface LoggerSheetSectionProps {
   points: ChartPoint[];
-  sheetUrl: string | null;
+  sheetUrl?: string | null;
   completions?: DoseCompletionRecord[];
   hiddenRowKeys?: string[];
   isAdmin?: boolean;
   isBusy?: boolean;
   statusMessage?: { text: string; isError: boolean } | null;
+  requestedSubView?: { view: 'readings' | 'dosing'; seq: number } | null;
+  onSubViewChange?: (view: 'readings' | 'dosing') => void;
   onToggleHideRow?: (row: ChartPoint, hide: boolean) => Promise<boolean>;
-  onNavigateToReorder?: () => void;
+  onOpenPastReport?: (row: ChartPoint) => void;
 }
 
 const MATCH_TOLERANCE_MS = 5 * 60 * 1000;
@@ -64,23 +65,34 @@ function formatShiftSummary(entry: DoseEffectivenessEntry): string {
 
 export function LoggerSheetSection({
   points,
-  sheetUrl,
   completions = [],
   hiddenRowKeys = [],
   isAdmin = false,
   isBusy = false,
   statusMessage = null,
+  requestedSubView = null,
+  onSubViewChange,
   onToggleHideRow,
-  onNavigateToReorder,
+  onOpenPastReport,
 }: LoggerSheetSectionProps) {
   const [activeSubView, setActiveSubView] = useState<'readings' | 'dosing'>('readings');
   const [usageWindow, setUsageWindow] = useState<UsageWindow>('30d');
   const [showHiddenRows, setShowHiddenRows] = useState(false);
   const [busyRowKey, setBusyRowKey] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (requestedSubView) {
+      setActiveSubView(requestedSubView.view);
+    }
+  }, [requestedSubView]);
+
+  const handleSelectSubView = (view: 'readings' | 'dosing') => {
+    setActiveSubView(view);
+    onSubViewChange?.(view);
+  };
+
   const hiddenSet = useMemo(() => new Set(hiddenRowKeys), [hiddenRowKeys]);
   const newestFirst = useMemo(() => [...points].sort((a, b) => b.ts - a.ts), [points]);
-  const safeSheetUrl = toSafeHttpUrl(sheetUrl ?? undefined);
 
   const isRowHidden = (row: ChartPoint): boolean =>
     Boolean(row.hidden) || hiddenSet.has(getLogRowKey(row));
@@ -215,19 +227,6 @@ export function LoggerSheetSection({
               )}
             </button>
           )}
-          {!isAdmin && activeSubView === 'readings' && (
-            <span className="readonly-pill">Read-Only Log</span>
-          )}
-          {safeSheetUrl && (
-            <a
-              href={safeSheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="cw-sheet-open-btn"
-            >
-              Open Full Sheet &#8599;
-            </a>
-          )}
         </div>
       </div>
 
@@ -237,7 +236,7 @@ export function LoggerSheetSection({
           role="tab"
           aria-selected={activeSubView === 'readings'}
           className={`cw-log-subtab-btn${activeSubView === 'readings' ? ' active' : ''}`}
-          onClick={() => setActiveSubView('readings')}
+          onClick={() => handleSelectSubView('readings')}
         >
           WaterGuru Readings ({activeCount})
         </button>
@@ -246,7 +245,7 @@ export function LoggerSheetSection({
           role="tab"
           aria-selected={activeSubView === 'dosing'}
           className={`cw-log-subtab-btn${activeSubView === 'dosing' ? ' active' : ''}`}
-          onClick={() => setActiveSubView('dosing')}
+          onClick={() => handleSelectSubView('dosing')}
         >
           Dosing History &amp; Analytics ({completions.length})
         </button>
@@ -293,6 +292,7 @@ export function LoggerSheetSection({
                     <th>LSI</th>
                     <th>Flow</th>
                     <th>Status</th>
+                    {onOpenPastReport && <th className="cw-log-report-col">Report</th>}
                     {isAdmin && <th className="cw-log-admin-col">Chart / Log</th>}
                   </tr>
                 </thead>
@@ -303,9 +303,10 @@ export function LoggerSheetSection({
                     const doseBadge = getDoseBadgeForRow(row);
                     const rowBusy = isBusy && busyRowKey === rowKey;
                     const prevChronoRow = displayedRows[idx + 1] ?? null;
-                    const postDoseEval = row.suspicious
-                      ? evaluatePostDoseReading(row, prevChronoRow, completions)
-                      : null;
+                    const postDoseEval =
+                      completions.length > 0
+                        ? evaluatePostDoseReading(row, prevChronoRow, completions)
+                        : null;
 
                     return (
                       <tr
@@ -348,7 +349,19 @@ export function LoggerSheetSection({
                                 Hidden
                               </span>
                             )}
-                            {row.suspicious ? (
+                            {postDoseEval && postDoseEval.status === 'pre_mix_unblended' ? (
+                              <>
+                                <span
+                                  className="badge badge-premix"
+                                  title={postDoseEval.summary}
+                                >
+                                  Pre-Mix / Unblended
+                                </span>
+                                {row.lowFlow && (
+                                  <span className="badge badge-warn">Low Flow</span>
+                                )}
+                              </>
+                            ) : row.suspicious ? (
                               postDoseEval && postDoseEval.status === 'expected_post_dose' ? (
                                 <span
                                   className="badge badge-post-dose"
@@ -389,6 +402,19 @@ export function LoggerSheetSection({
                             )}
                           </span>
                         </td>
+                        {onOpenPastReport && (
+                          <td className="nowrap cw-log-report-col">
+                            <button
+                              type="button"
+                              className="cw-log-view-report-btn"
+                              onClick={() => onOpenPastReport(row)}
+                              title={`View dosing report for ${formatPoolTimestamp(row.ts, row.label)}`}
+                            >
+                              <FileText size={12} aria-hidden="true" />
+                              <span>View Report</span>
+                            </button>
+                          </td>
+                        )}
                         {isAdmin && (
                           <td className="nowrap cw-log-admin-col">
                             <button
@@ -457,16 +483,6 @@ export function LoggerSheetSection({
                     </button>
                   ))}
                 </div>
-                {onNavigateToReorder && (
-                  <button
-                    type="button"
-                    className="cw-sheet-open-btn cw-analytics-reorder-btn"
-                    onClick={onNavigateToReorder}
-                  >
-                    <ShoppingCart size={13} aria-hidden="true" />
-                    Reorder Consumables
-                  </button>
-                )}
               </div>
             </div>
 

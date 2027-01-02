@@ -28,16 +28,32 @@ export function MixingWindowBanner({
 }: MixingWindowBannerProps) {
   if (evaluation && evaluation.status !== 'none') {
     const toneClass =
-      evaluation.status === 'expected_post_dose'
-        ? ' cw-mixing-banner-expected'
-        : evaluation.status === 'opposite_direction'
-          ? ' cw-mixing-banner-alert'
-          : '';
+      evaluation.status === 'pre_mix_unblended'
+        ? ' cw-mixing-banner-premix'
+        : evaluation.status === 'expected_post_dose'
+          ? ' cw-mixing-banner-expected'
+          : evaluation.status === 'opposite_direction'
+            ? ' cw-mixing-banner-alert'
+            : '';
 
     return (
       <div className={`cw-mixing-banner${toneClass}`} role="status">
         <div className="cw-mixing-banner-icon" aria-hidden="true">
-          {evaluation.status === 'expected_post_dose' ? (
+          {evaluation.status === 'pre_mix_unblended' ? (
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <polyline points="12 8 12 12 14.5 13.5" />
+            </svg>
+          ) : evaluation.status === 'expected_post_dose' ? (
             <svg
               width="16"
               height="16"
@@ -83,6 +99,9 @@ export function MixingWindowBanner({
           )}
         </div>
         <div className="cw-mixing-banner-body">
+          {evaluation.status === 'pre_mix_unblended' && (
+            <span className="cw-premix-tag">PRE-MIX / UNBLENDED</span>
+          )}{' '}
           <strong>{evaluation.headline}:</strong> {evaluation.summary}
         </div>
       </div>

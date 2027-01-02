@@ -22,7 +22,7 @@ export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
     system: 'Smart Water Monitor',
     brandModel: 'WaterGuru SENSE S2',
     activeBadge: true,
-    serialSpecs: 'Replacement unit installed Dec 2026 \u00b7 Skimmer-mounted',
+    serialSpecs: 'Replacement unit installed Dec 2026 \u00b7 Skimmer-mounted \u00b7 Daily test at 10:30 AM (mid-Clean cycle)',
     defaultPart: 'WaterGuru C5+ Cassette + 4\u00d7 C alkaline batteries',
     replacementPartsBold: 'WaterGuru C5+ Cassettes',
     replacementPartsRest: ' (3-Pack) + 4\u00d7 C alkaline batteries',
@@ -41,7 +41,7 @@ export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
     id: 'ozone-uv-aop',
     system: 'Ozone + UV AOP',
     brandModel: 'Jandy JAOPX200',
-    serialSpecs: 'SN: BTWN09010230260007 \u00b7 215 mg/hr ozone',
+    serialSpecs: 'SN: BTWN09010230260007 \u00b7 215 mg/hr ozone \u00b7 Low-TDS (no salt; 50 ppm borates)',
     defaultPart: '2\u00d7 Jandy Kit R0991800 UV-C lamps + 1-way ozone check valve',
     replacementPartsBold: '2\u00d7 Jandy Kit R0991800',
     replacementPartsRest: ' UV-C lamps + 1-way ozone check valve',
@@ -58,7 +58,7 @@ export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
     id: 'variable-speed-pump',
     system: 'Variable-Speed Pump',
     brandModel: 'Hayward SP3220Z1ECM3',
-    serialSpecs: '2.70 THP Century M48AB29A04 ECM motor',
+    serialSpecs: '2.70 THP Century M48AB29A04 ECM \u00b7 24/7 low-speed laminar spillover \u00b7 10:00 AM 1-hr Clean Mode + 30-min evening dosing mix',
     defaultPart: 'Hayward TriStar wet-end shaft seal & housing O-ring kit',
     replacementPartsRest: 'Hayward TriStar wet-end shaft seal & housing O-ring kit',
   },
@@ -364,7 +364,7 @@ export function EquipmentRosterSection({
             </div>
           )}
 
-          {formOpen && (
+          {formOpen && isUnlocked && (
             <div ref={formCardRef} className="cw-equip-form-card">
               <div className="cw-equip-form-header">
                 <h2>{editingId ? 'Edit Replacement Record' : 'Log Equipment / Part Replacement'}</h2>

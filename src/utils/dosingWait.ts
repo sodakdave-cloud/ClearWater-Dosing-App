@@ -151,13 +151,13 @@ export function getDosingWaitGuidance(
   }
 
   // Standard 30-minute high-speed circulation separation between distinct chemicals
+  // Standard "Wait 30 min" cards display only the title + info icon (other wait cards keep their own text).
   if (prevKind === 'soda_ash' && nextKind === 'chlorine') {
     return {
       duration: 'Wait 30 min',
       waitMinutes: 30,
       title: 'Wait 30 min',
-      detail:
-        'Run pump on high so pH circulates and stabilizes before adding Liquid Chlorine; rinse bucket thoroughly.',
+      detail: '',
       whyItMatters:
         'Why this matters: Letting Soda Ash disperse and stabilize pH first prevents localized high-pH zones that weaken liquid chlorine and can trigger temporary water clouding.',
       severity: 'standard',
@@ -169,8 +169,7 @@ export function getDosingWaitGuidance(
       duration: 'Wait 30 min',
       waitMinutes: 30,
       title: 'Wait 30 min',
-      detail:
-        'Run pump on high so Soda Ash circulates completely before raising Carbonate Alkalinity; rinse bucket thoroughly.',
+      detail: '',
       whyItMatters:
         'Why this matters: Spacing Soda Ash and Baking Soda apart prevents localized carbonate oversaturation that can cause temporary clouding or calcium scale along return walls.',
       severity: 'standard',
@@ -182,8 +181,7 @@ export function getDosingWaitGuidance(
       duration: 'Wait 30 min',
       waitMinutes: 30,
       title: 'Wait 30 min',
-      detail:
-        'Run pump on high so Muriatic Acid disperses completely before adding the next chemical; rinse bucket thoroughly.',
+      detail: '',
       whyItMatters:
         'Why this matters: Waiting 30 minutes on high speed ensures acidic plumes fully dilute through the 13,440-gallon volume so the next chemical does not react in a concentrated pocket or lose effectiveness.',
       severity: 'standard',
@@ -195,8 +193,7 @@ export function getDosingWaitGuidance(
       duration: 'Wait 30 min',
       waitMinutes: 30,
       title: 'Wait 30 min',
-      detail:
-        'Run pump on high so Liquid Chlorine disperses completely before adding the next chemical; rinse bucket thoroughly.',
+      detail: '',
       whyItMatters:
         'Why this matters: Allowing Liquid Chlorine to disperse fully at high speed prevents unwanted chemical interactions in concentrated zones and protects plaster and equipment.',
       severity: 'standard',
@@ -208,8 +205,7 @@ export function getDosingWaitGuidance(
       duration: 'Wait 30 min',
       waitMinutes: 30,
       title: 'Wait 30 min',
-      detail:
-        'Run pump on high so Calcium Chloride disperses completely before adding the next chemical; rinse bucket thoroughly.',
+      detail: '',
       whyItMatters:
         'Why this matters: Giving pre-dissolved Calcium Chloride 30 minutes of high-speed mixing ensures even distribution before introducing stabilizer or borates so water stays crystal clear.',
       severity: 'standard',
@@ -221,8 +217,7 @@ export function getDosingWaitGuidance(
       duration: 'Wait 30 min',
       waitMinutes: 30,
       title: 'Wait 30 min',
-      detail:
-        'Run pump on high so Liquid Stabilizer circulates completely before adding the next chemical; rinse bucket thoroughly.',
+      detail: '',
       whyItMatters:
         'Why this matters: Full circulation lets Liquid Stabilizer blend thoroughly through the filter and pool volume before adding the next chemical, preventing clumping or localized buildup.',
       severity: 'standard',
@@ -233,8 +228,7 @@ export function getDosingWaitGuidance(
     duration: 'Wait 30 min',
     waitMinutes: 30,
     title: 'Wait 30 min',
-    detail:
-      'Run pump on high between separate chemical additions and rinse the 5-gallon bucket thoroughly.',
+    detail: '',
     whyItMatters:
       'Why this matters: Waiting 30 minutes of high-speed circulation ensures each pre-dissolved chemical fully disperses before the next addition so concentrated plumes never react with one another.',
     severity: 'standard',

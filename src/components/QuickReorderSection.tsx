@@ -571,46 +571,50 @@ export function QuickReorderSection({
                       {safeUrl && <span className="cw-reorder-print-url">{safeUrl}</span>}
                     </div>
                     <div className="cw-reorder-actions">
-                      <button
-                        type="button"
-                        className="cw-refresh-btn cw-edit-only"
-                        aria-label={`Move ${item.label} up`}
-                        disabled={globalIndex === 0}
-                        onClick={() => {
-                          if (globalIndex > 0) {
-                            reorderItems(item.id, items[globalIndex - 1].id, false);
-                          }
-                        }}
-                      >
-                        &uarr;
-                      </button>
-                      <button
-                        type="button"
-                        className="cw-refresh-btn cw-edit-only"
-                        aria-label={`Move ${item.label} down`}
-                        disabled={globalIndex === items.length - 1}
-                        onClick={() => {
-                          if (globalIndex < items.length - 1) {
-                            reorderItems(item.id, items[globalIndex + 1].id, true);
-                          }
-                        }}
-                      >
-                        &darr;
-                      </button>
-                      <button
-                        type="button"
-                        className="cw-refresh-btn cw-edit-only"
-                        onClick={() => startEdit(item)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="cw-btn-danger cw-edit-only"
-                        onClick={() => handleDelete(item)}
-                      >
-                        Delete
-                      </button>
+                      {hasAdminAccess && isEditing && (
+                        <>
+                          <button
+                            type="button"
+                            className="cw-refresh-btn cw-edit-only"
+                            aria-label={`Move ${item.label} up`}
+                            disabled={globalIndex === 0}
+                            onClick={() => {
+                              if (globalIndex > 0) {
+                                reorderItems(item.id, items[globalIndex - 1].id, false);
+                              }
+                            }}
+                          >
+                            &uarr;
+                          </button>
+                          <button
+                            type="button"
+                            className="cw-refresh-btn cw-edit-only"
+                            aria-label={`Move ${item.label} down`}
+                            disabled={globalIndex === items.length - 1}
+                            onClick={() => {
+                              if (globalIndex < items.length - 1) {
+                                reorderItems(item.id, items[globalIndex + 1].id, true);
+                              }
+                            }}
+                          >
+                            &darr;
+                          </button>
+                          <button
+                            type="button"
+                            className="cw-refresh-btn cw-edit-only"
+                            onClick={() => startEdit(item)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="cw-btn-danger cw-edit-only"
+                            onClick={() => handleDelete(item)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
                       {safeUrl && (
                         <a
                           className="cw-btn-primary"

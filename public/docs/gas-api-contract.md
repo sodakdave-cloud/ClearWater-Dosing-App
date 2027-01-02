@@ -939,3 +939,8 @@ function handleSendSandboxReportEmail_(params) {
   };
 }
 ```
+
+## 5. Daily Report Email Template Notes (`Code.gs`)
+
+- **Omit `Retest WaterGuru (If Needed)` Card:** Remove the final `Retest WaterGuru (If Needed)` footer/action card from the daily report email HTML builder in `Code.gs` (and deploy a new Web App version). The web portal (`src/utils/sanitize.ts`) and Sandbox email template (`handleSendSandboxReportEmail_` / `SandboxEmailModal.tsx`) already omit this card.
+- **Pre-Mix / Unblended Window:** Daily tests run at **10:30 AM PT** mid-Clean cycle (`10:00 AM` 1-hr high-speed Clean Mode); standard dosing runs **5:00 PM – 10:00 PM PT** (+ 30 min high-speed Clean Mode). Any reading logged after an evening dose and before the next day's 10:30 AM post-Clean test is flagged `Pre-Mix / Unblended`.

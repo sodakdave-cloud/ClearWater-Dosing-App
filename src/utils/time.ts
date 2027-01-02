@@ -80,7 +80,7 @@ function normalizePacificTz(raw: string): string {
   return cleaned || 'PT';
 }
 
-function getPacificWallClockParts(date: Date): {
+export function getPacificWallClockParts(date: Date): {
   year: number;
   month: number;
   day: number;
@@ -102,6 +102,30 @@ function getPacificWallClockParts(date: Date): {
     minute: num('minute'),
     second: num('second'),
   };
+}
+
+/**
+ * Returns the UTC epoch ms for a specific Pacific wall-clock time (e.g. 10:30 AM)
+ * on the calendar day immediately following `fromMs` in America/Los_Angeles.
+ * Safely handles month/year rollovers and PST/PDT daylight-saving transitions.
+ */
+export function getNextDayPacificTimeMs(
+  fromMs: number,
+  hour: number,
+  minute: number
+): number | null {
+  const date = toValidDate(fromMs);
+  if (!date) return null;
+  const p = getPacificWallClockParts(date);
+  const nextCal = new Date(Date.UTC(p.year, p.month - 1, p.day + 1, 12, 0, 0));
+  const nextYear = nextCal.getUTCFullYear();
+  const nextMonth = nextCal.getUTCMonth() + 1;
+  const nextDay = nextCal.getUTCDate();
+  const localStr = `${nextYear}-${pad2(nextMonth)}-${pad2(nextDay)}T${pad2(hour)}:${pad2(minute)}:00`;
+  const iso = pacificDateTimeLocalToISO(localStr);
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**

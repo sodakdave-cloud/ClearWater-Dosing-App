@@ -218,7 +218,10 @@ function formatDryOunces(oz: number): string {
   return `${lb} lb (${roundedOz.toFixed(1)} oz / ${g} g)`;
 }
 
-export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedReportResult {
+export function simulateWaterGuruReport(
+  inputs: WaterGuruSimInputs,
+  overrideTimestampMs?: number
+): SimulatedReportResult {
   const fc = Math.max(0, parseFinite(inputs.fc, 2.8));
   const ph = Math.min(10, Math.max(5.5, parseFinite(inputs.ph, 7.6)));
   const ta = Math.max(0, parseFinite(inputs.ta, 96));
@@ -285,11 +288,15 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
   // 1. Free Chlorine
   let fcStatus: MetricStatus = 'ok';
   let fcStatusLabel = 'In Target';
-  let fcNote = `Ideal ${fcMin.toFixed(1)}–${fcMax.toFixed(1)} ppm (${activeSeason})`;
+  let fcNote = isSummer
+    ? `Ideal ${fcMin.toFixed(1)}–${fcMax.toFixed(1)} ppm (${activeSeason})`
+    : `Winter target 1.0–3.0 ppm (top off at 1.0–1.2 ppm)`;
   if (fc < fcMin) {
     fcStatus = 'low';
     fcStatusLabel = 'Low';
-    fcNote = `Below ${fcMin.toFixed(1)} ppm ${activeSeason} floor`;
+    fcNote = isSummer
+      ? `Below ${fcMin.toFixed(1)} ppm ${activeSeason} floor`
+      : `Dipped to/below 1.2 ppm winter top-off threshold (target 1.0–3.0 ppm)`;
   } else if (fc > fcMax) {
     fcStatus = 'high';
     fcStatusLabel = 'High';
@@ -299,7 +306,7 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
     key: 'fc',
     label: 'Free Chlorine (FC)',
     valueDisplay: `${fc.toFixed(1)} ppm`,
-    targetDisplay: `${fcMin.toFixed(1)}–${fcMax.toFixed(1)} ppm`,
+    targetDisplay: isSummer ? `${fcMin.toFixed(1)}–${fcMax.toFixed(1)} ppm` : '1.0–3.0 ppm (top off ≤1.2)',
     status: fcStatus,
     statusLabel: fcStatusLabel,
     note: fcNote,
@@ -457,8 +464,8 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
     status: lowFlowDetected ? 'low' : 'ok',
     statusLabel: lowFlowDetected ? 'Low Flow' : activeSeason,
     note: lowFlowDetected
-      ? 'Flow ≤ 2 — verify Clean Mode schedule and skimmer basket'
-      : `TDS ${tds.toFixed(0)} ppm · Normal skimmer circulation`,
+      ? 'Flow ≤ 2 — verify 10:00 AM Clean Mode / 10:30 AM test alignment and skimmer basket'
+      : `TDS ${tds.toFixed(0)} ppm (no salt added) · Normal 10:30 AM mid-Clean flow`,
   });
 
   // --- Build Ordered Dosing Steps (13,440 gal) ---
@@ -512,8 +519,8 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
       amount: formatFluidOunces(bleachOz),
       reason: `${fc.toFixed(1)} -> ${fcTargetTopOff.toFixed(1)} ppm · ${activeSeason} target`,
       instructions: addedAcid
-        ? 'Wait at least 30 minutes after Muriatic Acid addition with full pump circulation, then pre-dilute liquid chlorine separately in a 5-gallon bucket of pool water first and pour slowly in front of active wall return jets with the pump running on high (best applied after sunset to minimize UV loss). Thoroughly rinse the bucket afterward.'
-        : 'Pre-dilute liquid chlorine separately in a 5-gallon bucket of pool water first, then pour slowly in front of active wall return jets with the pump running on high (best applied after sunset to minimize UV loss). Thoroughly rinse the bucket afterward.',
+        ? 'Wait at least 30 minutes after Muriatic Acid addition with high-speed Clean Mode running, then pre-dilute liquid chlorine separately in a 5-gallon bucket of pool water first and pour slowly in front of active wall return jets during the 5:00–10:00 PM dosing window (keep Clean Mode running 30 min after final addition). Thoroughly rinse the bucket afterward.'
+        : 'Pre-dilute liquid chlorine separately in a 5-gallon bucket of pool water first, then pour slowly in front of active wall return jets during the 5:00–10:00 PM dosing window with high-speed Clean Mode running (keep Clean Mode on for 30 min after adding). Thoroughly rinse the bucket afterward.',
     });
   }
 
@@ -592,7 +599,11 @@ export function simulateWaterGuruReport(inputs: WaterGuruSimInputs): SimulatedRe
   }
 
   return {
-    generatedAtLabel: formatPoolTimestamp(new Date()),
+    generatedAtLabel: formatPoolTimestamp(
+      typeof overrideTimestampMs === 'number' && Number.isFinite(overrideTimestampMs)
+        ? overrideTimestampMs
+        : new Date()
+    ),
     overallStatus,
     overallHeadline,
     overallSummary,
@@ -658,7 +669,10 @@ interface SandboxMountedWaitTimerSlot {
 export function SimulatedReportPreview({
   report,
   poolName = 'Backyard Pool',
+  modeBadge = 'sandbox',
+  readingTimestampMs,
   enableSandboxCompletion = false,
+  showReadOnlyCompletions = false,
   isUnlocked = true,
   editorName = 'Sandbox User',
   showAllCardDetails,
@@ -674,7 +688,10 @@ export function SimulatedReportPreview({
 }: {
   report: SimulatedReportResult;
   poolName?: string;
+  modeBadge?: 'sandbox' | 'historical' | 'none';
+  readingTimestampMs?: number | null;
   enableSandboxCompletion?: boolean;
+  showReadOnlyCompletions?: boolean;
   isUnlocked?: boolean;
   editorName?: string;
   showAllCardDetails?: boolean;
@@ -725,18 +742,24 @@ export function SimulatedReportPreview({
   const [waitTimerSlots, setWaitTimerSlots] = useState<SandboxMountedWaitTimerSlot[]>([]);
 
   const processedHtml = useMemo(() => {
-    const rawHtml = buildSimulatedProductionReportHtml(report, poolName);
+    const rawHtml = buildSimulatedProductionReportHtml(report, poolName, {
+      modeBadge,
+      timestampMs: readingTimestampMs ?? null,
+    });
     const tagged = tagInactiveCardBars(
       stripChemistryRangesSection(sanitizeReportHtml(rawHtml)),
       {
         latestTempF: report.parsedValues.tempF,
         consecutiveSummerDays: report.activeSeason === 'Summer' ? 4 : 0,
+        latestFlow: report.parsedValues.flow,
+        readingTimestampMs: readingTimestampMs ?? null,
+        lowFlow: report.lowFlowDetected,
         contentOverrides,
       }
     );
-    // Prefix slot IDs so sandbox portals never collide with hidden live-report DOM IDs
+    // Prefix slot IDs so sandbox/historical portals never collide with hidden live-report DOM IDs
     return tagged.replace(/\bid="cw-/g, 'id="cw-sb-');
-  }, [report, poolName, contentOverrides]);
+  }, [report, poolName, modeBadge, readingTimestampMs, contentOverrides]);
 
   const markup = useMemo(() => ({ __html: processedHtml }), [processedHtml]);
 
@@ -816,6 +839,15 @@ export function SimulatedReportPreview({
         return;
       }
 
+      const prepStartBtn = target?.closest<HTMLButtonElement>('.cw-prep-start-btn');
+      if (prepStartBtn) {
+        const card = prepStartBtn.closest('.cw-dosing-prep-card');
+        if (!card) return;
+        const isOpen = card.classList.toggle('cw-prep-detail-open');
+        prepStartBtn.setAttribute('aria-expanded', String(isOpen));
+        return;
+      }
+
       const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
       if (instrBtn) {
         const card = instrBtn.closest('.cw-dosing-card');
@@ -828,7 +860,7 @@ export function SimulatedReportPreview({
       const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
       if (!btn) return;
       const card = btn.closest(
-        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+        '.cw-chem-card, .cw-safeguard-card, .cw-pump-speed-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
       );
       if (!card) return;
       const isOpen = card.classList.toggle('cw-info-open');
@@ -932,7 +964,10 @@ export function SimulatedReportPreview({
               isOpen={sandboxMarkAllOpen}
               isBusy={false}
               isGuestDisabled={!isUnlocked}
-              onToggleOpen={() => setSandboxMarkAllOpen((prev) => !prev)}
+              onToggleOpen={() => {
+                if (!isUnlocked) return;
+                setSandboxMarkAllOpen((prev) => !prev);
+              }}
             />,
             markAllSlot
           )
@@ -980,6 +1015,26 @@ export function SimulatedReportPreview({
             slot.slotEl
           )
         )}
+      {!enableSandboxCompletion &&
+        showReadOnlyCompletions &&
+        stepSlots.map((slot) => {
+          const comp = sandboxCompletions[slot.stepNumber];
+          if (!comp) return null;
+          const isSkipped = isSkippedText(comp.comment);
+          return createPortal(
+            <span
+              key={`hist-${report.generatedAtLabel}-step-${slot.stepNumber}`}
+              className={`cw-dose-completed-badge${isSkipped ? ' is-skipped' : ''}`}
+            >
+              <span>
+                {isSkipped ? 'Skipped' : 'Completed'} &middot;{' '}
+                {formatPoolTimestamp(comp.completedAtISO, comp.completedAtISO)}
+                {comp.completedBy ? ` · by ${comp.completedBy}` : ''}
+              </span>
+            </span>,
+            slot.slotEl
+          );
+        })}
       {legendToggleSlot
         ? createPortal(
             <button

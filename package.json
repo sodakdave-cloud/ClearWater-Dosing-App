@@ -1,14 +1,15 @@
 {
   "name": "clearwater-dosing-portal",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

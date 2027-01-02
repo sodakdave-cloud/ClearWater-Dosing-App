@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
+  AlarmClock,
   AlertTriangle,
   Ban,
   Bell,
   BellOff,
+  CalendarDays,
   Check,
   CheckCircle2,
   Clock,
@@ -18,13 +20,16 @@ import { formatSkippedText, isSkippedText, stripSkippedPrefix } from '../utils/s
 import {
   addDaysToYmd,
   evaluateAllMaintenanceReminders,
+  formatShortYmd,
   getPacificYMD,
   type MaintenanceReminderConfig,
   type MaintenanceReminderMap,
 } from '../utils/maintenanceReminders';
+import { toSafeHttpUrl } from '../utils/sanitize';
 import {
   formatPoolTimestamp,
   pacificDateTimeLocalToISO,
+  parseTimestampMs,
   POOL_TIME_ZONE,
   toPacificDateTimeLocalValue,
 } from '../utils/time';
@@ -197,35 +202,35 @@ export const SEASONAL_MAINTENANCE_GROUPS: SeasonGroup[] = [
     tasks: [
       {
         id: 'summer-clean-mode',
-        title: 'Verify afternoon Clean Mode window (3:30 PM – 4:30 PM)',
+        title: 'Verify daily 10:00 AM Clean Mode & evening dosing mix',
         description:
-          'Keep afternoon Clean Mode running 3:30 PM – 4:30 PM to cover the 4:00 PM WaterGuru test.',
+          'Confirm daily 1-hour high-speed Clean Mode at 10:00 AM (covering the 10:30 AM WaterGuru test) plus 30-min evening Clean Mode after adding chemicals.',
         cadence: 'Summer schedule',
         whyItMatters:
-          'Why this matters: WaterGuru SENSE S2 runs its automated daily test around 4:00 PM; running high-speed Clean Mode from 3:30 PM to 4:30 PM guarantees freshly mixed water and strong skimmer flow (> 2) so daily dosing recommendations stay accurate.',
+          'Why this matters: WaterGuru SENSE S2 runs its automated daily test at 10:30 AM mid-Clean cycle; running high-speed Clean Mode from 10:00 AM to 11:00 AM homogenizes combined pool and spa water and guarantees strong skimmer flow (> 2) for an accurate baseline.',
         instructions: [
           'Open the Jandy iAquaLink app (or WebTouch portal) and select your Backyard Pool system.',
           'Navigate to Menu → Schedules (or Equipment Schedules) to review all active daily pump and OneTouch schedules.',
-          'Confirm Clean Mode (high-speed VSP filtration) is scheduled daily from 3:30 PM to 4:30 PM Las Vegas PT.',
-          'Check that no overlapping low-speed schedule or power-outage clock drift has shifted the start time away from the 4:00 PM WaterGuru test.',
-          'Save any schedule corrections, then verify on the next day’s WaterGuru Log that Skimmer Flow reads > 2 and Status shows OK.',
+          'Confirm daily high-speed Clean Mode is scheduled from 10:00 AM to 11:00 AM Las Vegas PT so the 10:30 AM WaterGuru test runs mid-cycle.',
+          'Confirm your evening dosing workflow (5:00 PM – 10:00 PM) includes running high-speed Clean Mode while adding chemicals and for 30 minutes afterward.',
+          'Save any schedule corrections, then verify on the next 10:30 AM WaterGuru Log entry that Skimmer Flow reads > 2 and Status shows OK.',
         ],
         videoUrl: 'https://www.youtube.com/watch?v=6lWWQZQfrV4',
         videoTitle: 'Jandy iAquaLink App: How To Program Equipment Schedules',
       },
       {
         id: 'summer-spillover',
-        title: 'Restrict spa-to-pool spillover to Clean Mode',
+        title: 'Verify 24/7 low-speed laminar spa-to-pool spillover',
         description:
-          'Run spa-to-pool spillover only during Clean Mode to prevent rapid pH climb.',
+          'Keep 24/7 low-speed spa-to-pool spillover flowing smoothly (laminar flow, minimal splashing) so pool and spa stay blended without excess pH rise.',
         cadence: 'Summer schedule',
         whyItMatters:
-          'Why this matters: Running the spa spillover continuously creates heavy aeration that strips dissolved CO₂ out of the water, driving pH steadily above 7.8, wasting muriatic acid, and accelerating white calcium scale on your spillover tile.',
+          'Why this matters: Continuous low-speed laminar spillover blends evening chemical doses (5:00 PM – 10:00 PM) overnight and flushes the connected spa after weekly 2–3 person heated spa sessions, while avoiding heavy splashing that strips CO₂, drives pH upward, or accelerates calcium scale on spillover tile.',
         instructions: [
-          'Open the Jandy iAquaLink app and review your OneTouch presets and daily Equipment Schedules.',
-          'Verify that Spa Spillover is NOT scheduled during normal low-speed filtration hours — it should run only during the brief Clean Mode window (or manually when entertaining).',
-          'Walk out to the pool during regular Pool Mode filtration and confirm the automated return valve routes water smoothly through the pool returns without cascading over the spa weir.',
-          'Watch your 7-day pH trend on Pool Health Charts afterward to confirm slower upward pH drift and lower muriatic acid demand.',
+          'Walk out to the pool during normal low-speed 24/7 filtration and inspect the spa weir.',
+          'Confirm water glides over the spillover as a smooth, quiet laminar sheet rather than heavy aerated cascading or bubbling.',
+          'If pH creeps up rapidly after weekly heated spa use (spa jet aeration), verify low-speed pump RPM is set gently and 50 ppm borates remain on target.',
+          'Monitor your 7-day pH trend on Pool Health Charts to confirm steady buffering and minimal muriatic acid demand.',
         ],
         videoUrl:
           'https://www.youtube.com/results?search_query=pool+spa+spillover+aeration+raises+pH+iAquaLink',
@@ -295,7 +300,7 @@ export const SEASONAL_MAINTENANCE_GROUPS: SeasonGroup[] = [
           'Replace the 9V lithium backup battery inside the AquaLink RS (6612F) Power Center annually.',
         cadence: 'Annually',
         whyItMatters:
-          'Why this matters: A healthy 9V lithium backup battery keeps the AquaLink RS real-time clock accurate through winter power outages so freeze protection, Clean Mode, and your 4:00 PM WaterGuru test window never drift out of sync.',
+          'Why this matters: A healthy 9V lithium backup battery keeps the AquaLink RS real-time clock accurate through winter power outages so freeze protection, 10:00 AM Clean Mode, and your 10:30 AM WaterGuru test window never drift out of sync.',
         instructions: [
           'Turn OFF the main circuit breaker(s) supplying the Jandy AquaLink RS (6612F) Power Center before opening the panel — never work near live high-voltage relays.',
           'Open the outer weather door of the Power Center and unscrew the upper dead-front control bezel to access the main AquaLink RS circuit board (PCB).',
@@ -426,9 +431,22 @@ export function SeasonalMaintenanceSection({
   const [openWhyIds, setOpenWhyIds] = useState<Record<string, boolean>>({});
   const [openInstrIds, setOpenInstrIds] = useState<Record<string, boolean>>({});
   const [openReminderTaskId, setOpenReminderTaskId] = useState<string | null>(null);
+  const [openSnoozeTaskId, setOpenSnoozeTaskId] = useState<string | null>(null);
+  const [customSnoozeDate, setCustomSnoozeDate] = useState<string>('');
+  const [snoozeNotice, setSnoozeNotice] = useState<string | null>(null);
   const [remEnabled, setRemEnabled] = useState<boolean>(true);
   const [remCustomDate, setRemCustomDate] = useState<string>('');
   const [remLeadDays, setRemLeadDays] = useState<number>(0);
+
+  const taskTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const group of SEASONAL_MAINTENANCE_GROUPS) {
+      for (const task of group.tasks) {
+        map.set(task.id, task.title);
+      }
+    }
+    return map;
+  }, []);
 
   const reminderSummary = useMemo(
     () => evaluateAllMaintenanceReminders(SEASONAL_MAINTENANCE_GROUPS, completions, reminders),
@@ -444,6 +462,7 @@ export function SeasonalMaintenanceSection({
   };
 
   const toggleReminderEditor = (taskId: string) => {
+    setOpenSnoozeTaskId(null);
     if (openReminderTaskId === taskId) {
       setOpenReminderTaskId(null);
       return;
@@ -453,6 +472,18 @@ export function SeasonalMaintenanceSection({
     setRemCustomDate(existing?.customDateISO ?? '');
     setRemLeadDays(existing?.leadDays ?? 0);
     setOpenReminderTaskId(taskId);
+  };
+
+  const toggleSnoozePopover = (taskId: string) => {
+    setOpenReminderTaskId(null);
+    if (openSnoozeTaskId === taskId) {
+      setOpenSnoozeTaskId(null);
+      return;
+    }
+    const existing = reminders[taskId];
+    const defaultDate = existing?.snoozedUntilISO || addDaysToYmd(getPacificYMD().iso, 7);
+    setCustomSnoozeDate(defaultDate);
+    setOpenSnoozeTaskId(taskId);
   };
 
   const handleSaveReminder = (taskId: string) => {
@@ -465,19 +496,41 @@ export function SeasonalMaintenanceSection({
       ...(existing?.snoozedUntilISO ? { snoozedUntilISO: existing.snoozedUntilISO } : {}),
     });
     setOpenReminderTaskId(null);
+    setSnoozeNotice(`Saved reminder settings for ${taskTitleById.get(taskId) || 'maintenance item'}.`);
   };
 
   const handleSnoozeReminder = (taskId: string, days: number) => {
     if (!onUpdateReminder) return;
     const existing = reminders[taskId];
     const todayIso = getPacificYMD().iso;
+    const targetYmd = addDaysToYmd(todayIso, days);
     onUpdateReminder(taskId, {
       enabled: true,
       ...(existing?.customDateISO ? { customDateISO: existing.customDateISO } : {}),
       ...(existing?.leadDays ? { leadDays: existing.leadDays } : {}),
-      snoozedUntilISO: addDaysToYmd(todayIso, days),
+      snoozedUntilISO: targetYmd,
     });
     setOpenReminderTaskId(null);
+    setOpenSnoozeTaskId(null);
+    setSnoozeNotice(
+      `Snoozed "${taskTitleById.get(taskId) || 'maintenance item'}" for ${days} days (until ${formatShortYmd(targetYmd)}).`
+    );
+  };
+
+  const handleSnoozeUntilDate = (taskId: string, targetYmd: string) => {
+    if (!onUpdateReminder || !/^\d{4}-\d{2}-\d{2}$/.test(targetYmd)) return;
+    const existing = reminders[taskId];
+    onUpdateReminder(taskId, {
+      enabled: true,
+      ...(existing?.customDateISO ? { customDateISO: existing.customDateISO } : {}),
+      ...(existing?.leadDays ? { leadDays: existing.leadDays } : {}),
+      snoozedUntilISO: targetYmd,
+    });
+    setOpenReminderTaskId(null);
+    setOpenSnoozeTaskId(null);
+    setSnoozeNotice(
+      `Snoozed "${taskTitleById.get(taskId) || 'maintenance item'}" until ${formatShortYmd(targetYmd)}.`
+    );
   };
 
   const handleClearSnooze = (taskId: string) => {
@@ -488,12 +541,16 @@ export function SeasonalMaintenanceSection({
       ...(existing?.customDateISO ? { customDateISO: existing.customDateISO } : {}),
       ...(existing?.leadDays ? { leadDays: existing.leadDays } : {}),
     });
+    setOpenSnoozeTaskId(null);
+    setSnoozeNotice(`Cleared snooze for "${taskTitleById.get(taskId) || 'maintenance item'}".`);
   };
 
   const handleResetReminder = (taskId: string) => {
     if (!onUpdateReminder) return;
     onUpdateReminder(taskId, null);
     setOpenReminderTaskId(null);
+    setOpenSnoozeTaskId(null);
+    setSnoozeNotice(`Reset reminder to default for "${taskTitleById.get(taskId) || 'maintenance item'}".`);
   };
 
   const availableYears = useMemo(() => {
@@ -515,6 +572,73 @@ export function SeasonalMaintenanceSection({
     }
     return map;
   }, [completions, selectedYear]);
+
+  const completionsLast365ByTaskId = useMemo(() => {
+    const nowMs = Date.now();
+    const cutoffMs = nowMs - 365 * 24 * 60 * 60 * 1000;
+    const maxFutureMs = nowMs + 24 * 60 * 60 * 1000;
+    const dateFmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: POOL_TIME_ZONE,
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+    const grouped = new Map<
+      string,
+      Array<{
+        ts: number;
+        shortDate: string;
+        fullLabel: string;
+        skipped: boolean;
+        completedBy?: string;
+      }>
+    >();
+
+    for (const rec of completions) {
+      const ts = parseTimestampMs(rec.completedAtISO);
+      if (ts === null || ts < cutoffMs || ts > maxFutureMs) continue;
+      const list = grouped.get(rec.taskId) ?? [];
+      list.push({
+        ts,
+        shortDate: dateFmt.format(new Date(ts)),
+        fullLabel: formatPoolTimestamp(ts, rec.completedAtISO),
+        skipped: isSkippedText(rec.notes),
+        completedBy: rec.completedBy,
+      });
+      grouped.set(rec.taskId, list);
+    }
+
+    for (const [, list] of grouped) {
+      list.sort((a, b) => b.ts - a.ts);
+    }
+
+    return grouped;
+  }, [completions]);
+
+  const dueTaskEntries = useMemo(() => {
+    if (selectedYear !== currentYear) return [];
+    const lookup = new Map<string, { group: SeasonGroup; task: SeasonalTaskItem }>();
+    for (const group of SEASONAL_MAINTENANCE_GROUPS) {
+      for (const task of group.tasks) {
+        lookup.set(task.id, { group, task });
+      }
+    }
+    const items: Array<{ group: SeasonGroup; task: SeasonalTaskItem }> = [];
+    for (const dueEval of reminderSummary.dueItems) {
+      if (completionsForYear.has(dueEval.taskId)) continue;
+      const found = lookup.get(dueEval.taskId);
+      if (found) {
+        items.push(found);
+      }
+    }
+    return items;
+  }, [selectedYear, currentYear, reminderSummary.dueItems, completionsForYear]);
+
+  const promotedDueTaskIds = useMemo(
+    () => new Set(dueTaskEntries.map((entry) => entry.task.id)),
+    [dueTaskEntries]
+  );
 
   const totalTasks = useMemo(
     () => SEASONAL_MAINTENANCE_GROUPS.reduce((sum, group) => sum + group.tasks.length, 0),
@@ -580,6 +704,576 @@ export function SeasonalMaintenanceSection({
     }
   };
 
+  const renderTaskCard = (
+    group: SeasonGroup,
+    task: SeasonalTaskItem,
+    opts?: { showSeasonPill?: boolean; isPromotedDue?: boolean }
+  ) => {
+    const completion = completionsForYear.get(task.id);
+    const isSkipped = Boolean(completion && isSkippedText(completion.notes));
+    const displayNote = stripSkippedPrefix(completion?.notes);
+    const isEditing = editingTaskId === task.id;
+    const isWhyOpen = Boolean(openWhyIds[task.id]);
+    const isInstrOpen = Boolean(openInstrIds[task.id]);
+    const isReminderOpen = openReminderTaskId === task.id;
+    const isSnoozeOpen = openSnoozeTaskId === task.id;
+    const remEval = reminderSummary.byTaskId[task.id];
+    const showDueHighlight =
+      selectedYear === currentYear &&
+      !completion &&
+      (remEval?.status === 'due' || remEval?.status === 'overdue');
+    const canQuickSnooze =
+      isUnlocked &&
+      Boolean(onUpdateReminder) &&
+      selectedYear === currentYear &&
+      !completion &&
+      remEval?.enabled !== false;
+    const isSnoozed = remEval?.status === 'snoozed';
+    const completedLabel = completion
+      ? formatPoolTimestamp(completion.completedAtISO, completion.completedAtISO)
+      : '';
+    const last365Entries = completionsLast365ByTaskId.get(task.id) ?? [];
+    const { leading, lastToken } = splitTrailingWord(task.title);
+
+    return (
+      <div
+        key={`${opts?.isPromotedDue ? 'due-' : ''}${task.id}`}
+        className={`cw-maint-task-card${completion ? (isSkipped ? ' skipped' : ' completed') : ''}${showDueHighlight ? (remEval?.status === 'overdue' ? ' is-overdue' : ' is-due') : ''}${opts?.isPromotedDue ? ' is-promoted-due' : ''}${isWhyOpen ? ' cw-maint-why-open' : ''}${isInstrOpen ? ' cw-maint-instr-open' : ''}`}
+      >
+        <div className="cw-maint-task-main">
+          <div className="cw-maint-task-head">
+            <div className="cw-maint-task-title-wrap">
+              {opts?.showSeasonPill && (
+                <span className={`cw-season-badge cw-season-badge-sm ${group.badgeClass}`}>
+                  {group.title} &middot; {group.months}
+                </span>
+              )}
+              <span className="cw-maint-task-title">
+                {leading}
+                <span className="cw-inline-info-tail">
+                  {lastToken}
+                  <button
+                    type="button"
+                    className={`cw-card-info-btn${isWhyOpen ? ' is-open' : ''}`}
+                    aria-expanded={isWhyOpen}
+                    aria-label={`Why ${task.title} matters`}
+                    title={isWhyOpen ? 'Hide why it matters' : 'Why this matters'}
+                    onClick={() => toggleWhy(task.id)}
+                  >
+                    i
+                  </button>
+                </span>
+              </span>
+              {task.cadence && <span className="cw-maint-cadence">{task.cadence}</span>}
+              {selectedYear === currentYear && remEval && !completion && (
+                <span
+                  className={`cw-maint-status-pill is-${remEval.status}`}
+                  title={remEval.detailText}
+                >
+                  {(remEval.status === 'due' || remEval.status === 'overdue') && (
+                    <AlertTriangle size={11} aria-hidden="true" />
+                  )}
+                  <span>{remEval.badgeText}</span>
+                </span>
+              )}
+            </div>
+
+            {!isEditing && !completion && (
+              <button
+                type="button"
+                className={`cw-mark-complete-btn cw-maint-action-btn${!isUnlocked ? ' is-guest-disabled' : ''}`}
+                disabled={isBusy || !isUnlocked}
+                aria-disabled={!isUnlocked || undefined}
+                title={!isUnlocked ? 'Sign in to mark complete' : undefined}
+                onClick={() => {
+                  if (!isUnlocked) return;
+                  void handleOpenEditor(task);
+                }}
+              >
+                <Check size={15} aria-hidden="true" />
+                Mark Complete
+              </button>
+            )}
+          </div>
+
+          <p className="cw-maint-task-desc">{task.description}</p>
+
+          <div className="cw-maint-history-365" aria-label="Completed dates in the last 365 days">
+            <CalendarDays size={13} aria-hidden="true" className="cw-maint-history-icon" />
+            <span className="cw-maint-history-label">Completed (Last 365d):</span>
+            {last365Entries.length > 0 ? (
+              <div className="cw-maint-history-pills">
+                {last365Entries.map((entry, idx) => (
+                  <span
+                    key={`${entry.ts}-${idx}`}
+                    className={`cw-maint-history-pill${entry.skipped ? ' is-skipped' : ''}`}
+                    title={`${entry.skipped ? 'Skipped' : 'Completed'} · ${entry.fullLabel}${entry.completedBy ? ` · by ${entry.completedBy}` : ''}`}
+                  >
+                    {entry.shortDate}
+                    {entry.skipped ? ' (Skipped)' : ''}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className="cw-maint-history-none">None</span>
+            )}
+          </div>
+
+          <div className="cw-maint-tools-row">
+            <button
+              type="button"
+              className={`cw-instructions-btn cw-maint-instr-btn${isInstrOpen ? ' is-open' : ''}`}
+              aria-expanded={isInstrOpen}
+              onClick={() => toggleInstructions(task.id)}
+            >
+              {isInstrOpen ? 'Hide Instructions' : 'Instructions'}
+            </button>
+            {(() => {
+              const videoKey = `maint-video:${task.id}`;
+              const effectiveVideoUrl =
+                toSafeHttpUrl(contentOverrides[videoKey]) || task.videoUrl;
+              return (
+                <span className="cw-maint-video-group">
+                  <a
+                    href={effectiveVideoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cw-maint-video-link"
+                    title={task.videoTitle}
+                    aria-label={`Watch YouTube video: ${task.videoTitle}`}
+                  >
+                    <Tv size={14} aria-hidden="true" />
+                    <span>YouTube Video</span>
+                  </a>
+                  {isAdmin && onEditContent && (
+                    <button
+                      type="button"
+                      className="cw-admin-edit-pencil cw-admin-edit-pencil-visible cw-maint-video-edit-btn"
+                      title={`Edit YouTube link for ${task.title} (Admin)`}
+                      aria-label={`Edit YouTube link for ${task.title}`}
+                      onClick={() =>
+                        onEditContent({
+                          key: videoKey,
+                          label: `${task.title} — YouTube Video Link`,
+                          kind: 'url',
+                          currentValue: effectiveVideoUrl,
+                          defaultValue: task.videoUrl,
+                        })
+                      }
+                    >
+                      <Pencil size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              );
+            })()}
+            {canQuickSnooze && (
+              <button
+                type="button"
+                className={`cw-maint-snooze-trigger${isSnoozeOpen ? ' is-open' : ''}${isSnoozed ? ' is-active' : ''}`}
+                aria-expanded={isSnoozeOpen}
+                onClick={() => toggleSnoozePopover(task.id)}
+              >
+                <AlarmClock size={13} aria-hidden="true" />
+                <span>{isSnoozed ? 'Snoozed' : 'Snooze'}</span>
+              </button>
+            )}
+            {isUnlocked && onUpdateReminder && (
+              <button
+                type="button"
+                className={`cw-maint-reminder-btn${isReminderOpen ? ' is-open' : ''}${remEval?.enabled === false ? ' is-muted' : ''}`}
+                aria-expanded={isReminderOpen}
+                onClick={() => toggleReminderEditor(task.id)}
+              >
+                {remEval?.enabled === false ? (
+                  <BellOff size={13} aria-hidden="true" />
+                ) : (
+                  <Bell size={13} aria-hidden="true" />
+                )}
+                <span>
+                  {remEval?.enabled === false
+                    ? 'Reminder Off'
+                    : remEval?.isCustomDate
+                      ? `Reminder: ${remEval.dueDateLabel.replace('Target ', '')}`
+                      : 'Reminder'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {canQuickSnooze && isSnoozeOpen && (
+            <div className="cw-maint-snooze-panel" role="region" aria-label={`Snooze ${task.title}`}>
+              <div className="cw-maint-snooze-quick-row">
+                <span className="cw-maint-snooze-kicker">Snooze reminder:</span>
+                <button
+                  type="button"
+                  className="cw-maint-snooze-btn"
+                  onClick={() => handleSnoozeReminder(task.id, 3)}
+                >
+                  3 days
+                </button>
+                <button
+                  type="button"
+                  className="cw-maint-snooze-btn"
+                  onClick={() => handleSnoozeReminder(task.id, 7)}
+                >
+                  7 days
+                </button>
+                <button
+                  type="button"
+                  className="cw-maint-snooze-btn"
+                  onClick={() => handleSnoozeReminder(task.id, 14)}
+                >
+                  14 days
+                </button>
+                <button
+                  type="button"
+                  className="cw-maint-snooze-btn"
+                  onClick={() => handleSnoozeReminder(task.id, 30)}
+                >
+                  30 days
+                </button>
+                {isSnoozed && (
+                  <button
+                    type="button"
+                    className="cw-maint-snooze-btn is-clear"
+                    onClick={() => handleClearSnooze(task.id)}
+                  >
+                    Clear Snooze
+                  </button>
+                )}
+              </div>
+              <div className="cw-maint-snooze-custom-row">
+                <label className="cw-maint-snooze-date-label">
+                  <span>Or until date:</span>
+                  <input
+                    type="date"
+                    value={customSnoozeDate}
+                    min={addDaysToYmd(getPacificYMD().iso, 1)}
+                    onChange={(e) => setCustomSnoozeDate(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="cw-dose-save-btn cw-maint-snooze-apply"
+                  disabled={!customSnoozeDate}
+                  onClick={() => handleSnoozeUntilDate(task.id, customSnoozeDate)}
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  className="cw-dose-cancel-btn cw-maint-snooze-apply"
+                  onClick={() => setOpenSnoozeTaskId(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isUnlocked && isReminderOpen && onUpdateReminder && (
+            <div className="cw-maint-reminder-panel">
+              <div className="cw-maint-reminder-head">
+                <strong>Reminder Settings</strong>
+                <span className="cw-maint-reminder-sub">{remEval?.detailText}</span>
+              </div>
+              <div className="cw-maint-reminder-controls">
+                <label className="cw-maint-reminder-toggle">
+                  <input
+                    type="checkbox"
+                    checked={remEnabled}
+                    onChange={(e) => setRemEnabled(e.target.checked)}
+                  />
+                  <span>Show warning icon on Utilities &rarr; Maintenance when due</span>
+                </label>
+                <div className="cw-maint-reminder-grid">
+                  <label className="cw-maint-reminder-field">
+                    <span>Custom target date (optional)</span>
+                    <input
+                      type="date"
+                      value={remCustomDate}
+                      disabled={!remEnabled}
+                      onChange={(e) => setRemCustomDate(e.target.value)}
+                    />
+                  </label>
+                  <label className="cw-maint-reminder-field">
+                    <span>Remind early</span>
+                    <select
+                      value={remLeadDays}
+                      disabled={!remEnabled}
+                      onChange={(e) => setRemLeadDays(Number(e.target.value))}
+                    >
+                      <option value={0}>At start of window / due date</option>
+                      <option value={7}>7 days before</option>
+                      <option value={14}>14 days before</option>
+                      <option value={30}>30 days before</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div className="cw-maint-reminder-actions">
+                <div className="cw-maint-reminder-snooze-group">
+                  {remEval?.status === 'snoozed' ? (
+                    <button
+                      type="button"
+                      className="cw-maint-snooze-btn is-clear"
+                      onClick={() => handleClearSnooze(task.id)}
+                    >
+                      Clear Snooze
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="cw-maint-snooze-btn"
+                        onClick={() => handleSnoozeReminder(task.id, 3)}
+                      >
+                        Snooze 3d
+                      </button>
+                      <button
+                        type="button"
+                        className="cw-maint-snooze-btn"
+                        onClick={() => handleSnoozeReminder(task.id, 7)}
+                      >
+                        Snooze 7d
+                      </button>
+                      <button
+                        type="button"
+                        className="cw-maint-snooze-btn"
+                        onClick={() => handleSnoozeReminder(task.id, 14)}
+                      >
+                        Snooze 14d
+                      </button>
+                      <button
+                        type="button"
+                        className="cw-maint-snooze-btn"
+                        onClick={() => handleSnoozeReminder(task.id, 30)}
+                      >
+                        Snooze 30d
+                      </button>
+                    </>
+                  )}
+                  {reminders[task.id] && (
+                    <button
+                      type="button"
+                      className="cw-maint-snooze-btn"
+                      onClick={() => handleResetReminder(task.id)}
+                    >
+                      Reset Default
+                    </button>
+                  )}
+                </div>
+                <div className="cw-dose-inline-actions">
+                  <button
+                    type="button"
+                    className="cw-dose-save-btn"
+                    onClick={() => handleSaveReminder(task.id)}
+                  >
+                    Save Reminder
+                  </button>
+                  <button
+                    type="button"
+                    className="cw-dose-cancel-btn"
+                    onClick={() => setOpenReminderTaskId(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isWhyOpen &&
+            (() => {
+              const whyKey = `maint-why:${task.id}`;
+              const effectiveWhy = contentOverrides[whyKey]?.trim() || task.whyItMatters;
+              return (
+                <div className="cw-maint-why-note cw-editable-note-block">
+                  <span className="cw-editable-text">{effectiveWhy}</span>
+                  {isAdmin && onEditContent && (
+                    <button
+                      type="button"
+                      className="cw-admin-edit-pencil cw-admin-edit-pencil-visible"
+                      title={`Edit Why This Matters for ${task.title} (Admin)`}
+                      aria-label={`Edit Why This Matters for ${task.title}`}
+                      onClick={() =>
+                        onEditContent({
+                          key: whyKey,
+                          label: `${task.title} — Why This Matters`,
+                          kind: 'why',
+                          currentValue: effectiveWhy,
+                          defaultValue: task.whyItMatters,
+                        })
+                      }
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+          {isInstrOpen &&
+            (() => {
+              const instrKey = `maint-instr:${task.id}`;
+              const defaultInstrText = task.instructions.join('\n');
+              const effectiveInstrText = contentOverrides[instrKey]?.trim() || defaultInstrText;
+              const renderedSteps = effectiveInstrText
+                .split(/\r?\n/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+              return (
+                <div className="cw-maint-instructions-box">
+                  <div className="cw-maint-instructions-header-row">
+                    <div className="cw-maint-instructions-heading">Step-by-Step Instructions</div>
+                    {isAdmin && onEditContent && (
+                      <button
+                        type="button"
+                        className="cw-admin-edit-pencil cw-admin-edit-pencil-visible"
+                        title={`Edit Instructions for ${task.title} (Admin)`}
+                        aria-label={`Edit Instructions for ${task.title}`}
+                        onClick={() =>
+                          onEditContent({
+                            key: instrKey,
+                            label: `${task.title} — Instructions`,
+                            kind: 'instructions',
+                            currentValue: effectiveInstrText,
+                            defaultValue: defaultInstrText,
+                            isMultilineSteps: true,
+                          })
+                        }
+                      >
+                        <Pencil size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <ol className="cw-maint-steps-list">
+                    {renderedSteps.map((stepText, stepIdx) => (
+                      <li key={stepIdx}>{stepText}</li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })()}
+
+          {completion && !isEditing && (
+            <div className="cw-maint-completed-row">
+              <span className={`cw-dose-completed-badge${isSkipped ? ' is-skipped' : ''}`}>
+                {isSkipped ? (
+                  <Ban size={14} aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 size={14} aria-hidden="true" />
+                )}
+                <span>
+                  {isSkipped ? 'Skipped' : 'Completed'} &middot; {completedLabel}
+                  {completion.completedBy ? ` \u00b7 by ${completion.completedBy}` : ''}
+                </span>
+              </span>
+              {isUnlocked && (
+                <div className="cw-dose-completed-actions">
+                  <button
+                    type="button"
+                    className="cw-dose-link-btn"
+                    disabled={isBusy}
+                    onClick={() => {
+                      void handleOpenEditor(task, completion);
+                    }}
+                  >
+                    <Pencil size={12} aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="cw-dose-link-btn danger"
+                    disabled={isBusy}
+                    onClick={() => {
+                      void handleUndo(group, task);
+                    }}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    Undo
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {displayNote && !isEditing && (
+            <div className={`cw-maint-note-display${isSkipped ? ' is-skipped' : ''}`}>
+              {isSkipped ? 'Reason' : 'Note'}: {displayNote}
+            </div>
+          )}
+
+          {isEditing && isUnlocked && (
+            <form
+              className="cw-maint-inline-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSave(group, task, false);
+              }}
+            >
+              <div className="cw-maint-inline-fields">
+                <label className="cw-dose-inline-label">
+                  <Clock size={13} aria-hidden="true" />
+                  <span>Completed (PT)</span>
+                  <input
+                    type="datetime-local"
+                    className="cw-dose-datetime-input"
+                    value={dateTimeVal}
+                    onChange={(e) => setDateTimeVal(e.target.value)}
+                    disabled={isBusy}
+                    required
+                  />
+                </label>
+                <input
+                  type="text"
+                  className="cw-maint-note-input"
+                  value={notesVal}
+                  onChange={(e) => setNotesVal(e.target.value)}
+                  placeholder="Optional note or skip reason"
+                  maxLength={180}
+                  disabled={isBusy}
+                />
+              </div>
+              <div className="cw-dose-inline-actions">
+                <button type="submit" className="cw-dose-save-btn" disabled={isBusy}>
+                  {isBusy ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  type="button"
+                  className="cw-dose-skip-btn"
+                  disabled={isBusy}
+                  onClick={() => {
+                    void handleSave(group, task, true);
+                  }}
+                >
+                  Skipped
+                </button>
+                <button
+                  type="button"
+                  className="cw-dose-cancel-btn"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setEditingTaskId(null);
+                    setLocalError(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+              {localError && (
+                <div className="cw-dose-inline-error" role="alert">
+                  {localError}
+                </div>
+              )}
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="cw-maint-stack">
       <div className="cw-sheet-wrap cw-equipment-card">
@@ -600,6 +1294,8 @@ export function SeasonalMaintenanceSection({
                 onChange={(e) => {
                   setSelectedYear(Number(e.target.value));
                   setEditingTaskId(null);
+                  setOpenSnoozeTaskId(null);
+                  setOpenReminderTaskId(null);
                   setLocalError(null);
                 }}
               >
@@ -632,29 +1328,52 @@ export function SeasonalMaintenanceSection({
             </div>
           )}
 
-          {selectedYear === currentYear && reminderSummary.dueItems.length > 0 && (
-            <div
-              className={`cw-maint-summary-alert${reminderSummary.overdueCount > 0 ? ' is-overdue' : ''}`}
-              role="status"
-            >
-              <AlertTriangle size={17} aria-hidden="true" className="cw-maint-summary-alert-icon" />
-              <div>
-                <strong>
-                  {reminderSummary.dueItems.length} maintenance{' '}
-                  {reminderSummary.dueItems.length === 1 ? 'item is' : 'items are'} currently due
-                </strong>
-                <span>
-                  {' '}
-                  &mdash; a warning icon is shown on the Utilities &rarr; Maintenance menu until
-                  marked complete or snoozed.
-                </span>
-              </div>
+          {snoozeNotice && (
+            <div role="status" className="cw-status-banner cw-maint-snooze-notice">
+              <span>{snoozeNotice}</span>
+              <button
+                type="button"
+                className="cw-dose-link-btn"
+                onClick={() => setSnoozeNotice(null)}
+              >
+                Dismiss
+              </button>
             </div>
+          )}
+
+          {selectedYear === currentYear && dueTaskEntries.length > 0 && (
+            <section
+              className={`cw-maint-due-top-section${reminderSummary.overdueCount > 0 ? ' is-overdue' : ''}`}
+              aria-label="Currently due maintenance items"
+            >
+              <div className="cw-maint-due-top-header">
+                <div className="cw-maint-due-top-title-row">
+                  <AlertTriangle size={18} aria-hidden="true" className="cw-maint-due-top-icon" />
+                  <div>
+                    <h2>
+                      Currently Due Maintenance ({dueTaskEntries.length})
+                    </h2>
+                    <p>
+                      Mark complete or tap <strong>Snooze</strong> to postpone a reminder and clear
+                      the menu warning badge.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="cw-maint-task-list">
+                {dueTaskEntries.map(({ group, task }) =>
+                  renderTaskCard(group, task, { showSeasonPill: true, isPromotedDue: true })
+                )}
+              </div>
+            </section>
           )}
 
           <div className="cw-maint-groups">
             {SEASONAL_MAINTENANCE_GROUPS.map((group) => {
               const groupDone = group.tasks.filter((t) => completionsForYear.has(t.id)).length;
+              const remainingTasks = group.tasks.filter((t) => !promotedDueTaskIds.has(t.id));
+              const promotedCount = group.tasks.length - remainingTasks.length;
+
               return (
                 <section key={group.id} className="cw-maint-season-block">
                   <div className="cw-maint-season-header">
@@ -664,431 +1383,15 @@ export function SeasonalMaintenanceSection({
                     </div>
                     <span className="cw-maint-season-count">
                       {groupDone} / {group.tasks.length} complete
+                      {promotedCount > 0 ? ` · ${promotedCount} due above` : ''}
                     </span>
                   </div>
 
-                  <div className="cw-maint-task-list">
-                    {group.tasks.map((task) => {
-                      const completion = completionsForYear.get(task.id);
-                      const isSkipped = Boolean(completion && isSkippedText(completion.notes));
-                      const displayNote = stripSkippedPrefix(completion?.notes);
-                      const isEditing = editingTaskId === task.id;
-                      const isWhyOpen = Boolean(openWhyIds[task.id]);
-                      const isInstrOpen = Boolean(openInstrIds[task.id]);
-                      const isReminderOpen = openReminderTaskId === task.id;
-                      const remEval = reminderSummary.byTaskId[task.id];
-                      const showDueHighlight =
-                        selectedYear === currentYear &&
-                        !completion &&
-                        (remEval?.status === 'due' || remEval?.status === 'overdue');
-                      const completedLabel = completion
-                        ? formatPoolTimestamp(completion.completedAtISO, completion.completedAtISO)
-                        : '';
-                      const { leading, lastToken } = splitTrailingWord(task.title);
-
-                      return (
-                        <div
-                          key={task.id}
-                          className={`cw-maint-task-card${completion ? (isSkipped ? ' skipped' : ' completed') : ''}${showDueHighlight ? (remEval?.status === 'overdue' ? ' is-overdue' : ' is-due') : ''}${isWhyOpen ? ' cw-maint-why-open' : ''}${isInstrOpen ? ' cw-maint-instr-open' : ''}`}
-                        >
-                          <div className="cw-maint-task-main">
-                            <div className="cw-maint-task-head">
-                              <div className="cw-maint-task-title-wrap">
-                                <span className="cw-maint-task-title">
-                                  {leading}
-                                  <span className="cw-inline-info-tail">
-                                    {lastToken}
-                                    <button
-                                      type="button"
-                                      className={`cw-card-info-btn${isWhyOpen ? ' is-open' : ''}`}
-                                      aria-expanded={isWhyOpen}
-                                      aria-label={`Why ${task.title} matters`}
-                                      title={isWhyOpen ? 'Hide why it matters' : 'Why this matters'}
-                                      onClick={() => toggleWhy(task.id)}
-                                    >
-                                      i
-                                    </button>
-                                  </span>
-                                </span>
-                                {task.cadence && (
-                                  <span className="cw-maint-cadence">{task.cadence}</span>
-                                )}
-                                {selectedYear === currentYear && remEval && !completion && (
-                                  <span
-                                    className={`cw-maint-status-pill is-${remEval.status}`}
-                                    title={remEval.detailText}
-                                  >
-                                    {(remEval.status === 'due' || remEval.status === 'overdue') && (
-                                      <AlertTriangle size={11} aria-hidden="true" />
-                                    )}
-                                    <span>{remEval.badgeText}</span>
-                                  </span>
-                                )}
-                              </div>
-
-                              {!isEditing && !completion && (
-                                <button
-                                  type="button"
-                                  className={`cw-mark-complete-btn cw-maint-action-btn${!isUnlocked ? ' is-guest-disabled' : ''}`}
-                                  disabled={isBusy || !isUnlocked}
-                                  aria-disabled={!isUnlocked || undefined}
-                                  title={!isUnlocked ? 'Sign in to mark complete' : undefined}
-                                  onClick={() => {
-                                    if (!isUnlocked) return;
-                                    void handleOpenEditor(task);
-                                  }}
-                                >
-                                  <Check size={15} aria-hidden="true" />
-                                  Mark Complete
-                                </button>
-                              )}
-                            </div>
-
-                            <p className="cw-maint-task-desc">{task.description}</p>
-
-                            <div className="cw-maint-tools-row">
-                              <button
-                                type="button"
-                                className={`cw-instructions-btn cw-maint-instr-btn${isInstrOpen ? ' is-open' : ''}`}
-                                aria-expanded={isInstrOpen}
-                                onClick={() => toggleInstructions(task.id)}
-                              >
-                                {isInstrOpen ? 'Hide Instructions' : 'Instructions'}
-                              </button>
-                              <a
-                                href={task.videoUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="cw-maint-video-link"
-                                title={task.videoTitle}
-                                aria-label={`Watch YouTube video: ${task.videoTitle}`}
-                              >
-                                <Tv size={14} aria-hidden="true" />
-                                <span>YouTube Video</span>
-                              </a>
-                              {isUnlocked && onUpdateReminder && (
-                                <button
-                                  type="button"
-                                  className={`cw-maint-reminder-btn${isReminderOpen ? ' is-open' : ''}${remEval?.enabled === false ? ' is-muted' : ''}`}
-                                  aria-expanded={isReminderOpen}
-                                  onClick={() => toggleReminderEditor(task.id)}
-                                >
-                                  {remEval?.enabled === false ? (
-                                    <BellOff size={13} aria-hidden="true" />
-                                  ) : (
-                                    <Bell size={13} aria-hidden="true" />
-                                  )}
-                                  <span>
-                                    {remEval?.enabled === false
-                                      ? 'Reminder Off'
-                                      : remEval?.isCustomDate
-                                        ? `Reminder: ${remEval.dueDateLabel.replace('Target ', '')}`
-                                        : 'Reminder'}
-                                  </span>
-                                </button>
-                              )}
-                            </div>
-
-                            {isUnlocked && isReminderOpen && onUpdateReminder && (
-                              <div className="cw-maint-reminder-panel">
-                                <div className="cw-maint-reminder-head">
-                                  <strong>Reminder Settings</strong>
-                                  <span className="cw-maint-reminder-sub">
-                                    {remEval?.detailText}
-                                  </span>
-                                </div>
-                                <div className="cw-maint-reminder-controls">
-                                  <label className="cw-maint-reminder-toggle">
-                                    <input
-                                      type="checkbox"
-                                      checked={remEnabled}
-                                      onChange={(e) => setRemEnabled(e.target.checked)}
-                                    />
-                                    <span>Show warning icon on Utilities &rarr; Maintenance when due</span>
-                                  </label>
-                                  <div className="cw-maint-reminder-grid">
-                                    <label className="cw-maint-reminder-field">
-                                      <span>Custom target date (optional)</span>
-                                      <input
-                                        type="date"
-                                        value={remCustomDate}
-                                        disabled={!remEnabled}
-                                        onChange={(e) => setRemCustomDate(e.target.value)}
-                                      />
-                                    </label>
-                                    <label className="cw-maint-reminder-field">
-                                      <span>Remind early</span>
-                                      <select
-                                        value={remLeadDays}
-                                        disabled={!remEnabled}
-                                        onChange={(e) => setRemLeadDays(Number(e.target.value))}
-                                      >
-                                        <option value={0}>At start of window / due date</option>
-                                        <option value={7}>7 days before</option>
-                                        <option value={14}>14 days before</option>
-                                        <option value={30}>30 days before</option>
-                                      </select>
-                                    </label>
-                                  </div>
-                                </div>
-                                <div className="cw-maint-reminder-actions">
-                                  <div className="cw-maint-reminder-snooze-group">
-                                    {remEval?.status === 'snoozed' ? (
-                                      <button
-                                        type="button"
-                                        className="cw-maint-snooze-btn"
-                                        onClick={() => handleClearSnooze(task.id)}
-                                      >
-                                        Clear Snooze
-                                      </button>
-                                    ) : (
-                                      <>
-                                        <button
-                                          type="button"
-                                          className="cw-maint-snooze-btn"
-                                          onClick={() => handleSnoozeReminder(task.id, 7)}
-                                        >
-                                          Snooze 7d
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="cw-maint-snooze-btn"
-                                          onClick={() => handleSnoozeReminder(task.id, 30)}
-                                        >
-                                          Snooze 30d
-                                        </button>
-                                      </>
-                                    )}
-                                    {reminders[task.id] && (
-                                      <button
-                                        type="button"
-                                        className="cw-maint-snooze-btn"
-                                        onClick={() => handleResetReminder(task.id)}
-                                      >
-                                        Reset Default
-                                      </button>
-                                    )}
-                                  </div>
-                                  <div className="cw-dose-inline-actions">
-                                    <button
-                                      type="button"
-                                      className="cw-dose-save-btn"
-                                      onClick={() => handleSaveReminder(task.id)}
-                                    >
-                                      Save Reminder
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="cw-dose-cancel-btn"
-                                      onClick={() => setOpenReminderTaskId(null)}
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            {isWhyOpen && (() => {
-                              const whyKey = `maint-why:${task.id}`;
-                              const effectiveWhy =
-                                contentOverrides[whyKey]?.trim() || task.whyItMatters;
-                              return (
-                                <div className="cw-maint-why-note cw-editable-note-block">
-                                  <span className="cw-editable-text">{effectiveWhy}</span>
-                                  {isAdmin && onEditContent && (
-                                    <button
-                                      type="button"
-                                      className="cw-admin-edit-pencil cw-admin-edit-pencil-visible"
-                                      title={`Edit Why This Matters for ${task.title} (Admin)`}
-                                      aria-label={`Edit Why This Matters for ${task.title}`}
-                                      onClick={() =>
-                                        onEditContent({
-                                          key: whyKey,
-                                          label: `${task.title} — Why This Matters`,
-                                          kind: 'why',
-                                          currentValue: effectiveWhy,
-                                          defaultValue: task.whyItMatters,
-                                        })
-                                      }
-                                    >
-                                      <Pencil size={13} aria-hidden="true" />
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })()}
-
-                            {isInstrOpen && (() => {
-                              const instrKey = `maint-instr:${task.id}`;
-                              const defaultInstrText = task.instructions.join('\n');
-                              const effectiveInstrText =
-                                contentOverrides[instrKey]?.trim() || defaultInstrText;
-                              const renderedSteps = effectiveInstrText
-                                .split(/\r?\n/)
-                                .map((s) => s.trim())
-                                .filter(Boolean);
-                              return (
-                                <div className="cw-maint-instructions-box">
-                                  <div className="cw-maint-instructions-header-row">
-                                    <div className="cw-maint-instructions-heading">
-                                      Step-by-Step Instructions
-                                    </div>
-                                    {isAdmin && onEditContent && (
-                                      <button
-                                        type="button"
-                                        className="cw-admin-edit-pencil cw-admin-edit-pencil-visible"
-                                        title={`Edit Instructions for ${task.title} (Admin)`}
-                                        aria-label={`Edit Instructions for ${task.title}`}
-                                        onClick={() =>
-                                          onEditContent({
-                                            key: instrKey,
-                                            label: `${task.title} — Instructions`,
-                                            kind: 'instructions',
-                                            currentValue: effectiveInstrText,
-                                            defaultValue: defaultInstrText,
-                                            isMultilineSteps: true,
-                                          })
-                                        }
-                                      >
-                                        <Pencil size={13} aria-hidden="true" />
-                                      </button>
-                                    )}
-                                  </div>
-                                  <ol className="cw-maint-steps-list">
-                                    {renderedSteps.map((stepText, stepIdx) => (
-                                      <li key={stepIdx}>{stepText}</li>
-                                    ))}
-                                  </ol>
-                                </div>
-                              );
-                            })()}
-
-                            {completion && !isEditing && (
-                              <div className="cw-maint-completed-row">
-                                <span
-                                  className={`cw-dose-completed-badge${isSkipped ? ' is-skipped' : ''}`}
-                                >
-                                  {isSkipped ? (
-                                    <Ban size={14} aria-hidden="true" />
-                                  ) : (
-                                    <CheckCircle2 size={14} aria-hidden="true" />
-                                  )}
-                                  <span>
-                                    {isSkipped ? 'Skipped' : 'Completed'} &middot; {completedLabel}
-                                    {completion.completedBy
-                                      ? ` \u00b7 by ${completion.completedBy}`
-                                      : ''}
-                                  </span>
-                                </span>
-                                {isUnlocked && (
-                                  <div className="cw-dose-completed-actions">
-                                    <button
-                                      type="button"
-                                      className="cw-dose-link-btn"
-                                      disabled={isBusy}
-                                      onClick={() => {
-                                        void handleOpenEditor(task, completion);
-                                      }}
-                                    >
-                                      <Pencil size={12} aria-hidden="true" />
-                                      Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="cw-dose-link-btn danger"
-                                      disabled={isBusy}
-                                      onClick={() => {
-                                        void handleUndo(group, task);
-                                      }}
-                                    >
-                                      <RotateCcw size={12} aria-hidden="true" />
-                                      Undo
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {displayNote && !isEditing && (
-                              <div className={`cw-maint-note-display${isSkipped ? ' is-skipped' : ''}`}>
-                                {isSkipped ? 'Reason' : 'Note'}: {displayNote}
-                              </div>
-                            )}
-
-                            {isEditing && (
-                              <form
-                                className="cw-maint-inline-form"
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  void handleSave(group, task, false);
-                                }}
-                              >
-                                <div className="cw-maint-inline-fields">
-                                  <label className="cw-dose-inline-label">
-                                    <Clock size={13} aria-hidden="true" />
-                                    <span>Completed (PT)</span>
-                                    <input
-                                      type="datetime-local"
-                                      className="cw-dose-datetime-input"
-                                      value={dateTimeVal}
-                                      onChange={(e) => setDateTimeVal(e.target.value)}
-                                      disabled={isBusy}
-                                      required
-                                    />
-                                  </label>
-                                  <input
-                                    type="text"
-                                    className="cw-maint-note-input"
-                                    value={notesVal}
-                                    onChange={(e) => setNotesVal(e.target.value)}
-                                    placeholder="Optional note or skip reason"
-                                    maxLength={180}
-                                    disabled={isBusy}
-                                  />
-                                </div>
-                                <div className="cw-dose-inline-actions">
-                                  <button
-                                    type="submit"
-                                    className="cw-dose-save-btn"
-                                    disabled={isBusy}
-                                  >
-                                    {isBusy ? 'Saving...' : 'Save'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cw-dose-skip-btn"
-                                    disabled={isBusy}
-                                    onClick={() => {
-                                      void handleSave(group, task, true);
-                                    }}
-                                  >
-                                    Skipped
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cw-dose-cancel-btn"
-                                    disabled={isBusy}
-                                    onClick={() => {
-                                      setEditingTaskId(null);
-                                      setLocalError(null);
-                                    }}
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                                {localError && (
-                                  <div className="cw-dose-inline-error" role="alert">
-                                    {localError}
-                                  </div>
-                                )}
-                              </form>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {remainingTasks.length > 0 && (
+                    <div className="cw-maint-task-list">
+                      {remainingTasks.map((task) => renderTaskCard(group, task))}
+                    </div>
+                  )}
                 </section>
               );
             })}

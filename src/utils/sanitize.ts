@@ -6,9 +6,10 @@ import {
 } from './contentOverrides';
 import { formatPoolTimestamp, parseTimestampMs } from './time';
 import { getChemicalWhyItMatters, getDosingWaitGuidance } from './dosingWait';
+import { derivePumpSpeedInfo } from './pumpSpeed';
 
 const REMOVED_REPORT_SECTION_HEADING_RE =
-  /^(?:target\s*(?:&|and)\s*acceptable\s+chemistry\s+ranges|retest\s+waterguru\s*\(if\s+needed\))$/i;
+  /^(?:target\s*(?:&|and)\s*acceptable\s+chemistry\s+ranges|[\W_]*retest\s+waterguru\s*\(if\s+needed\)[\W_]*)$/i;
 
 const LEGACY_POOL_GALLONS = 13000;
 const TARGET_POOL_GALLONS = 13440;
@@ -221,6 +222,9 @@ function isOutOfSeasonOrPausedCard(headerEl: Element, barEls: Element[]): boolea
 export interface ReportTagOptions {
   latestTempF?: number | null;
   consecutiveSummerDays?: number | null;
+  latestFlow?: number | null;
+  readingTimestampMs?: number | null;
+  lowFlow?: boolean | null;
   contentOverrides?: Record<string, string>;
 }
 
@@ -261,16 +265,39 @@ export function tagInactiveCardBars(
 
   // Normalize any "WaterGuru Cloud: <timestamp>" header line into explicit Las Vegas PT (PST/PDT)
   // so Chrome and Safari always display identical Pacific timestamps.
+  let parsedReportTimestampMs: number | null = null;
   for (const el of allNodes) {
     if (el.children.length > 0) continue;
     const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    const wgMatch = raw.match(/^(WaterGuru\s+Cloud\s*:\s*)(.+)$/i);
+    const wgMatch = raw.match(/^(WaterGuru(?:\s+Cloud)?\s*:\s*)(.+)$/i);
     if (!wgMatch) continue;
     const parsedMs = parseTimestampMs(wgMatch[2]);
     if (parsedMs !== null) {
-      el.textContent = `${wgMatch[1]}${formatPoolTimestamp(parsedMs, wgMatch[2])}`;
+      if (parsedReportTimestampMs === null) {
+        parsedReportTimestampMs = parsedMs;
+      }
+      if (/^WaterGuru\s+Cloud\s*:/i.test(wgMatch[1])) {
+        el.textContent = `${wgMatch[1]}${formatPoolTimestamp(parsedMs, wgMatch[2])}`;
+      }
     }
   }
+
+  const fullTextForFlow = (doc.body.textContent || '').replace(/\s+/g, ' ');
+  const flowTextMatch = fullTextForFlow.match(/Skimmer\s+Flow\s*:\s*(\d+(?:\.\d+)?)/i);
+  const parsedReportFlow =
+    flowTextMatch && Number.isFinite(Number.parseFloat(flowTextMatch[1]))
+      ? Number.parseFloat(flowTextMatch[1])
+      : null;
+
+  const effectiveFlow =
+    typeof options?.latestFlow === 'number' && Number.isFinite(options.latestFlow)
+      ? options.latestFlow
+      : parsedReportFlow;
+  const effectiveTsMs =
+    typeof options?.readingTimestampMs === 'number' && Number.isFinite(options.readingTimestampMs)
+      ? options.readingTimestampMs
+      : parsedReportTimestampMs;
+  const pumpSpeed = derivePumpSpeedInfo(effectiveFlow, effectiveTsMs, options?.lowFlow ?? null);
 
   const headingEl = allNodes.find((el) => {
     const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
@@ -284,11 +311,13 @@ export function tagInactiveCardBars(
     return /^Recommended\s+Dosing\s+Plan\b/i.test(text);
   });
 
+  let mixingSlotEl: HTMLElement | null = doc.body.querySelector('#cw-mixing-window-slot');
+
   if (dosingPlanHeading && dosingPlanHeading.parentNode) {
-    if (!doc.body.querySelector('#cw-mixing-window-slot')) {
-      const mixingSlot = doc.createElement('div');
-      mixingSlot.id = 'cw-mixing-window-slot';
-      dosingPlanHeading.parentNode.insertBefore(mixingSlot, dosingPlanHeading);
+    if (!mixingSlotEl) {
+      mixingSlotEl = doc.createElement('div');
+      mixingSlotEl.id = 'cw-mixing-window-slot';
+      dosingPlanHeading.parentNode.insertBefore(mixingSlotEl, dosingPlanHeading);
     }
 
     if (!doc.body.querySelector('.cw-dosing-plan-header')) {
@@ -303,10 +332,92 @@ export function tagInactiveCardBars(
       dosingPlanHeading.parentNode.insertBefore(headerRow, dosingPlanHeading);
       dosingPlanHeading.remove();
     }
-  } else if (!doc.body.querySelector('#cw-mixing-window-slot')) {
-    const mixingSlot = doc.createElement('div');
-    mixingSlot.id = 'cw-mixing-window-slot';
-    doc.body.insertBefore(mixingSlot, doc.body.firstChild);
+  } else if (!mixingSlotEl) {
+    mixingSlotEl = doc.createElement('div');
+    mixingSlotEl.id = 'cw-mixing-window-slot';
+    doc.body.insertBefore(mixingSlotEl, doc.body.firstChild);
+  }
+
+  // Insert Pump Speed card at the top of the report body (just above the mixing window slot)
+  if (mixingSlotEl && mixingSlotEl.parentNode && !doc.body.querySelector('.cw-pump-speed-card')) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const pumpCard = doc.createElement('div');
+    pumpCard.className = `cw-pump-speed-card is-${pumpSpeed.mode}`;
+    pumpCard.setAttribute('role', 'status');
+
+    const topRow = doc.createElement('div');
+    topRow.className = 'cw-pump-speed-row';
+
+    const leftGroup = doc.createElement('div');
+    leftGroup.className = 'cw-pump-speed-left';
+
+    const gaugeSvg = doc.createElementNS(svgNS, 'svg');
+    gaugeSvg.setAttribute('class', 'cw-pump-speed-icon');
+    gaugeSvg.setAttribute('width', '16');
+    gaugeSvg.setAttribute('height', '16');
+    gaugeSvg.setAttribute('viewBox', '0 0 24 24');
+    gaugeSvg.setAttribute('fill', 'none');
+    gaugeSvg.setAttribute('stroke', 'currentColor');
+    gaugeSvg.setAttribute('stroke-width', '2.2');
+    gaugeSvg.setAttribute('stroke-linecap', 'round');
+    gaugeSvg.setAttribute('stroke-linejoin', 'round');
+    gaugeSvg.setAttribute('aria-hidden', 'true');
+
+    const pathArc = doc.createElementNS(svgNS, 'path');
+    pathArc.setAttribute('d', 'm12 14 4-4');
+    const pathDial = doc.createElementNS(svgNS, 'path');
+    pathDial.setAttribute('d', 'M3.34 19a10 10 0 1 1 17.32 0');
+    gaugeSvg.appendChild(pathArc);
+    gaugeSvg.appendChild(pathDial);
+
+    const textWrap = doc.createElement('div');
+    textWrap.className = 'cw-pump-speed-text';
+
+    const labelLine = doc.createElement('div');
+    labelLine.className = 'cw-pump-speed-label-line';
+
+    const titleEl = doc.createElement('span');
+    titleEl.className = 'cw-pump-speed-kicker';
+    titleEl.textContent = 'Pump Speed';
+
+    const modeBadge = doc.createElement('span');
+    modeBadge.className = `cw-pump-speed-badge is-${pumpSpeed.mode}`;
+    modeBadge.textContent = pumpSpeed.label;
+
+    labelLine.appendChild(titleEl);
+    labelLine.appendChild(modeBadge);
+
+    const subLine = doc.createElement('div');
+    subLine.className = 'cw-pump-speed-sub';
+    subLine.textContent = pumpSpeed.flowDisplay
+      ? `${pumpSpeed.rpmEstimate} · Skimmer Flow: ${pumpSpeed.flowDisplay}`
+      : pumpSpeed.rpmEstimate;
+
+    textWrap.appendChild(labelLine);
+    textWrap.appendChild(subLine);
+
+    leftGroup.appendChild(gaugeSvg);
+    leftGroup.appendChild(textWrap);
+
+    const infoBtn = doc.createElement('button');
+    infoBtn.type = 'button';
+    infoBtn.className = 'cw-card-info-btn';
+    infoBtn.setAttribute('aria-expanded', 'false');
+    infoBtn.setAttribute('aria-label', 'Pump speed and circulation schedule info');
+    infoBtn.setAttribute('title', 'More info');
+    infoBtn.textContent = 'i';
+
+    topRow.appendChild(leftGroup);
+    topRow.appendChild(infoBtn);
+
+    const noteDiv = doc.createElement('div');
+    noteDiv.className = 'cw-pump-speed-note';
+    noteDiv.textContent = pumpSpeed.detail;
+
+    pumpCard.appendChild(topRow);
+    pumpCard.appendChild(noteDiv);
+
+    mixingSlotEl.parentNode.insertBefore(pumpCard, mixingSlotEl);
   }
 
   const searchRoot =
@@ -697,26 +808,6 @@ export function tagInactiveCardBars(
             titleEl.className = 'cw-dosing-wait-title';
             titleEl.textContent = wait.title;
 
-            const sep = doc.createTextNode(' · ');
-
-            const detailEl = doc.createElement('span');
-            detailEl.className = 'cw-dosing-wait-detail';
-
-            const trimmedDetail = wait.detail.trim();
-            const lastSpaceIdx = trimmedDetail.lastIndexOf(' ');
-            const leadingDetail =
-              lastSpaceIdx >= 0 ? trimmedDetail.slice(0, lastSpaceIdx + 1) : '';
-            const lastDetailToken =
-              lastSpaceIdx >= 0 ? trimmedDetail.slice(lastSpaceIdx + 1) : trimmedDetail;
-
-            if (leadingDetail) {
-              detailEl.appendChild(doc.createTextNode(leadingDetail));
-            }
-
-            const waitTail = doc.createElement('span');
-            waitTail.className = 'cw-inline-info-tail';
-            waitTail.appendChild(doc.createTextNode(lastDetailToken));
-
             const waitInfoBtn = doc.createElement('button');
             waitInfoBtn.type = 'button';
             waitInfoBtn.className = 'cw-card-info-btn';
@@ -725,12 +816,38 @@ export function tagInactiveCardBars(
             waitInfoBtn.setAttribute('title', 'More info');
             waitInfoBtn.textContent = 'i';
 
-            waitTail.appendChild(waitInfoBtn);
-            detailEl.appendChild(waitTail);
+            const trimmedDetail = wait.detail.trim();
+            if (trimmedDetail) {
+              const sep = doc.createTextNode(' · ');
+              const detailEl = doc.createElement('span');
+              detailEl.className = 'cw-dosing-wait-detail';
 
-            summary.appendChild(titleEl);
-            summary.appendChild(sep);
-            summary.appendChild(detailEl);
+              const lastSpaceIdx = trimmedDetail.lastIndexOf(' ');
+              const leadingDetail =
+                lastSpaceIdx >= 0 ? trimmedDetail.slice(0, lastSpaceIdx + 1) : '';
+              const lastDetailToken =
+                lastSpaceIdx >= 0 ? trimmedDetail.slice(lastSpaceIdx + 1) : trimmedDetail;
+
+              if (leadingDetail) {
+                detailEl.appendChild(doc.createTextNode(leadingDetail));
+              }
+
+              const waitTail = doc.createElement('span');
+              waitTail.className = 'cw-inline-info-tail';
+              waitTail.appendChild(doc.createTextNode(lastDetailToken));
+              waitTail.appendChild(waitInfoBtn);
+              detailEl.appendChild(waitTail);
+
+              summary.appendChild(titleEl);
+              summary.appendChild(sep);
+              summary.appendChild(detailEl);
+            } else {
+              const titleTail = doc.createElement('span');
+              titleTail.className = 'cw-inline-info-tail';
+              titleTail.appendChild(titleEl);
+              titleTail.appendChild(waitInfoBtn);
+              summary.appendChild(titleTail);
+            }
 
             const waitTimerSlot = doc.createElement('div');
             waitTimerSlot.className = 'cw-dosing-wait-timer-slot';
@@ -908,17 +1025,28 @@ export function tagInactiveCardBars(
       prepTail.appendChild(prepInfoBtn);
       prepTitle.appendChild(prepTail);
 
+      const prepActions = doc.createElement('div');
+      prepActions.className = 'cw-dosing-prep-actions';
+
+      const prepStartBtn = doc.createElement('button');
+      prepStartBtn.type = 'button';
+      prepStartBtn.className = 'cw-prep-start-btn';
+      prepStartBtn.setAttribute('aria-expanded', 'false');
+      prepStartBtn.textContent = 'Start Adding Chemicals';
+      prepActions.appendChild(prepStartBtn);
+
       const prepDetail = doc.createElement('div');
       prepDetail.className = 'cw-dosing-prep-detail';
       prepDetail.textContent =
-        'Switch the pool into Cleaning Mode (high-speed pump circulation) prior to pre-dissolving or adding any chemicals.';
+        'Switch the pool into Cleaning Mode (high-speed circulation) before adding chemicals and keep it running for 30 minutes after your final addition (standard dosing window: 5:00 PM – 10:00 PM PT).';
 
       const prepNote = doc.createElement('div');
       prepNote.className = 'cw-dosing-prep-note';
       prepNote.textContent =
-        'Why this matters: High-speed circulation in Cleaning Mode disperses pre-dissolved chemicals immediately from the return jets so concentrated acid, chlorine, or dry chemicals never settle on plaster walls or steps (preventing etching, bleaching, or staining) and never sit concentrated near the skimmer, heater, or Ozone/UV equipment. It also ensures thorough mixing during wait periods between steps.';
+        'Why this matters: Running high-speed Cleaning Mode while adding chemicals and for 30 minutes afterward disperses pre-dissolved doses immediately away from Spring 2026 plaster, skimmer, heater, and Ozone/UV equipment. Evening doses (5:00–10:00 PM) then blend overnight via 24/7 low-speed laminar spa-to-pool spillover and get homogenized during the 10:00 AM Clean cycle ahead of the 10:30 AM WaterGuru test.';
 
       prepBody.appendChild(prepTitle);
+      prepBody.appendChild(prepActions);
       prepBody.appendChild(prepDetail);
       prepBody.appendChild(prepNote);
 
@@ -963,6 +1091,9 @@ export function tagInactiveCardBars(
       headerRow.appendChild(badge);
       headerRow.appendChild(title);
 
+      const infoPanel = doc.createElement('div');
+      infoPanel.className = 'cw-dosing-finish-info-panel';
+
       const prompt = doc.createElement('div');
       prompt.className = 'cw-dosing-finish-prompt';
       prompt.textContent =
@@ -973,9 +1104,11 @@ export function tagInactiveCardBars(
       note.textContent =
         'Why this matters: Skimming removes leaves, pollen, and insects before they sink, decompose, and consume Free Chlorine or add phosphates. Brushing dislodges microscopic biofilm, early algae spores, and fine calcium deposits from walls, steps, and low-flow corners so chlorine and Ozone/UV can sanitize effectively—while helping mix freshly added chemicals evenly across the pool.';
 
+      infoPanel.appendChild(prompt);
+      infoPanel.appendChild(note);
+
       finishCard.appendChild(headerRow);
-      finishCard.appendChild(prompt);
-      finishCard.appendChild(note);
+      finishCard.appendChild(infoPanel);
 
       if (hasMultipleSteps) {
         anchorCard.parentNode.insertBefore(finishCard, anchorCard);

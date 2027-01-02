@@ -96,7 +96,7 @@ function buildPlainTextBody(
     lines.push('All chemistry balanced — no chemicals needed.');
   } else {
     lines.push(
-      'Before Adding Chemicals: Set the pool into Cleaning Mode (high-speed pump circulation) before pre-dissolving or adding any chemicals.'
+      'Before Adding Chemicals: Set the pool into Cleaning Mode (high-speed pump circulation) while adding chemicals and keep it running for 30 minutes after your final addition (standard dosing window: 5:00 PM – 10:00 PM PT).'
     );
     const priorChemicals: string[] = [];
     for (let i = 0; i < report.steps.length; i += 1) {

@@ -219,12 +219,12 @@ const CHEM101_CONCEPTS: Chem101Concept[] = [
     id: 'c101-fc',
     name: 'Free Chlorine (FC)',
     nickname: 'The Germ & Algae Fighter',
-    ideal: 'Winter: 1.2–3.0 ppm · Summer: 2.5–4.5 ppm',
+    ideal: 'Winter (<65°F): 1.0–3.0 ppm · Summer: 2.5–4.5 ppm',
     plainEnglish:
-      'Active sanitizer that keeps water safe, clear, and algae-free. Because your Jandy Ozone + UV system destroys most contaminants automatically, this pool stays crystal clear at lower chlorine levels than a standard chlorine-only pool.',
+      'Active sanitizer that keeps water safe, clear, and algae-free. Because your Jandy JAOPX200 Ozone + UV system destroys most contaminants automatically, this pool stays crystal clear at lower chlorine levels (top off in winter when FC dips to 1.0–1.2 ppm; handle small top-offs after weekly heated spa use in the 5:00–10:00 PM window).',
     ifLow: 'Cloudy water, dull finish, or algae starting on walls and steps.',
     ifHigh: 'Wasted liquid chlorine and stronger chlorine smell for swimmers.',
-    keywords: 'free chlorine fc sanitizer germs algae ozone uv winter summer bleach hasachlor',
+    keywords: 'free chlorine fc sanitizer germs algae ozone uv winter summer bleach hasachlor spa',
   },
   {
     id: 'c101-ph',
@@ -272,14 +272,14 @@ const CHEM101_CONCEPTS: Chem101Concept[] = [
   },
   {
     id: 'c101-lsi-borates',
-    name: 'LSI & Borates',
+    name: 'LSI & Borates (No Salt Added)',
     nickname: 'The Overall Balance Score & Silk Buffer',
-    ideal: 'LSI: -0.30 to +0.30 · Borates: 50 ppm',
+    ideal: 'LSI: -0.30 to +0.30 · Borates: 50 ppm · Low TDS',
     plainEnglish:
-      'LSI (Langelier Saturation Index) combines pH, Temperature, Calcium, and Alkalinity into one single health score centered at 0.00. Borates (50 ppm) sit quietly in the water without evaporating—putting a soft ceiling on pH rise and giving the water a silky feel.',
-    ifLow: 'LSI below -0.30 means corrosive water (can etch plaster over time).',
+      'LSI (Langelier Saturation Index) combines pH, Temperature, Calcium, and Alkalinity into one health score centered at 0.00. No salt is added to this pool—keeping TDS low and relying on 50 ppm borates + CYA for skin/eye comfort and a soft pH ceiling without evaporating.',
+    ifLow: 'LSI below -0.30 means corrosive water (can etch Spring 2026 plaster over time).',
     ifHigh: 'LSI above +0.30 means scale-forming water (cloudy water or white calcium deposits).',
-    keywords: 'lsi langelier saturation index borates boric acid balance score corrosive scale silky',
+    keywords: 'lsi langelier saturation index borates boric acid balance score corrosive scale silky no salt tds',
   },
 ];
 
@@ -331,10 +331,10 @@ const CHEM101_MATH_ROWS: Chem101MathRow[] = [
 const CHEM101_SAFETY_RULES: Chem101SafetyRule[] = [
   {
     id: 'rule-bucket',
-    title: '1. Cleaning Mode + 5-Gallon Bucket (Chemical into Water)',
+    title: '1. Cleaning Mode (+30 Min) + 5-Gallon Bucket (5:00–10:00 PM Window)',
     detail:
-      'Switch the pool into Cleaning Mode (high-speed circulation) first. Fill a 5-gallon bucket with pool water, then slowly add one chemical at a time (never add water onto concentrated acid or powder), pour slowly in front of active wall return jets, and rinse the bucket afterward.',
-    keywords: 'cleaning mode bucket pre-dissolve pre-dilute chemical into water return jets plaster',
+      'Dose during the standard 5:00 PM – 10:00 PM window with the pool in Cleaning Mode (high-speed circulation), keeping Clean Mode running for 30 minutes after your final addition. Fill a 5-gallon bucket with pool water, slowly add one chemical at a time (never add water onto concentrated acid or powder), pour slowly in front of active wall return jets, and rinse the bucket afterward.',
+    keywords: 'cleaning mode 30 minutes evening 5pm 10pm bucket pre-dissolve pre-dilute chemical into water return jets plaster',
   },
   {
     id: 'rule-acid-chlorine',
@@ -395,10 +395,10 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
     id: 'sheet',
     title: 'WaterGuru & Dosing Log',
     summary:
-      'Includes both the WaterGuru Readings log (with Low Flow, Suspicious, Post-Dose Shift, Mixing Window, and Dosed badges plus Admin row hiding) and the Dosing History & Analytics tab—showing 30D / YTD / All-Time chemical usage totals and estimated spend, Dose Effectiveness vs 13,440-gal expectations, rolling Daily Chlorine Demand alerts, and a chronological log of every completed dose.',
+      'Includes both the WaterGuru Readings log (with Pre-Mix / Unblended, Low Flow, Suspicious, Post-Dose Shift, Mixing Window, and Dosed badges plus Admin row hiding) and the Dosing History & Analytics tab—showing 30D / YTD / All-Time chemical usage totals and estimated spend, Dose Effectiveness vs 13,440-gal expectations, rolling Daily Chlorine Demand alerts, and a chronological log of every completed dose.',
     actionLabel: 'Open WaterGuru Log',
     targetTab: 'sheet',
-    keywords: 'waterguru log dosing history analytics chemical usage spend effectiveness chlorine demand post-dose shift mixing window logger sheet spreadsheet table history log dosed badge hide row pacific time pst pdt',
+    keywords: 'waterguru log dosing history analytics chemical usage spend effectiveness chlorine demand pre-mix unblended post-dose shift mixing window logger sheet spreadsheet table history log dosed badge hide row pacific time pst pdt',
   },
   {
     id: 'reorder',
@@ -434,17 +434,17 @@ const WORKFLOW_ITEMS: WorkflowGuideItem[] = [
 const CHEMISTRY_ROWS: ChemistryRow[] = [
   {
     parameter: 'Free Chlorine (FC)',
-    target: '1.2–3.0 ppm (Winter) / 2.5–4.5 ppm (Summer)',
+    target: '1.0–3.0 ppm (Winter <65°F) / 2.5–4.5 ppm (Summer)',
     adjustment: '12.5% Hasachlor Liquid Chlorine (pre-diluted)',
     notes:
-      'Supported by Jandy Ozone + UV AOP system; switches to Summer targets (4.5 ppm top-off after sunset) after 4 consecutive days ≥ 80°F. Wait 30 min from muriatic acid.',
+      'Supported by Jandy JAOPX200 Ozone + UV. Winter/spring: top off when FC dips to 1.0–1.2 ppm. Weekly heated spa (2–3 bathers) adds mild demand—top off during the 5:00–10:00 PM dosing window. Wait 30 min from muriatic acid.',
   },
   {
     parameter: 'pH Balance',
     target: '7.2–7.7 Target (7.5–7.7 ideal)',
     adjustment: '31.45% Muriatic Acid (down) / Soda Ash (up)',
     notes:
-      'Pre-dilute/pre-dissolve separately in a 5-gallon bucket of pool water (always add chemical to water) and pour slowly in front of active return jets in Cleaning Mode.',
+      'Pre-dilute/pre-dissolve separately in a 5-gallon bucket of pool water (always add chemical to water) and pour slowly in front of active return jets in Cleaning Mode. Expect a slight pH bump after weekly spa jet aeration.',
   },
   {
     parameter: 'Carbonate Alkalinity',
@@ -458,13 +458,13 @@ const CHEMISTRY_ROWS: ChemistryRow[] = [
     target: '240–300 ppm (270 ppm ideal)',
     adjustment: 'Calcium Chloride 77% (pre-dissolved) / Partial drain',
     notes:
-      'Protects Las Vegas plaster surfaces from etching or scaling. Wait 4 hours from pH/alkalinity raisers to prevent cloudy calcium precipitation.',
+      'Protects Spring 2026 Las Vegas plaster (32\' × 14\'6" × 4\') from etching or scaling. Wait 4 hours from pH/alkalinity raisers to prevent cloudy calcium precipitation.',
   },
   {
     parameter: 'Cyanuric Acid (CYA)',
     target: '30–50 ppm (35 Winter · 45 Summer)',
     adjustment: 'Liquid Stabilizer (pre-diluted) / Partial dilution',
-    notes: 'Shields chlorine from Las Vegas UV degradation without over-stabilizing.',
+    notes: 'Shields chlorine from Las Vegas UV degradation and pairs with 50 ppm borates for skin/eye comfort.',
   },
   {
     parameter: 'Langelier Saturation Index (LSI)',
@@ -473,17 +473,18 @@ const CHEMISTRY_ROWS: ChemistryRow[] = [
     notes: 'Negative values risk plaster etching; positive values risk calcium scaling.',
   },
   {
-    parameter: 'Borate Buffer',
-    target: '40–60 ppm (50 ppm ideal)',
+    parameter: 'Borate Buffer (No Salt)',
+    target: '40–60 ppm (50 ppm ideal · Low TDS)',
     adjustment: 'Granular Boric Acid (pre-dissolved)',
     notes:
-      'Pre-dissolve completely in a 5-gallon bucket of pool water before pouring in front of return jets. Locks pH steady and softens water without evaporating.',
+      'No salt added to keep TDS low. Pre-dissolve boric acid completely in a 5-gallon bucket of pool water before pouring in front of return jets. Locks pH steady and softens water without evaporating.',
   },
   {
     parameter: 'Water Temp & Skimmer Flow',
     target: 'Cold Guard < 65°F · Flow > 2',
-    adjustment: 'Check skimmer basket & Clean Mode schedule',
-    notes: 'Align Cleaning Mode pump window with WaterGuru test time to avoid low-flow alerts.',
+    adjustment: '10:00 AM Clean Mode · 10:30 AM WaterGuru test',
+    notes:
+      'Daily 1-hr high-speed Clean Mode starts at 10:00 AM so the 10:30 AM WaterGuru C5+ test runs mid-cycle (Flow OK baseline). Readings logged after 5:00–10:00 PM dosing and before the next 10:30 AM test are flagged Pre-Mix / Unblended.',
   },
 ];
 
@@ -548,11 +549,20 @@ const FAQ_ITEMS: FaqItem[] = [
     targetTab: 'report',
   },
   {
+    id: 'faq-premix-guard',
+    category: 'workflow',
+    question: 'What does the Pre-Mix / Unblended Mixing-Window Guard mean?',
+    answer:
+      'Our standard chemical dosing window is 5:00 PM – 10:00 PM PT (with 30 minutes of high-speed Clean Mode while/after adding chemicals, followed by overnight 24/7 low-speed laminar spillover and the 10:00 AM 1-hour Clean cycle). If a WaterGuru reading is logged after an evening dose and before the next day’s 10:30 AM post-Clean cycle test, ClearWater automatically flags it as Pre-Mix / Unblended so you hold corrective dosing instead of double-dosing.',
+    actionLabel: 'Inspect WaterGuru Log',
+    targetTab: 'sheet',
+  },
+  {
     id: 'faq-dosing-safety',
     category: 'chemistry',
     question: 'What is the safest dosing sequence, pre-dissolving rule, and wait time between chemicals?',
     answer:
-      'Set the pool into Cleaning Mode (high-speed pump circulation) before starting, and pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first (always add chemical to water). Wait at least 30 minutes of high-speed circulation between Muriatic Acid and 12.5% Liquid Chlorine (never mix them), wait 4 hours between pH/alkalinity raisers (Soda Ash or Baking Soda) and Calcium Chloride to prevent cloudy calcium precipitation, wait 30 minutes between other separate chemical additions, and rinse the bucket thoroughly between chemicals.',
+      'Dose during the 5:00 PM – 10:00 PM window with the pool in Cleaning Mode (high-speed circulation), keeping Clean Mode running for 30 minutes after your final addition. Pre-dissolve or pre-dilute every chemical separately in a 5-gallon bucket of pool water first (always add chemical to water). Wait at least 30 minutes of high-speed circulation between Muriatic Acid and 12.5% Liquid Chlorine (never mix them), wait 4 hours between pH/alkalinity raisers (Soda Ash or Baking Soda) and Calcium Chloride, wait 30 minutes between other separate chemical additions, and rinse the bucket thoroughly between chemicals.',
   },
 ];
 
@@ -914,6 +924,72 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                   </p>
                 </div>
 
+                <div className="cw-ops-grid" aria-label="Operational schedule and spa rules">
+                  <article className="cw-ops-card">
+                    <h3>Pool &amp; Spa Configuration</h3>
+                    <ul>
+                      <li>
+                        <strong>13,440 gal total:</strong> 32&prime; &times; 14&prime;6&Prime; &times;
+                        4&prime; uniform-depth plaster pool (Spring 2026 finish) + connected spa.
+                      </li>
+                      <li>
+                        <strong>Circulation:</strong> 24/7 low-speed laminar spa-to-pool spillover +
+                        1 hr daily high-speed Clean Mode at <strong>10:00 AM</strong> + 30-min
+                        evening Clean Mode while/after adding chemicals.
+                      </li>
+                      <li>
+                        <strong>No Salt Added:</strong> Jandy JAOPX200 Ozone + UV, Jandy CL460
+                        filter, 50 ppm borates, 12.5% Hasachlor, 31.45% muriatic acid — keeping TDS
+                        low with borates + CYA for skin/eye comfort.
+                      </li>
+                    </ul>
+                  </article>
+
+                  <article className="cw-ops-card">
+                    <h3>Daily Schedule &amp; Pre-Mix Guard</h3>
+                    <ul>
+                      <li>
+                        <strong>10:00 AM:</strong> High-speed Clean cycle starts (homogenizes
+                        combined pool &amp; spa water).
+                      </li>
+                      <li>
+                        <strong>10:30 AM:</strong> WaterGuru SENSE S2 (C5+) runs daily scheduled
+                        test mid-Clean cycle (Flow OK baseline).
+                      </li>
+                      <li>
+                        <strong>5:00 PM – 10:00 PM:</strong> Standard chemical dosing window (+ 30
+                        min Clean Mode after adding, blending overnight via 24/7 spillover).
+                      </li>
+                      <li>
+                        <strong>Mixing-Window Guard:</strong> Any reading logged after a 5:00–10:00
+                        PM dose and before the next day&rsquo;s 10:30 AM test is flagged{' '}
+                        <strong>Pre-Mix / Unblended</strong> to prevent duplicate corrective dosing.
+                      </li>
+                    </ul>
+                  </article>
+
+                  <article className="cw-ops-card">
+                    <h3>Seasonal &amp; Weekly Heated Spa Rules</h3>
+                    <ul>
+                      <li>
+                        <strong>Winter / Spring Pool:</strong> Mostly swim-free until summer; keep
+                        winter FC at <strong>1.0–3.0 ppm</strong> below 65&deg;F and top off when FC
+                        dips to <strong>1.0–1.2 ppm</strong>.
+                      </li>
+                      <li>
+                        <strong>Weekly Heated Spa (2–3 Bathers):</strong> Connected spa is heated
+                        and used weekly. Expect a mild FC demand uptick and slight pH bump from spa
+                        jet aeration.
+                      </li>
+                      <li>
+                        <strong>Post-Spa Recovery:</strong> Flush spa back into the main body via
+                        spillover/Clean cycle and handle any small sanitizer top-off during the{' '}
+                        <strong>5:00 PM – 10:00 PM</strong> dosing window.
+                      </li>
+                    </ul>
+                  </article>
+                </div>
+
                 <div className="cw-help-guide-grid">
                   {filteredWorkflow.map((item) => (
                     <div key={item.id} className="cw-help-guide-item">
@@ -937,8 +1013,9 @@ export function HelpSection({ onNavigateTab }: HelpSectionProps) {
                 <div className="cw-help-section-head">
                   <h2 id="help-sec-chemistry">03. Chemistry Targets &amp; Dosing Rules (13,440 gal)</h2>
                   <p>
-                    All automated dosing recommendations use your 13,440-gallon uniform-depth
-                    plaster volume with 50 ppm borates and Jandy Ozone/UV sanitation.
+                    All automated dosing recommendations use your 13,440-gallon (32&prime; &times;
+                    14&prime;6&Prime; &times; 4&prime; Spring 2026 plaster) pool/spa volume with 50
+                    ppm borates, no salt added (low TDS), and Jandy JAOPX200 Ozone/UV sanitation.
                   </p>
                 </div>
 

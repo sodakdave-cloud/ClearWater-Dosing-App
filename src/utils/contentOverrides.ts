@@ -1,4 +1,4 @@
-export type ContentEditKind = 'why' | 'info' | 'instructions';
+export type ContentEditKind = 'why' | 'info' | 'instructions' | 'url';
 
 export interface ContentEditTarget {
   key: string;

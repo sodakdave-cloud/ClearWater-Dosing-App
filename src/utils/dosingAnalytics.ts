@@ -2,7 +2,13 @@ import type { ChartPoint } from '../components/ChartsSection';
 import type { DoseCompletionRecord } from '../services/reorderApi';
 import { classifyChemical, type ChemicalKind } from './dosingWait';
 import { isSkippedText } from './skippedStatus';
-import { formatPoolTimeOnly, formatPoolTimestamp, parseTimestampMs } from './time';
+import {
+  formatPoolTimeOnly,
+  formatPoolTimestamp,
+  getNextDayPacificTimeMs,
+  getPacificWallClockParts,
+  parseTimestampMs,
+} from './time';
 
 export const POOL_GALLONS = 13440;
 const HOUR_MS = 60 * 60 * 1000;
@@ -143,6 +149,26 @@ export function getPostDoseWindowMs(kind: ChemicalKind): number {
   }
 }
 
+/**
+ * Returns true if a dose completion timestamp falls within the standard
+ * evening chemical dosing window: 5:00 PM – 10:00 PM Las Vegas PT.
+ */
+export function isEveningDosingWindow(completedMs: number): boolean {
+  if (!Number.isFinite(completedMs) || completedMs <= 0) return false;
+  const p = getPacificWallClockParts(new Date(completedMs));
+  return p.hour >= 17 && (p.hour < 22 || (p.hour === 22 && p.minute === 0));
+}
+
+/**
+ * If a dose was logged during the standard evening dosing window (5:00 PM – 10:00 PM PT),
+ * returns the epoch ms of the next day's 10:30 AM PT post-Clean cycle WaterGuru test.
+ * Any WaterGuru reading logged before that timestamp is Pre-Mix / Unblended.
+ */
+export function getEveningDosePreMixEndMs(completedMs: number): number | null {
+  if (!isEveningDosingWindow(completedMs)) return null;
+  return getNextDayPacificTimeMs(completedMs, 10, 30);
+}
+
 export interface PostDoseMatch {
   record: DoseCompletionRecord;
   kind: ChemicalKind;
@@ -154,21 +180,31 @@ export interface PostDoseMatch {
   actualDelta: number | null;
   deltaFormatted: string | null;
   alignment: 'expected' | 'mixing' | 'opposite';
+  isEveningPreMix: boolean;
+  preMixEndMs: number | null;
 }
 
 export interface PostDoseEvaluation {
-  status: 'expected_post_dose' | 'mixing_window' | 'opposite_direction' | 'none';
+  status:
+    | 'pre_mix_unblended'
+    | 'expected_post_dose'
+    | 'mixing_window'
+    | 'opposite_direction'
+    | 'none';
   headline: string;
   summary: string;
   primaryMatch: PostDoseMatch | null;
   matches: PostDoseMatch[];
+  preMixUntilLabel?: string;
 }
 
 function evaluateSingleDoseAgainstReading(
   record: DoseCompletionRecord,
   completedMs: number,
   reading: ChartPoint,
-  prevReading: ChartPoint | null
+  prevReading: ChartPoint | null,
+  preMixEndMs: number | null,
+  isEveningPreMix: boolean
 ): PostDoseMatch {
   const kind = classifyChemical(record.chemical || '');
   const elapsedMs = Math.max(0, reading.ts - completedMs);
@@ -301,13 +337,17 @@ function evaluateSingleDoseAgainstReading(
     actualDelta,
     deltaFormatted,
     alignment,
+    isEveningPreMix,
+    preMixEndMs,
   };
 }
 
 /**
- * Evaluates a WaterGuru reading (especially one flagged Suspicious or showing a sudden
- * shift) against logged dosing completions to explain expected post-dose shifts vs.
- * unexplained sensor/cassette anomalies.
+ * Evaluates a WaterGuru reading against logged dosing completions to:
+ * 1. Enforce the Mixing-Window Guard Rule: any reading after an evening dose
+ *    (5:00 PM – 10:00 PM PT) and before the next day's 10:30 AM PT post-Clean test
+ *    is flagged as Pre-Mix / Unblended rather than triggering a duplicate corrective dose.
+ * 2. Explain expected post-dose shifts vs. unexplained sensor/cassette anomalies.
  */
 export function evaluatePostDoseReading(
   reading: ChartPoint | null | undefined,
@@ -335,11 +375,20 @@ export function evaluatePostDoseReading(
     const kind = classifyChemical(rec.chemical || '');
     if (kind === 'non_chemical') continue;
 
+    const preMixEndMs = getEveningDosePreMixEndMs(completedMs);
+    const isEveningPreMix = preMixEndMs !== null && reading.ts < preMixEndMs;
     const windowMs = getPostDoseWindowMs(kind);
-    if (elapsedMs > windowMs) continue;
+    if (!isEveningPreMix && elapsedMs > windowMs) continue;
 
     matches.push(
-      evaluateSingleDoseAgainstReading(rec, completedMs, reading, prevReading ?? null)
+      evaluateSingleDoseAgainstReading(
+        rec,
+        completedMs,
+        reading,
+        prevReading ?? null,
+        preMixEndMs,
+        isEveningPreMix
+      )
     );
   }
 
@@ -350,6 +399,32 @@ export function evaluatePostDoseReading(
       summary: '',
       primaryMatch: null,
       matches: [],
+    };
+  }
+
+  const eveningPreMixMatches = matches
+    .filter((m) => m.isEveningPreMix)
+    .sort((a, b) => a.elapsedMs - b.elapsedMs);
+
+  if (eveningPreMixMatches.length > 0) {
+    const primary = eveningPreMixMatches[0];
+    const chemDesc = primary.record.amount
+      ? `${primary.record.chemical} (${primary.record.amount})`
+      : primary.record.chemical;
+    const byPart = primary.record.completedBy ? ` by ${primary.record.completedBy}` : '';
+    const timePart = formatPoolTimestamp(primary.completedMs, primary.record.completedAtISO);
+    const untilLabel = primary.preMixEndMs
+      ? formatPoolTimestamp(primary.preMixEndMs)
+      : 'next 10:30 AM PT test';
+    const deltaPart = primary.deltaFormatted ? ` (${primary.deltaFormatted})` : '';
+
+    return {
+      status: 'pre_mix_unblended',
+      headline: 'Pre-Mix / Unblended Reading — Hold Corrective Dosing',
+      summary: `${chemDesc} was logged during the 5:00–10:00 PM dosing window at ${timePart}${byPart} (${primary.elapsedLabel} before this reading${deltaPart}). Because this WaterGuru reading occurred before the next 10:30 AM PT post-Clean cycle test (${untilLabel}), treat it as Pre-Mix / Unblended and do not add a duplicate corrective dose until after the 10:00 AM high-speed Clean cycle finishes blending.`,
+      primaryMatch: primary,
+      matches,
+      preMixUntilLabel: untilLabel,
     };
   }
 
@@ -558,10 +633,13 @@ export function analyzeDoseEffectiveness(
       }
 
       // First settled reading within [minPostMs, maxPostMs] after dose
+      // (for 5:00-10:00 PM evening doses, wait until the next day's 10:30 AM PT post-Clean test)
+      const eveningPreMixEndMs = getEveningDosePreMixEndMs(completedMs);
+      const earliestSettledMs = Math.max(completedMs + minPostMs, eveningPreMixEndMs ?? 0);
       for (let i = 0; i < sortedPoints.length; i += 1) {
         const pt = sortedPoints[i];
         const deltaMs = pt.ts - completedMs;
-        if (deltaMs < minPostMs) continue;
+        if (pt.ts < earliestSettledMs) continue;
         if (deltaMs > maxPostMs) break;
         const v = extractVal(pt);
         if (typeof v === 'number' && Number.isFinite(v)) {

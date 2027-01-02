@@ -7,6 +7,7 @@ import {
   type AuthUserSummary,
 } from '../services/reorderApi';
 import { formatRoleLabel, type EditorSession } from '../utils/editorSession';
+import { toSafeHttpUrl } from '../utils/sanitize';
 
 export interface AuthSignInFormProps {
   /** Whether the form is currently visible/active (triggers focus & user list refresh). */
@@ -521,6 +522,7 @@ export function ContentEditModal({
   const [draft, setDraft] = useState<string>('');
   const [localError, setLocalError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!target) {
@@ -531,7 +533,12 @@ export function ContentEditModal({
     setDraft(target.currentValue);
     setLocalError(null);
     const timer = window.setTimeout(() => {
-      textareaRef.current?.focus();
+      if (target.kind === 'url') {
+        urlInputRef.current?.focus();
+        urlInputRef.current?.select();
+      } else {
+        textareaRef.current?.focus();
+      }
     }, 25);
     return () => window.clearTimeout(timer);
   }, [target]);
@@ -549,20 +556,40 @@ export function ContentEditModal({
 
   if (!target) return null;
 
+  const isUrlEdit = target.kind === 'url';
   const isCustomized = target.currentValue.trim() !== target.defaultValue.trim();
   const kindTitle =
-    target.kind === 'instructions'
-      ? 'Edit Instructions'
-      : target.kind === 'info'
-        ? 'Edit Info Note'
-        : 'Edit Why This Matters';
+    target.kind === 'url'
+      ? 'Edit YouTube Video Link'
+      : target.kind === 'instructions'
+        ? 'Edit Instructions'
+        : target.kind === 'info'
+          ? 'Edit Info Note'
+          : 'Edit Why This Matters';
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isBusy) return;
     const cleaned = draft.trim();
     if (!cleaned) {
-      setLocalError('Text cannot be empty. Use "Reset to Default" to restore the built-in copy.');
+      setLocalError(
+        isUrlEdit
+          ? 'URL cannot be empty. Use "Reset to Default" to restore the built-in YouTube link.'
+          : 'Text cannot be empty. Use "Reset to Default" to restore the built-in copy.'
+      );
+      return;
+    }
+    if (isUrlEdit) {
+      const safe = toSafeHttpUrl(cleaned);
+      if (!safe) {
+        setLocalError('Please enter a valid web link starting with https:// or http://');
+        return;
+      }
+      setLocalError(null);
+      const ok = await onSave(target.key, safe, target.label);
+      if (ok) {
+        onCancel();
+      }
       return;
     }
     setLocalError(null);
@@ -589,22 +616,38 @@ export function ContentEditModal({
         <h2 id="content-edit-modal-title">{kindTitle}</h2>
         <p className="cw-content-edit-subtitle">
           <strong>{target.label}</strong>
-          {target.isMultilineSteps
-            ? ' — Enter one numbered step per line.'
-            : ' — Admin edits apply immediately and override the default copy.'}
+          {isUrlEdit
+            ? ' — Paste any valid YouTube link (https://...) to override the default video.'
+            : target.isMultilineSteps
+              ? ' — Enter one numbered step per line.'
+              : ' — Admin edits apply immediately and override the default copy.'}
         </p>
 
         <form onSubmit={handleSubmit} className="cw-modal-form">
-          <textarea
-            ref={textareaRef}
-            className="cw-content-edit-textarea"
-            rows={target.isMultilineSteps ? 9 : 6}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            maxLength={4000}
-            disabled={isBusy}
-            required
-          />
+          {isUrlEdit ? (
+            <input
+              ref={urlInputRef}
+              type="url"
+              className="cw-edit-input"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=..."
+              maxLength={1000}
+              disabled={isBusy}
+              required
+            />
+          ) : (
+            <textarea
+              ref={textareaRef}
+              className="cw-content-edit-textarea"
+              rows={target.isMultilineSteps ? 9 : 6}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={4000}
+              disabled={isBusy}
+              required
+            />
+          )}
 
           {localError && (
             <div className="cw-modal-error" role="alert">

@@ -13,21 +13,28 @@ import {
   ArrowLeft,
   CalendarCheck,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   ClipboardList,
   Droplets,
   Eye,
   EyeOff,
+  FlaskConical,
+  History,
   Home,
   LayoutGrid,
   LineChart,
   LogIn,
   LogOut,
+  Pencil,
   Printer,
   RefreshCw,
+  RotateCcw,
   Scale,
   ShoppingCart,
   SlidersHorizontal,
+  Tag,
   Upload,
   User,
   Wrench,
@@ -53,13 +60,27 @@ import { QuickReorderSection } from './components/QuickReorderSection';
 import {
   SimulatedReportPreview,
   type SimulatedReportResult,
+  type SimulatorSeasonMode,
 } from './components/ReportSimulatorCard';
 import { SandboxEmailModal } from './components/SandboxEmailModal';
 import {
   SEASONAL_MAINTENANCE_GROUPS,
   SeasonalMaintenanceSection,
 } from './components/SeasonalMaintenanceSection';
+import {
+  APP_VERSION_OVERRIDE_KEY,
+  BUILD_APP_VERSION,
+  bumpSemver,
+  normalizeSemver,
+  resolveEffectiveAppVersion,
+} from './utils/appVersion';
 import { isSkippedText } from './utils/skippedStatus';
+import {
+  buildPastDosingReport,
+  getPastReportOverrideKey,
+  parsePastReportOverride,
+  type PastReportOverride,
+} from './utils/pastReports';
 import { TestPageSection } from './components/TestPageSection';
 import {
   isAuthFailureError,
@@ -141,6 +162,7 @@ interface MountedWaitTimerSlot {
 
 type TabName =
   | 'report'
+  | 'history'
   | 'charts'
   | 'comparison'
   | 'equipment'
@@ -336,7 +358,15 @@ const GAS_HOST = 'script.google.com';
 const CW_STAGING_ID = 'AKfycbx3csKZQwhAd0Wjs90Q0737oQS4B5aDSdXO2D1KIABdGb1HJC-wO-i2v9gJ4AqnxB5U';
 const API_URL = 'https://' + GAS_HOST + '/macros/s/' + CW_STAGING_ID + '/exec?format=json&env=staging';
 
-const SUBMENU_TABS: TabName[] = ['charts', 'maintenance', 'equipment', 'sheet', 'reorder', 'comparison'];
+const SUBMENU_TABS: TabName[] = [
+  'charts',
+  'history',
+  'maintenance',
+  'equipment',
+  'sheet',
+  'reorder',
+  'comparison',
+];
 
 function formatPoolGallons(rawVolume: string | number | undefined): string {
   const normalized = String(rawVolume ?? '').replace(/,/g, '').trim();
@@ -350,13 +380,31 @@ function formatPoolGallons(rawVolume: string | number | undefined): string {
 function computeSeasonStats(points: ChartPoint[] | undefined): {
   latestTempF: number | null;
   consecutiveSummerDays: number | null;
+  latestFlow: number | null;
+  readingTimestampMs: number | null;
+  lowFlow: boolean | null;
 } {
   if (!points || points.length === 0) {
-    return { latestTempF: null, consecutiveSummerDays: null };
+    return {
+      latestTempF: null,
+      consecutiveSummerDays: null,
+      latestFlow: null,
+      readingTimestampMs: null,
+      lowFlow: null,
+    };
+  }
+
+  let latestPoint: ChartPoint | null = null;
+  for (const pt of points) {
+    if (pt.hidden) continue;
+    if (!latestPoint || pt.ts > latestPoint.ts) {
+      latestPoint = pt;
+    }
   }
 
   const byDay = new Map<string, { ts: number; tempF: number }>();
   for (const pt of points) {
+    if (pt.hidden) continue;
     if (typeof pt.tempF !== 'number' || !Number.isFinite(pt.tempF)) continue;
     const key = formatPoolDayKey(pt.ts, pt.shortDate || String(pt.ts));
     const existing = byDay.get(key);
@@ -366,8 +414,24 @@ function computeSeasonStats(points: ChartPoint[] | undefined): {
   }
 
   const daily = Array.from(byDay.values()).sort((a, b) => b.ts - a.ts);
+  const latestFlow =
+    latestPoint && typeof latestPoint.flow === 'number' && Number.isFinite(latestPoint.flow)
+      ? latestPoint.flow
+      : null;
+  const readingTimestampMs =
+    latestPoint && typeof latestPoint.ts === 'number' && Number.isFinite(latestPoint.ts)
+      ? latestPoint.ts
+      : null;
+  const lowFlow = latestPoint ? Boolean(latestPoint.lowFlow) : null;
+
   if (daily.length === 0) {
-    return { latestTempF: null, consecutiveSummerDays: null };
+    return {
+      latestTempF: null,
+      consecutiveSummerDays: null,
+      latestFlow,
+      readingTimestampMs,
+      lowFlow,
+    };
   }
 
   let consecutiveSummerDays = 0;
@@ -382,6 +446,9 @@ function computeSeasonStats(points: ChartPoint[] | undefined): {
   return {
     latestTempF: daily[0].tempF,
     consecutiveSummerDays,
+    latestFlow,
+    readingTimestampMs,
+    lowFlow,
   };
 }
 
@@ -578,7 +645,56 @@ export default function App() {
   const [reportSeasonStats, setReportSeasonStats] = useState<{
     latestTempF: number | null;
     consecutiveSummerDays: number | null;
-  }>({ latestTempF: null, consecutiveSummerDays: null });
+    latestFlow: number | null;
+    readingTimestampMs: number | null;
+    lowFlow: boolean | null;
+  }>({
+    latestTempF: null,
+    consecutiveSummerDays: null,
+    latestFlow: null,
+    readingTimestampMs: null,
+    lowFlow: null,
+  });
+  const [selectedPastReportTs, setSelectedPastReportTs] = useState<number | null>(null);
+  const [currentLogSubView, setCurrentLogSubView] = useState<'readings' | 'dosing'>('readings');
+  const [logSubViewRequest, setLogSubViewRequest] = useState<{
+    view: 'readings' | 'dosing';
+    seq: number;
+  } | null>(null);
+  const [editingPastReportTs, setEditingPastReportTs] = useState<number | null>(null);
+  const [pastEditDraft, setPastEditDraft] = useState<{
+    fc: string;
+    ph: string;
+    ta: string;
+    ch: string;
+    cya: string;
+    tempF: string;
+    flow: string;
+    seasonMode: SimulatorSeasonMode;
+    suspicious: boolean;
+    adminNote: string;
+  }>({
+    fc: '',
+    ph: '',
+    ta: '',
+    ch: '',
+    cya: '',
+    tempF: '',
+    flow: '',
+    seasonMode: 'auto',
+    suspicious: false,
+    adminNote: '',
+  });
+  const [pastEditNotice, setPastEditNotice] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  const [versionGenOpen, setVersionGenOpen] = useState<boolean>(false);
+  const [customVersionDraft, setCustomVersionDraft] = useState<string>('');
+  const [versionNotice, setVersionNotice] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [contentOverrides, setContentOverrides] = useState<Record<string, string>>(() =>
     loadCachedContentOverrides()
   );
@@ -885,8 +1001,12 @@ export default function App() {
   }, []);
 
   const submitDoseCompletionUpdates = useCallback(
-    async (updates: DoseCompletionStepInput[]): Promise<boolean> => {
-      if (!currentReportTimestamp || updates.length === 0) {
+    async (
+      updates: DoseCompletionStepInput[],
+      overrideReportTimestamp?: string
+    ): Promise<boolean> => {
+      const targetReportTs = overrideReportTimestamp || currentReportTimestamp;
+      if (!targetReportTs || updates.length === 0) {
         return false;
       }
 
@@ -898,7 +1018,7 @@ export default function App() {
       const previous = doseCompletions;
       const optimistic = applyStepCompletionUpdates(
         previous,
-        currentReportTimestamp,
+        targetReportTs,
         updates,
         session.editor
       );
@@ -909,7 +1029,7 @@ export default function App() {
 
       const res = await markDoseCompleteAction({
         auth: { token: session.token, passcode: session.passcode },
-        reportTimestamp: currentReportTimestamp,
+        reportTimestamp: targetReportTs,
         steps: updates,
       });
 
@@ -1622,11 +1742,42 @@ export default function App() {
     };
   }, [chartRows, effectiveHiddenLogRowKeys, effectiveLogPoints, sandboxChartPoint]);
 
+  const pastReportCandidates = useMemo<ChartPoint[]>(() => {
+    const hiddenSet = new Set(effectiveHiddenLogRowKeys);
+    const showHiddenForAdmin = isAdminSession(effectiveSession);
+    return effectiveLogPoints
+      .filter(
+        (pt) =>
+          !pt.isSandbox &&
+          Number.isFinite(pt.ts) &&
+          (showHiddenForAdmin || (!pt.hidden && !hiddenSet.has(getLogRowKey(pt))))
+      )
+      .sort((a, b) => b.ts - a.ts);
+  }, [effectiveLogPoints, effectiveHiddenLogRowKeys, effectiveSession]);
+
+  const selectedPastReportIndex = useMemo(() => {
+    if (pastReportCandidates.length === 0) return -1;
+    if (selectedPastReportTs !== null) {
+      const idx = pastReportCandidates.findIndex((pt) => pt.ts === selectedPastReportTs);
+      if (idx >= 0) return idx;
+    }
+    return 0;
+  }, [pastReportCandidates, selectedPastReportTs]);
+
+  const selectedPastReport = useMemo(() => {
+    if (selectedPastReportIndex < 0) return null;
+    const pt = pastReportCandidates[selectedPastReportIndex];
+    const prevChrono = pastReportCandidates[selectedPastReportIndex + 1] ?? null;
+    const override = parsePastReportOverride(contentOverrides[getPastReportOverrideKey(pt.ts)]);
+    return buildPastDosingReport(pt, prevChrono, effectiveDoseCompletions, override);
+  }, [pastReportCandidates, selectedPastReportIndex, effectiveDoseCompletions, contentOverrides]);
+
   const mixingWindowInfo = useMemo(() => {
     if (doseCompletions.length === 0) return null;
     let best: { completedMs: number; completedAtISO: string; completedBy?: string } | null = null;
 
     for (const rec of doseCompletions) {
+      if (isSkippedText(rec.comment)) continue;
       const completedMs = parseTimestampMs(rec.completedAtISO);
       if (completedMs === null) continue;
 
@@ -1803,6 +1954,201 @@ export default function App() {
     [contentOverrides, editorSession, handleLockSession]
   );
 
+  const effectiveAppVersion = useMemo(
+    () => resolveEffectiveAppVersion(contentOverrides),
+    [contentOverrides]
+  );
+
+  const handleApplyAppVersion = useCallback(
+    async (rawNext: string) => {
+      const normalized = normalizeSemver(rawNext);
+      if (!normalized) {
+        setVersionNotice({
+          text: 'Enter a valid semantic version like 1.0.1 or 1.2.0.',
+          isError: true,
+        });
+        return;
+      }
+      setVersionNotice(null);
+      const ok = await handleSaveContentOverride(
+        APP_VERSION_OVERRIDE_KEY,
+        normalized,
+        'App Version'
+      );
+      if (ok) {
+        setCustomVersionDraft(normalized);
+        setVersionNotice({
+          text: `Version updated to v${normalized}.`,
+          isError: false,
+        });
+      }
+    },
+    [handleSaveContentOverride]
+  );
+
+  const handleResetAppVersion = useCallback(async () => {
+    setVersionNotice(null);
+    const ok = await handleResetContentOverride(APP_VERSION_OVERRIDE_KEY, 'App Version');
+    if (ok) {
+      setCustomVersionDraft(BUILD_APP_VERSION);
+      setVersionNotice({
+        text: `Reset to build version v${BUILD_APP_VERSION}.`,
+        isError: false,
+      });
+    }
+  }, [handleResetContentOverride]);
+
+  const handleSelectPastReport = useCallback((ts: number | null) => {
+    setSelectedPastReportTs(ts);
+    setEditingPastReportTs(null);
+    setPastEditNotice(null);
+  }, []);
+
+  const handleOpenPastReportEditor = useCallback(() => {
+    if (!isAdminUser || !selectedPastReport) return;
+    const eff = selectedPastReport.effectiveInputs;
+    setPastEditDraft({
+      fc: eff.fc,
+      ph: eff.ph,
+      ta: eff.ta,
+      ch: eff.ch,
+      cya: eff.cya,
+      tempF: eff.tempF,
+      flow: eff.flow,
+      seasonMode: eff.seasonMode,
+      suspicious: eff.suspiciousMode === 'on',
+      adminNote: selectedPastReport.override?.adminNote || '',
+    });
+    setPastEditNotice(null);
+    setEditingPastReportTs(selectedPastReport.point.ts);
+  }, [isAdminUser, selectedPastReport]);
+
+  const handleSavePastReportEdit = useCallback(async () => {
+    if (!isAdminUser || !selectedPastReport) return;
+    const payload: PastReportOverride = {
+      fc: pastEditDraft.fc.trim(),
+      ph: pastEditDraft.ph.trim(),
+      ta: pastEditDraft.ta.trim(),
+      ch: pastEditDraft.ch.trim(),
+      cya: pastEditDraft.cya.trim(),
+      tempF: pastEditDraft.tempF.trim(),
+      flow: pastEditDraft.flow.trim(),
+      seasonMode: pastEditDraft.seasonMode,
+      suspicious: pastEditDraft.suspicious,
+      ...(pastEditDraft.adminNote.trim() ? { adminNote: pastEditDraft.adminNote.trim() } : {}),
+      updatedBy: effectiveSession?.editor || 'Admin',
+      updatedAtISO: toPacificISOString(new Date()) ?? new Date().toISOString(),
+    };
+    const key = getPastReportOverrideKey(selectedPastReport.point.ts);
+    const ok = await handleSaveContentOverride(
+      key,
+      JSON.stringify(payload),
+      `Past Report (${selectedPastReport.report.generatedAtLabel})`
+    );
+    if (ok) {
+      setEditingPastReportTs(null);
+      setPastEditNotice({
+        text: `Saved Admin edits for ${selectedPastReport.report.generatedAtLabel}.`,
+        isError: false,
+      });
+    } else {
+      setPastEditNotice({
+        text: 'Unable to save edits to this past report.',
+        isError: true,
+      });
+    }
+  }, [
+    effectiveSession?.editor,
+    handleSaveContentOverride,
+    isAdminUser,
+    pastEditDraft,
+    selectedPastReport,
+  ]);
+
+  const handleResetPastReportEdit = useCallback(async () => {
+    if (!isAdminUser || !selectedPastReport) return;
+    const key = getPastReportOverrideKey(selectedPastReport.point.ts);
+    const ok = await handleResetContentOverride(
+      key,
+      `Past Report (${selectedPastReport.report.generatedAtLabel})`
+    );
+    if (ok) {
+      setEditingPastReportTs(null);
+      setPastEditNotice({
+        text: `Restored original WaterGuru values for ${selectedPastReport.report.generatedAtLabel}.`,
+        isError: false,
+      });
+    }
+  }, [handleResetContentOverride, isAdminUser, selectedPastReport]);
+
+  const handleSavePastSingleStep = useCallback(
+    async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
+      if (!isAdminUser || !selectedPastReport) return false;
+      const targetTs =
+        toPacificISOString(selectedPastReport.point.ts) ||
+        selectedPastReport.report.generatedAtLabel;
+      return submitDoseCompletionUpdates(
+        [
+          {
+            stepNumber: step.stepNumber,
+            chemical: step.chemical,
+            amount: step.amount,
+            completedAtISO,
+            ...(comment.trim() ? { comment: comment.trim() } : {}),
+          },
+        ],
+        targetTs
+      );
+    },
+    [isAdminUser, selectedPastReport, submitDoseCompletionUpdates]
+  );
+
+  const handleUndoPastSingleStep = useCallback(
+    async (step: ParsedDosingStep): Promise<boolean> => {
+      if (!isAdminUser || !selectedPastReport) return false;
+      const targetTs =
+        toPacificISOString(selectedPastReport.point.ts) ||
+        selectedPastReport.report.generatedAtLabel;
+      return submitDoseCompletionUpdates(
+        [
+          {
+            stepNumber: step.stepNumber,
+            chemical: step.chemical,
+            amount: step.amount,
+            completedAtISO: null,
+          },
+        ],
+        targetTs
+      );
+    },
+    [isAdminUser, selectedPastReport, submitDoseCompletionUpdates]
+  );
+
+  const handleSavePastAllSteps = useCallback(
+    async (
+      steps: ParsedDosingStep[],
+      completedAtISO: string,
+      comment: string
+    ): Promise<boolean> => {
+      if (!isAdminUser || !selectedPastReport) return false;
+      const cleanedComment = comment.trim();
+      const targetTs =
+        toPacificISOString(selectedPastReport.point.ts) ||
+        selectedPastReport.report.generatedAtLabel;
+      return submitDoseCompletionUpdates(
+        steps.map((step) => ({
+          stepNumber: step.stepNumber,
+          chemical: step.chemical,
+          amount: step.amount,
+          completedAtISO,
+          ...(cleanedComment ? { comment: cleanedComment } : {}),
+        })),
+        targetTs
+      );
+    },
+    [isAdminUser, selectedPastReport, submitDoseCompletionUpdates]
+  );
+
   const activeMaintenanceCompletions = sandboxReport
     ? sandboxMaintenanceCompletions
     : maintenanceCompletions;
@@ -1859,6 +2205,15 @@ export default function App() {
         return;
       }
 
+      const prepStartBtn = target?.closest<HTMLButtonElement>('.cw-prep-start-btn');
+      if (prepStartBtn) {
+        const card = prepStartBtn.closest('.cw-dosing-prep-card');
+        if (!card) return;
+        const isOpen = card.classList.toggle('cw-prep-detail-open');
+        prepStartBtn.setAttribute('aria-expanded', String(isOpen));
+        return;
+      }
+
       const instrBtn = target?.closest<HTMLButtonElement>('.cw-instructions-btn');
       if (instrBtn) {
         const card = instrBtn.closest('.cw-dosing-card');
@@ -1871,7 +2226,7 @@ export default function App() {
       const btn = target?.closest<HTMLButtonElement>('.cw-card-info-btn');
       if (!btn) return;
       const card = btn.closest(
-        '.cw-chem-card, .cw-safeguard-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
+        '.cw-chem-card, .cw-safeguard-card, .cw-pump-speed-card, .cw-dosing-mark-tip, .cw-dosing-card, .cw-dosing-wait-connector, .cw-dosing-prep-card, .cw-dosing-finish-card'
       );
       if (!card) return;
       const isOpen = card.classList.toggle('cw-info-open');
@@ -1900,11 +2255,22 @@ export default function App() {
     [closeDropdown]
   );
 
+  const openLogSubView = useCallback(
+    (view: 'readings' | 'dosing') => {
+      setCurrentLogSubView(view);
+      setLogSubViewRequest({ view, seq: Date.now() });
+      showTab('sheet');
+    },
+    [showTab]
+  );
+
   const handleSetEmulatedRole = useCallback(
     (mode: 'off' | 'dosing' | 'guest') => {
       setEmulatedRole(mode);
       if (mode !== 'off') {
         setEditingContentTarget(null);
+        setEditingPastReportTs(null);
+        setVersionGenOpen(false);
         if (mode === 'guest') {
           setIsMarkAllOpen(false);
         }
@@ -2103,6 +2469,7 @@ export default function App() {
   const isSubmenuActive = SUBMENU_TABS.includes(currentTab);
   const printViewTitles: Record<TabName, string> = {
     report: 'Dosing Report',
+    history: 'History Reports',
     charts: 'Charts',
     comparison: 'Pool Comparison',
     equipment: 'Equipment',
@@ -2401,14 +2768,44 @@ export default function App() {
                 <a
                   href="#sheet"
                   id="tab-sheet"
-                  className={currentTab === 'sheet' ? 'active' : undefined}
+                  className={
+                    currentTab === 'sheet' && currentLogSubView === 'readings'
+                      ? 'active'
+                      : undefined
+                  }
                   onClick={(e) => {
                     e.preventDefault();
-                    showTab('sheet');
+                    openLogSubView('readings');
                   }}
                 >
                   <ClipboardList size={15} aria-hidden="true" />
                   <span>WaterGuru Log</span>
+                </a>
+                <a
+                  href="#dosing-log"
+                  id="tab-dosing-log"
+                  className={
+                    currentTab === 'sheet' && currentLogSubView === 'dosing' ? 'active' : undefined
+                  }
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openLogSubView('dosing');
+                  }}
+                >
+                  <FlaskConical size={15} aria-hidden="true" />
+                  <span>Dosing Log</span>
+                </a>
+                <a
+                  href="#history"
+                  id="tab-history"
+                  className={currentTab === 'history' ? 'active' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    showTab('history');
+                  }}
+                >
+                  <History size={15} aria-hidden="true" />
+                  <span>History Reports</span>
                 </a>
                 {uploadFormUrl !== null && (
                   <a
@@ -2525,45 +2922,14 @@ export default function App() {
             className={`cw-emulate-strip${currentTab === 'report' ? ' cw-sandbox-report-strip-narrow' : ''}`}
             role="status"
           >
-            <div className="cw-emulate-strip-info">
-              <span className="cw-emulate-pill">
-                <Eye size={13} aria-hidden="true" />
-                <span>
-                  {activeEmulatedRole === 'guest'
-                    ? 'PREVIEWING GUEST (SIGNED OUT)'
-                    : 'PREVIEWING NON-ADMIN (DOSING USER)'}
-                </span>
-              </span>
-              <p className="cw-emulate-sub">
+            <span className="cw-emulate-pill">
+              <Eye size={13} aria-hidden="true" />
+              <span>
                 {activeEmulatedRole === 'guest'
-                  ? 'Viewing as a signed-out guest. All edit controls are hidden and Mark Complete buttons are grayed out.'
-                  : 'Admin edit pencils, WaterGuru Log row hiding, Quick Reorder editing, and Tools & Simulator are hidden.'}
-              </p>
-            </div>
-            <div className="cw-emulate-actions">
-              <button
-                type="button"
-                className={`cw-emulate-mode-btn${activeEmulatedRole === 'dosing' ? ' is-active' : ''}`}
-                onClick={() => handleSetEmulatedRole('dosing')}
-              >
-                Dosing User
-              </button>
-              <button
-                type="button"
-                className={`cw-emulate-mode-btn${activeEmulatedRole === 'guest' ? ' is-active' : ''}`}
-                onClick={() => handleSetEmulatedRole('guest')}
-              >
-                Guest
-              </button>
-              <button
-                type="button"
-                className="cw-emulate-exit-btn"
-                onClick={() => handleSetEmulatedRole('off')}
-              >
-                <EyeOff size={14} aria-hidden="true" />
-                <span>Return to Admin</span>
-              </button>
-            </div>
+                  ? 'PREVIEWING GUEST (SIGNED OUT)'
+                  : 'PREVIEWING NON-ADMIN (DOSING USER)'}
+              </span>
+            </span>
           </div>
         )}
 
@@ -2590,19 +2956,21 @@ export default function App() {
               </p>
             </div>
             <div className="cw-header-actions cw-sandbox-report-actions">
-              <button
-                type="button"
-                className="cw-refresh-btn"
-                onClick={() =>
-                  handleOpenSandboxEmail({
-                    modeLabel: sandboxReport.modeLabel,
-                    result: sandboxReport.result,
-                  })
-                }
-              >
-                Send Dosing Email
-              </button>
-              {currentTab !== 'test' && (
+              {isAdminUser && (
+                <button
+                  type="button"
+                  className="cw-refresh-btn"
+                  onClick={() =>
+                    handleOpenSandboxEmail({
+                      modeLabel: sandboxReport.modeLabel,
+                      result: sandboxReport.result,
+                    })
+                  }
+                >
+                  Send Dosing Email
+                </button>
+              )}
+              {isAdminUser && currentTab !== 'test' && (
                 <button
                   type="button"
                   className="cw-refresh-btn"
@@ -2666,9 +3034,414 @@ export default function App() {
             isAdmin={isAdminUser}
             isBusy={isSavingHiddenRow}
             statusMessage={logStatusMsg}
+            requestedSubView={logSubViewRequest}
+            onSubViewChange={setCurrentLogSubView}
             onToggleHideRow={handleToggleHideLogRow}
-            onNavigateToReorder={() => showTab('reorder')}
+            onOpenPastReport={(row) => {
+              if (row.isSandbox) {
+                showTab('report');
+              } else {
+                handleSelectPastReport(row.ts);
+                showTab('history');
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
+        </section>
+
+        <section
+          id="view-history"
+          className={`cw-view${activeView === 'history' ? ' active' : ''}`}
+        >
+          <div className="cw-history-page-wrap">
+            {pastReportCandidates.length === 0 ? (
+              <div className="cw-card">
+                <div className="cw-empty">
+                  <p>No archived dosing reports are available yet.</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="cw-past-reports-bar" role="region" aria-label="History dosing reports">
+                  <div className="cw-past-reports-select-row">
+                    <label className="cw-past-reports-label" htmlFor="cw-past-report-select">
+                      <History size={15} aria-hidden="true" />
+                      <span>History Reports</span>
+                    </label>
+                    <select
+                      id="cw-past-report-select"
+                      className="cw-past-report-select"
+                      aria-label="Select a historical dosing report"
+                      value={selectedPastReport ? String(selectedPastReport.point.ts) : ''}
+                      onChange={(e) => {
+                        const num = Number(e.target.value);
+                        handleSelectPastReport(Number.isFinite(num) ? num : null);
+                      }}
+                    >
+                      {pastReportCandidates.map((pt, idx) => {
+                        const tsText = formatPoolTimestamp(pt.ts, pt.label);
+                        const fcText =
+                          typeof pt.fc === 'number' && Number.isFinite(pt.fc)
+                            ? `FC ${pt.fc.toFixed(1)}`
+                            : '';
+                        const phText =
+                          typeof pt.ph === 'number' && Number.isFinite(pt.ph)
+                            ? `pH ${pt.ph.toFixed(2)}`
+                            : '';
+                        const isEdited = Boolean(contentOverrides[getPastReportOverrideKey(pt.ts)]);
+                        const metricsText = [fcText, phText, isEdited ? 'Edited' : '']
+                          .filter(Boolean)
+                          .join(' · ');
+                        return (
+                          <option key={`${pt.ts}-${idx}`} value={String(pt.ts)}>
+                            {tsText}
+                            {metricsText ? ` — ${metricsText}` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div className="cw-past-reports-nav">
+                    <button
+                      type="button"
+                      className="cw-past-nav-btn"
+                      disabled={selectedPastReportIndex >= pastReportCandidates.length - 1}
+                      onClick={() => {
+                        if (selectedPastReportIndex < pastReportCandidates.length - 1) {
+                          handleSelectPastReport(
+                            pastReportCandidates[selectedPastReportIndex + 1].ts
+                          );
+                        }
+                      }}
+                      title="View older dosing report"
+                    >
+                      <ChevronLeft size={14} aria-hidden="true" />
+                      <span>Older</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cw-past-nav-btn"
+                      disabled={selectedPastReportIndex <= 0}
+                      onClick={() => {
+                        if (selectedPastReportIndex > 0) {
+                          handleSelectPastReport(
+                            pastReportCandidates[selectedPastReportIndex - 1].ts
+                          );
+                        }
+                      }}
+                      title="View newer dosing report"
+                    >
+                      <span>Newer</span>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="cw-past-nav-btn is-latest"
+                      onClick={() => showTab('report')}
+                    >
+                      Latest Report
+                    </button>
+                  </div>
+                </div>
+
+                {selectedPastReport && (
+                  <>
+                    <div className="cw-past-report-banner" role="status">
+                      <div className="cw-past-banner-text">
+                        <span>
+                          Archived report #{selectedPastReportIndex + 1} of{' '}
+                          {pastReportCandidates.length} &middot;{' '}
+                          <strong>{selectedPastReport.report.generatedAtLabel}</strong>
+                        </span>
+                        {selectedPastReport.hasAdminOverride && (
+                          <span className="cw-past-edited-pill">Admin Edited</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAdminUser && (
+                      <div
+                        className="cw-past-edit-card"
+                        role="region"
+                        aria-label="Edit Report Card"
+                      >
+                        <div className="cw-past-edit-card-top">
+                          <div className="cw-past-edit-card-title-wrap">
+                            <div className="cw-past-edit-card-heading">
+                              <Pencil size={14} aria-hidden="true" />
+                              <strong>Edit Report</strong>
+                              {selectedPastReport.hasAdminOverride && (
+                                <span className="cw-past-edited-pill">Admin Edited</span>
+                              )}
+                            </div>
+                            <p className="cw-past-edit-card-sub">
+                              Correct chemistry readings, season mode, or add an admin note for{' '}
+                              {selectedPastReport.report.generatedAtLabel}. You can also mark or
+                              edit completed dosing steps directly on the report below.
+                            </p>
+                          </div>
+                          <div className="cw-past-edit-card-actions">
+                            <button
+                              type="button"
+                              className={`cw-past-edit-btn${editingPastReportTs === selectedPastReport.point.ts ? ' is-open' : ''}`}
+                              onClick={() => {
+                                if (editingPastReportTs === selectedPastReport.point.ts) {
+                                  setEditingPastReportTs(null);
+                                } else {
+                                  handleOpenPastReportEditor();
+                                }
+                              }}
+                            >
+                              <Pencil size={13} aria-hidden="true" />
+                              <span>
+                                {editingPastReportTs === selectedPastReport.point.ts
+                                  ? 'Close Editor'
+                                  : 'Edit Report'}
+                              </span>
+                            </button>
+                            {selectedPastReport.hasAdminOverride &&
+                              editingPastReportTs !== selectedPastReport.point.ts && (
+                                <button
+                                  type="button"
+                                  className="cw-btn-secondary cw-past-reset-inline-btn"
+                                  disabled={isSavingContentOverride}
+                                  onClick={() => void handleResetPastReportEdit()}
+                                >
+                                  <RotateCcw size={13} aria-hidden="true" />
+                                  <span>Reset</span>
+                                </button>
+                              )}
+                          </div>
+                        </div>
+
+                        {editingPastReportTs === selectedPastReport.point.ts && (
+                          <div className="cw-past-edit-form-body">
+                            <div className="cw-past-edit-grid">
+                              <label className="cw-past-edit-field">
+                                <span>Free Chlorine (ppm)</span>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  value={pastEditDraft.fc}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({ ...prev, fc: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>pH</span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={pastEditDraft.ph}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({ ...prev, ph: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>Total Alkalinity (ppm)</span>
+                                <input
+                                  type="number"
+                                  step="1"
+                                  value={pastEditDraft.ta}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({ ...prev, ta: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>Calcium Hardness (ppm)</span>
+                                <input
+                                  type="number"
+                                  step="5"
+                                  value={pastEditDraft.ch}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({ ...prev, ch: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>CYA / Stabilizer (ppm)</span>
+                                <input
+                                  type="number"
+                                  step="1"
+                                  value={pastEditDraft.cya}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({ ...prev, cya: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>Water Temp (&deg;F)</span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  value={pastEditDraft.tempF}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({
+                                      ...prev,
+                                      tempF: e.target.value,
+                                    }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>Skimmer Flow (GPM)</span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  value={pastEditDraft.flow}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({ ...prev, flow: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label className="cw-past-edit-field">
+                                <span>Season Mode</span>
+                                <select
+                                  value={pastEditDraft.seasonMode}
+                                  onChange={(e) =>
+                                    setPastEditDraft((prev) => ({
+                                      ...prev,
+                                      seasonMode: e.target.value as SimulatorSeasonMode,
+                                    }))
+                                  }
+                                >
+                                  <option value="auto">Auto (by temp)</option>
+                                  <option value="summer">Summer</option>
+                                  <option value="winter">Winter</option>
+                                </select>
+                              </label>
+                            </div>
+                            <label className="cw-past-edit-check">
+                              <input
+                                type="checkbox"
+                                checked={pastEditDraft.suspicious}
+                                onChange={(e) =>
+                                  setPastEditDraft((prev) => ({
+                                    ...prev,
+                                    suspicious: e.target.checked,
+                                  }))
+                                }
+                              />
+                              <span>Flag reading as Suspicious / Retest Recommended</span>
+                            </label>
+                            <label className="cw-past-edit-field cw-past-edit-note-field">
+                              <span>Admin Note (displayed on this past report)</span>
+                              <textarea
+                                rows={2}
+                                placeholder="e.g., Corrected FC using Taylor K-2006 drop test after evening spa use."
+                                value={pastEditDraft.adminNote}
+                                onChange={(e) =>
+                                  setPastEditDraft((prev) => ({
+                                    ...prev,
+                                    adminNote: e.target.value,
+                                  }))
+                                }
+                              />
+                            </label>
+                            <div className="cw-past-edit-actions">
+                              <button
+                                type="button"
+                                className="cw-btn-primary"
+                                disabled={isSavingContentOverride}
+                                onClick={() => void handleSavePastReportEdit()}
+                              >
+                                {isSavingContentOverride ? 'Saving...' : 'Save Report Edits'}
+                              </button>
+                              {selectedPastReport.hasAdminOverride && (
+                                <button
+                                  type="button"
+                                  className="cw-btn-secondary"
+                                  disabled={isSavingContentOverride}
+                                  onClick={() => void handleResetPastReportEdit()}
+                                >
+                                  <RotateCcw size={13} aria-hidden="true" />
+                                  <span>Reset to Original</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="cw-btn-secondary"
+                                onClick={() => setEditingPastReportTs(null)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {pastEditNotice && (
+                      <div
+                        role="status"
+                        className={`cw-status-banner cw-dose-top-status${pastEditNotice.isError ? ' error' : ''}`}
+                      >
+                        {pastEditNotice.text}
+                      </div>
+                    )}
+
+                    {doseStatusMsg && (
+                      <div
+                        role="status"
+                        className={`cw-status-banner cw-dose-top-status${doseStatusMsg.isError ? ' error' : ''}`}
+                      >
+                        {doseStatusMsg.text}
+                      </div>
+                    )}
+
+                    {selectedPastReport.override?.adminNote && (
+                      <div className="cw-past-admin-note" role="note">
+                        <strong>Admin Note:</strong> {selectedPastReport.override.adminNote}
+                        {selectedPastReport.override.updatedBy ? (
+                          <span className="cw-past-admin-note-meta">
+                            {' '}
+                            &mdash; {selectedPastReport.override.updatedBy}
+                            {selectedPastReport.override.updatedAtISO
+                              ? ` (${formatPoolTimestamp(selectedPastReport.override.updatedAtISO)})`
+                              : ''}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+
+                    <SimulatedReportPreview
+                      key={`past-${selectedPastReport.point.ts}`}
+                      report={selectedPastReport.report}
+                      poolName={poolName}
+                      modeBadge="historical"
+                      readingTimestampMs={selectedPastReport.point.ts}
+                      enableSandboxCompletion={isAdminUser}
+                      showReadOnlyCompletions={!isAdminUser}
+                      isUnlocked={Boolean(effectiveSession)}
+                      editorName={effectiveSession?.editor || 'Admin'}
+                      showAllCardDetails={showAllCardDetails}
+                      onToggleShowAllCardDetails={handleToggleShowAllCardDetails}
+                      controlledCompletions={selectedPastReport.matchedCompletions}
+                      postDoseEvaluation={selectedPastReport.postDoseEvaluation}
+                      isAdmin={isAdminUser}
+                      contentOverrides={contentOverrides}
+                      onEditContent={(target) => {
+                        setContentOverrideStatus(null);
+                        setEditingContentTarget(target);
+                      }}
+                      onSaveSingle={isAdminUser ? handleSavePastSingleStep : undefined}
+                      onUndoSingle={isAdminUser ? handleUndoPastSingleStep : undefined}
+                      onSaveAll={isAdminUser ? handleSavePastAllSteps : undefined}
+                    />
+                    <div className="cw-report-footer">
+                      <span className="cw-report-footer-meta">
+                        History Report &middot; {selectedPastReport.report.generatedAtLabel}
+                        {selectedPastReport.hasAdminOverride ? ' · Admin Edited' : ''}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         </section>
 
         <section
@@ -2681,6 +3454,8 @@ export default function App() {
                 key={sandboxReport.reportTimestampISO}
                 report={sandboxReport.result}
                 poolName={poolName}
+                modeBadge="sandbox"
+                readingTimestampMs={parseTimestampMs(sandboxReport.reportTimestampISO)}
                 enableSandboxCompletion
                 isUnlocked={Boolean(effectiveSession)}
                 editorName={effectiveSession?.editor || 'Sandbox'}
@@ -2745,14 +3520,9 @@ export default function App() {
                       isBusy={isSavingDose}
                       isGuestDisabled={!effectiveSession}
                       onToggleOpen={() => {
-                        void (async () => {
-                          if (!isMarkAllOpen && !effectiveSession) {
-                            const unlocked = await handleRequestUnlock();
-                            if (!unlocked) return;
-                          }
-                          setMarkAllInitialVal(toPacificDateTimeLocalValue(new Date()));
-                          setIsMarkAllOpen((prev) => !prev);
-                        })();
+                        if (!effectiveSession) return;
+                        setMarkAllInitialVal(toPacificDateTimeLocalValue(new Date()));
+                        setIsMarkAllOpen((prev) => !prev);
                       }}
                     />,
                     markAllSlot
@@ -2889,7 +3659,8 @@ export default function App() {
                       <strong>Sanitation System</strong>
                     </td>
                     <td className="cw-col-highlight">
-                      12.5% Hasachlor Liquid Chlorine + Jandy JAOPX200 Ozone &amp; UV (AOP)
+                      12.5% Hasachlor Liquid Chlorine + Jandy JAOPX200 Ozone &amp; UV (AOP) &middot; No
+                      salt added (low TDS + 50 ppm borates + CYA)
                     </td>
                     <td>
                       Liquid chlorine or stabilized trichlor tabs only (no secondary oxidation)
@@ -2913,10 +3684,10 @@ export default function App() {
                         bands={[
                           {
                             label: 'Winter',
-                            min: 1.2,
+                            min: 1.0,
                             max: 3.0,
                             color: '#38bdf8',
-                            rangeText: '1.2–3.0 ppm',
+                            rangeText: '1.0–3.0 ppm',
                           },
                           {
                             label: 'Summer',
@@ -2928,8 +3699,8 @@ export default function App() {
                         ]}
                       />
                       <div className="cw-comp-note">
-                        Summer: 2.5&ndash;4.5 ppm (4.5 ppm after sunset) &middot; Winter:
-                        1.2&ndash;3.0 ppm
+                        Summer: 2.5&ndash;4.5 ppm (5:00&ndash;10:00 PM dosing) &middot; Winter
+                        (&lt;65&deg;F): 1.0&ndash;3.0 ppm (top off at 1.0&ndash;1.2 ppm)
                       </div>
                     </td>
                     <td>
@@ -3398,7 +4169,7 @@ export default function App() {
                   <button
                     type="button"
                     className="cw-sheet-open-btn"
-                    onClick={() => showTab('sheet')}
+                    onClick={() => openLogSubView('dosing')}
                   >
                     Open Dosing History &rarr;
                   </button>
@@ -3523,6 +4294,123 @@ export default function App() {
           <HelpSection onNavigateTab={(tab) => showTab(tab)} />
         </section>
       </main>
+
+      <footer className="cw-app-footer" aria-label="ClearWater Dosing version">
+        <div className="cw-app-footer-inner">
+          <div className="cw-app-footer-row">
+            <span className="cw-app-footer-brand">ClearWater Dosing</span>
+            <span className="cw-app-footer-dot" aria-hidden="true">
+              &middot;
+            </span>
+            <span className="cw-app-version-pill">
+              v{effectiveAppVersion.version} &middot; Build {effectiveAppVersion.buildId}
+            </span>
+            {isAdminUser && (
+              <button
+                type="button"
+                className={`cw-version-gen-btn${versionGenOpen ? ' is-open' : ''}`}
+                aria-expanded={versionGenOpen}
+                onClick={() => {
+                  setVersionGenOpen((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setCustomVersionDraft(effectiveAppVersion.version);
+                      setVersionNotice(null);
+                    }
+                    return next;
+                  });
+                }}
+              >
+                <Tag size={12} aria-hidden="true" />
+                <span>{versionGenOpen ? 'Close Version Tool' : 'Generate Version'}</span>
+              </button>
+            )}
+          </div>
+
+          {isAdminUser && versionGenOpen && (
+            <div
+              className="cw-version-gen-panel"
+              role="region"
+              aria-label="Version number generator"
+            >
+              <div className="cw-version-bump-row">
+                <span className="cw-version-gen-label">Quick Bump:</span>
+                <button
+                  type="button"
+                  className="cw-btn-secondary cw-version-bump-btn"
+                  disabled={isSavingContentOverride}
+                  onClick={() =>
+                    void handleApplyAppVersion(bumpSemver(effectiveAppVersion.version, 'patch'))
+                  }
+                >
+                  + Patch (v{bumpSemver(effectiveAppVersion.version, 'patch')})
+                </button>
+                <button
+                  type="button"
+                  className="cw-btn-secondary cw-version-bump-btn"
+                  disabled={isSavingContentOverride}
+                  onClick={() =>
+                    void handleApplyAppVersion(bumpSemver(effectiveAppVersion.version, 'minor'))
+                  }
+                >
+                  + Minor (v{bumpSemver(effectiveAppVersion.version, 'minor')})
+                </button>
+                <button
+                  type="button"
+                  className="cw-btn-secondary cw-version-bump-btn"
+                  disabled={isSavingContentOverride}
+                  onClick={() =>
+                    void handleApplyAppVersion(bumpSemver(effectiveAppVersion.version, 'major'))
+                  }
+                >
+                  + Major (v{bumpSemver(effectiveAppVersion.version, 'major')})
+                </button>
+              </div>
+              <div className="cw-version-custom-row">
+                <label className="cw-version-custom-label" htmlFor="cw-custom-version-input">
+                  Custom:
+                </label>
+                <input
+                  id="cw-custom-version-input"
+                  type="text"
+                  inputMode="decimal"
+                  className="cw-version-custom-input"
+                  placeholder="1.0.1"
+                  value={customVersionDraft}
+                  onChange={(e) => setCustomVersionDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="cw-btn-primary cw-version-apply-btn"
+                  disabled={isSavingContentOverride}
+                  onClick={() => void handleApplyAppVersion(customVersionDraft)}
+                >
+                  Set Version
+                </button>
+                {effectiveAppVersion.isCustom && (
+                  <button
+                    type="button"
+                    className="cw-btn-secondary cw-version-bump-btn"
+                    disabled={isSavingContentOverride}
+                    onClick={() => void handleResetAppVersion()}
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>Reset (v{BUILD_APP_VERSION})</span>
+                  </button>
+                )}
+              </div>
+              {versionNotice && (
+                <div
+                  role="status"
+                  className={`cw-version-notice${versionNotice.isError ? ' is-error' : ''}`}
+                >
+                  {versionNotice.text}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </footer>
 
       <PasscodeModal
         open={passcodeModalOpen}

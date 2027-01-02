@@ -1,4 +1,5 @@
 import type { SimulatedReportResult } from '../components/ReportSimulatorCard';
+import { derivePumpSpeedInfo } from './pumpSpeed';
 
 interface BandSpec {
   weight: number; // Base percentages summing to 100
@@ -210,19 +211,31 @@ function buildRangeCardHtml(cfg: RangeCardConfig): string {
   );
 }
 
+export interface SimulatedReportHtmlOptions {
+  modeBadge?: 'sandbox' | 'historical' | 'none';
+  timestampMs?: number | null;
+}
+
 /**
  * Generates HTML matching the exact Production ClearWater Apps Script Latest Report layout,
  * ready to be passed through sanitizeReportHtml -> stripChemistryRangesSection -> tagInactiveCardBars.
  */
 export function buildSimulatedProductionReportHtml(
   report: SimulatedReportResult,
-  poolName: string
+  poolName: string,
+  options?: SimulatedReportHtmlOptions
 ): string {
   const v = report.parsedValues;
   const isSummer = report.activeSeason === 'Summer';
   const seasonLabel = isSummer ? 'Summer' : 'Winter';
   const safePoolName = escapeHtml(poolName || 'Backyard Pool');
   const headerBg = report.suspiciousTriggered ? '#991B1B' : '#0369A1';
+  const modeBadge = options?.modeBadge ?? 'sandbox';
+  const pumpSpeed = derivePumpSpeedInfo(
+    v.flow,
+    options?.timestampMs ?? null,
+    report.lowFlowDetected
+  );
 
   // Status badge(s) in header banner
   const headerBadges: string[] = [];
@@ -235,9 +248,15 @@ export function buildSimulatedProductionReportHtml(
       '<span style="display:inline-block;background:#DCFCE7;color:#166534;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap;margin-right:6px;">BALANCED</span>'
     );
   }
-  headerBadges.push(
-    '<span style="display:inline-block;background:#DBEAFE;color:#1E40AF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap;">SANDBOX DRY-RUN</span>'
-  );
+  if (modeBadge === 'historical') {
+    headerBadges.push(
+      '<span style="display:inline-block;background:#E0F2FE;color:#075985;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap;">PAST REPORT</span>'
+    );
+  } else if (modeBadge === 'sandbox') {
+    headerBadges.push(
+      '<span style="display:inline-block;background:#DBEAFE;color:#1E40AF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap;">SANDBOX DRY-RUN</span>'
+    );
+  }
 
   // Suspicious Data alert box (exact production structure)
   let suspiciousBoxHtml = '';
@@ -361,7 +380,7 @@ export function buildSimulatedProductionReportHtml(
         { weight: 15, min: 3.0, max: 4.0, tone: 'amber' },
         { weight: 15, min: 4.0, max: 5.5, tone: 'red' },
       ],
-      note: 'Hold between 1.2 and 3.0 ppm. Top off to 2.5–3.0 ppm using 12.5% Hasachlor liquid chlorine (13.4 fl oz per 1.0 ppm) only when FC dips to ≤ 1.2 ppm.',
+      note: 'Winter/spring (<65°F, mostly swim-free): hold 1.0–3.0 ppm and top off to 2.5–3.0 ppm using 12.5% Hasachlor (13.4 fl oz per 1.0 ppm) when FC dips to 1.0–1.2 ppm (handle small post-spa top-offs in the 5:00–10:00 PM window).',
       highlightActive: !isSummer,
       muted: isSummer,
     }),
@@ -382,7 +401,7 @@ export function buildSimulatedProductionReportHtml(
         { weight: 10, min: 4.5, max: 5.5, tone: 'amber' },
         { weight: 15, min: 5.5, max: 7.5, tone: 'red' },
       ],
-      note: 'Dose after sunset to prevent UV burn-off. Top off to 4.5 ppm when FC dips to ≤ 2.5 ppm.',
+      note: 'Dose during the 5:00–10:00 PM window (+30 min Clean Mode) to prevent UV burn-off. Top off to 4.5 ppm when FC dips to ≤ 2.5 ppm.',
       highlightActive: isSummer,
       muted: !isSummer,
     }),
@@ -491,7 +510,7 @@ export function buildSimulatedProductionReportHtml(
         { weight: 15, min: 0.3, max: 0.6, tone: 'amber' },
         { weight: 20, min: 0.6, max: 1.2, tone: 'red' },
       ],
-      note: `50 ppm borates do not evaporate; only top off (~1.8 cups granular boric acid per 1 ppm needed) after draining or heavy splash-out. Current TDS: ${Math.round(v.tds)} ppm · Skimmer Flow: ${v.flow.toFixed(1)}.`,
+      note: `No salt added (low TDS) — 50 ppm borates + CYA provide skin/eye comfort and pH buffering without evaporating; top off (~1.8 cups granular boric acid per 1 ppm needed) only after draining or heavy splash-out. Current TDS: ${Math.round(v.tds)} ppm · Skimmer Flow: ${v.flow.toFixed(1)}.`,
     }),
   ].join('');
 
@@ -516,6 +535,7 @@ export function buildSimulatedProductionReportHtml(
     `<div style="margin-top:6px;">${headerBadges.join('')}</div>` +
     `<div style="font-size:12px;opacity:0.9;margin-top:4px;">${safePoolName} · 13,440 gal · Uniform Depth · Ozone + UV · ${Math.round(v.borates)} ppm Borates · ${seasonLabel} Season</div>` +
     `<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.25);font-size:12px;font-weight:600;">WaterGuru: ${escapeHtml(report.generatedAtLabel)}</div>` +
+    `<div style="margin-top:3px;font-size:12px;opacity:0.95;">Pump Speed: <strong>${escapeHtml(pumpSpeed.label)}</strong> (${escapeHtml(pumpSpeed.rpmEstimate)} · Skimmer Flow: ${v.flow.toFixed(1)})</div>` +
     `</div>` +
     `<div style="border:1px solid #E2E8F0;border-top:none;padding:18px 20px;border-radius:0 0 10px 10px;background:#F8FAFC;">` +
     suspiciousBoxHtml +
