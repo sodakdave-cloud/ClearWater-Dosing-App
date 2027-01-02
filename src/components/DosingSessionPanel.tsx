@@ -10,6 +10,7 @@ import {
   downloadCalendarAlarmIcs,
   fireBrowserNotification,
   formatLiveClockMs,
+  openAppleShortcutUrl,
   playTimerChime,
   requestBrowserNotificationPermission,
   unlockWebAudio,
@@ -512,6 +513,68 @@ export function DosingSessionPanel({
   const dosingTimerCountdownLabel = formatLiveClockMs(dosingTimerRemainingMs);
   const dosingTimerEndLabel = formatPoolTimeOnly(dosingTimerEndMs) || '';
   const isInActiveWait = Boolean(activeTimer && !isTimerReady);
+
+  const triggerQuickCompleteStep = (step: ParsedDosingStep) => {
+    if (!onQuickCompleteStep) return;
+    unlockWebAudio();
+
+    if (alertPrefs.autoOpenShortcut && !isNonChemicalStep(step)) {
+      const stepDisplay = getDisplayStepNum(step);
+      const nextChemAfter = sortedAllSteps.find(
+        (s) =>
+          !isNonChemicalStep(s) &&
+          s.stepNumber !== step.stepNumber &&
+          !completionsByStep.has(s.stepNumber) &&
+          getDisplayStepNum(s) > stepDisplay
+      );
+
+      let launchWaitMinutes = 0;
+      let launchTitle = '';
+      let launchNextLabel = '';
+
+      if (nextChemAfter) {
+        const spec =
+          waitTimers.find(
+            (w) => w.prevStep === step.stepNumber && w.nextStep === nextChemAfter.stepNumber
+          ) ?? waitTimers.find((w) => w.prevStep === step.stepNumber);
+        launchWaitMinutes = spec?.waitMinutes ?? 30;
+        const nextDisplay = getDisplayStepNum(nextChemAfter);
+        launchTitle = `Wait after Step ${stepDisplay} before Step ${nextDisplay}`;
+        launchNextLabel = formatStepSummary(nextChemAfter);
+      } else {
+        const anyOtherPendingChem = sortedAllSteps.some(
+          (s) =>
+            !isNonChemicalStep(s) &&
+            s.stepNumber !== step.stepNumber &&
+            !completionsByStep.has(s.stepNumber)
+        );
+        if (!anyOtherPendingChem && !session.finalCleanDismissed && finalCleanWaitMinutes > 0) {
+          launchWaitMinutes = finalCleanWaitMinutes;
+          launchTitle =
+            finalCleanWaitMinutes < 1
+              ? 'Final Cleaning Mode Circulation (5 sec sim)'
+              : 'Final Cleaning Mode Circulation (30 min)';
+          launchNextLabel = 'Exit Cleaning Mode & return pump to normal schedule';
+        }
+      }
+
+      if (launchWaitMinutes > 0) {
+        const readyAtMs = Date.now() + launchWaitMinutes * 60000;
+        const readyAtLabel = formatPoolTimeOnly(readyAtMs) || 'soon';
+        const autoUrl = buildAppleShortcutUrl({
+          shortcutName: alertPrefs.shortcutName,
+          inputMode: alertPrefs.shortcutInputMode,
+          remainingMinutes: launchWaitMinutes,
+          readyAtLabel,
+          title: launchTitle,
+          nextActionLabel: launchNextLabel,
+        });
+        openAppleShortcutUrl(autoUrl);
+      }
+    }
+
+    void onQuickCompleteStep(step);
+  };
   const isNextStepInstructionsOpen = Boolean(
     nextPendingStep && expandedInstructionsStep === nextPendingStep.stepNumber
   );
@@ -672,7 +735,7 @@ export function DosingSessionPanel({
             aria-expanded={showSettings}
             onClick={() => setShowSettings((prev) => !prev)}
           >
-            iPhone Alerts {showSettings ? '▲' : '▼'}
+            Setup iPhone Alerts {showSettings ? '▲' : '▼'}
           </button>
           <button
             type="button"
@@ -838,21 +901,6 @@ export function DosingSessionPanel({
                 )}
               {activeTimer.kind === 'inter_step' && nextPendingStep && (
                 <div className="cw-session-primary-action-pair">
-                  <button
-                    type="button"
-                    className={`cw-session-alert-btn is-ready-cta${
-                      !onQuickCompleteStep ? ' is-guest-disabled' : ''
-                    }`}
-                    disabled={isBusy || !onQuickCompleteStep}
-                    title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
-                    onClick={() => {
-                      if (!onQuickCompleteStep) return;
-                      unlockWebAudio();
-                      void onQuickCompleteStep(nextPendingStep);
-                    }}
-                  >
-                    {isBusy ? 'Saving...' : 'Mark Complete'}
-                  </button>
                   {onQuickSkipStep && (
                     <button
                       type="button"
@@ -866,6 +914,17 @@ export function DosingSessionPanel({
                       Skip Step
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className={`cw-session-alert-btn is-ready-cta${
+                      !onQuickCompleteStep ? ' is-guest-disabled' : ''
+                    }`}
+                    disabled={isBusy || !onQuickCompleteStep}
+                    title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
+                    onClick={() => triggerQuickCompleteStep(nextPendingStep)}
+                  >
+                    {isBusy ? 'Saving...' : 'Mark Complete'}
+                  </button>
                 </div>
               )}
               {activeTimer.kind === 'final_clean' && (
@@ -935,21 +994,6 @@ export function DosingSessionPanel({
                 </button>
               )}
               <div className="cw-session-primary-action-pair">
-                <button
-                  type="button"
-                  className={`cw-session-quick-done-btn${
-                    !onQuickCompleteStep ? ' is-guest-disabled' : ''
-                  }`}
-                  disabled={isBusy || !onQuickCompleteStep}
-                  title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
-                  onClick={() => {
-                    if (!onQuickCompleteStep) return;
-                    unlockWebAudio();
-                    void onQuickCompleteStep(nextPendingStep);
-                  }}
-                >
-                  {isBusy ? 'Saving...' : 'Mark Complete'}
-                </button>
                 {onQuickSkipStep && !isNonChemicalStep(nextPendingStep) && (
                   <button
                     type="button"
@@ -963,6 +1007,17 @@ export function DosingSessionPanel({
                     Skip Step
                   </button>
                 )}
+                <button
+                  type="button"
+                  className={`cw-session-quick-done-btn${
+                    !onQuickCompleteStep ? ' is-guest-disabled' : ''
+                  }`}
+                  disabled={isBusy || !onQuickCompleteStep}
+                  title={!onQuickCompleteStep ? 'Sign in to mark complete' : undefined}
+                  onClick={() => triggerQuickCompleteStep(nextPendingStep)}
+                >
+                  {isBusy ? 'Saving...' : 'Mark Complete'}
+                </button>
               </div>
             </div>
           </div>
@@ -1043,14 +1098,14 @@ export function DosingSessionPanel({
                   href={buildAppleShortcutUrl({
                     shortcutName: alertPrefs.shortcutName,
                     inputMode: alertPrefs.shortcutInputMode,
-                    remainingMinutes: 1,
-                    readyAtLabel: '1 min test',
+                    remainingMinutes: 0.5,
+                    readyAtLabel: '30 sec test',
                     title: 'ClearWater Timer Test',
-                    nextActionLabel: 'Test 1-minute pool timer',
+                    nextActionLabel: 'Test 30-second pool timer',
                   })}
                   className="cw-session-test-btn"
                 >
-                  Test Shortcut (1 min)
+                  Test Shortcut (30 sec)
                 </a>
               </div>
             </div>

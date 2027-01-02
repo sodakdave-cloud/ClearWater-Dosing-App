@@ -177,7 +177,10 @@ export function buildAppleShortcutUrl(params: {
 }): string {
   const safeName = (params.shortcutName || DEFAULT_DOSING_ALERT_PREFS.shortcutName).trim();
   const safeRemaining = Number.isFinite(params.remainingMinutes) ? params.remainingMinutes : 30;
-  const mins = Math.max(1, Math.ceil(safeRemaining));
+  const mins =
+    safeRemaining > 0 && safeRemaining < 1
+      ? Math.max(0.08, Math.round(safeRemaining * 100) / 100)
+      : Math.max(1, Math.ceil(safeRemaining));
   const textPayload =
     params.inputMode === 'json'
       ? JSON.stringify({
@@ -189,6 +192,21 @@ export function buildAppleShortcutUrl(params: {
       : String(mins);
 
   return `shortcuts://run-shortcut?name=${encodeURIComponent(safeName)}&input=text&text=${encodeURIComponent(textPayload)}`;
+}
+
+/**
+ * Triggers an Apple Shortcuts deep-link synchronously within a user click gesture
+ * so iOS/macOS Safari does not block the custom `shortcuts://` URL scheme.
+ */
+export function openAppleShortcutUrl(url: string): void {
+  if (!url) return;
+  const link = document.createElement('a');
+  link.href = url;
+  link.rel = 'noopener noreferrer';
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 /**

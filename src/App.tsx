@@ -57,6 +57,7 @@ import {
   buildAppleShortcutUrl,
   loadActiveDosingSession,
   loadDosingAlertPrefs,
+  openAppleShortcutUrl,
   saveActiveDosingSession,
   saveDosingAlertPrefs,
   unlockWebAudio,
@@ -1378,7 +1379,7 @@ export default function App() {
       if (waitMinutes <= 0) return;
       const readyAtMs = completedMs + waitMinutes * 60000;
       const remainingMs = readyAtMs - Date.now();
-      if (remainingMs < 30_000) return;
+      if (remainingMs <= 1000) return;
 
       const readyAtLabel = formatPoolTimestamp(new Date(readyAtMs).toISOString());
       const url = buildAppleShortcutUrl({
@@ -1389,12 +1390,7 @@ export default function App() {
         title: nextTitle,
         nextActionLabel,
       });
-      const link = document.createElement('a');
-      link.href = url;
-      link.style.display = 'none';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      openAppleShortcutUrl(url);
     },
     [
       activeDosingSession,
@@ -1406,7 +1402,16 @@ export default function App() {
   );
 
   const handleSaveSingleStep = useCallback(
-    async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
+    async (
+      step: ParsedDosingStep,
+      completedAtISO: string,
+      comment: string,
+      skipAutoShortcut = false
+    ): Promise<boolean> => {
+      const canLaunchSync = !skipAutoShortcut && canMarkDoseComplete(effectiveSession);
+      if (canLaunchSync) {
+        maybeAutoOpenShortcutAfterStep(step, completedAtISO, comment);
+      }
       const ok = await submitDoseCompletionUpdates([
         {
           stepNumber: step.stepNumber,
@@ -1416,17 +1421,17 @@ export default function App() {
           ...(comment.trim() ? { comment: comment.trim() } : {}),
         },
       ]);
-      if (ok) {
+      if (ok && !skipAutoShortcut && !canLaunchSync) {
         maybeAutoOpenShortcutAfterStep(step, completedAtISO, comment);
       }
       return ok;
     },
-    [maybeAutoOpenShortcutAfterStep, submitDoseCompletionUpdates]
+    [effectiveSession, maybeAutoOpenShortcutAfterStep, submitDoseCompletionUpdates]
   );
 
   const handleQuickCompleteStep = useCallback(
     async (step: ParsedDosingStep): Promise<boolean> => {
-      return handleSaveSingleStep(step, new Date().toISOString(), '');
+      return handleSaveSingleStep(step, new Date().toISOString(), '', true);
     },
     [handleSaveSingleStep]
   );
