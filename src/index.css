@@ -6379,6 +6379,26 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   background: #e2e8f0;
 }
 
+.cw-session-ghost-btn.cw-session-icon-btn {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  color: #0369a1;
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+}
+
+.cw-session-ghost-btn.cw-session-icon-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+}
+
+.cw-session-ghost-btn.cw-session-icon-btn.is-open {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
 .cw-session-end-btn {
   background: #fff1f2;
   border: 1px solid #fecdd3;
@@ -6593,6 +6613,12 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
 .cw-session-alert-btn:hover {
   background: #f1f5f9;
   border-color: #94a3b8;
+}
+
+.cw-session-alert-btn.is-icon-only {
+  width: 30px;
+  height: 28px;
+  padding: 0;
 }
 
 .cw-session-alert-btn.is-primary {

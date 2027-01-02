@@ -3,7 +3,6 @@ import type { DoseCompletionRecord } from '../services/reorderApi';
 import { computeWaitCountdown, type PostDoseEvaluation } from '../utils/dosingAnalytics';
 import {
   buildAppleShortcutUrl,
-  downloadCalendarAlarmIcs,
   formatLiveClockMs,
   type DosingAlertPrefs,
 } from '../utils/dosingAlerts';
@@ -254,31 +253,15 @@ export function WaitCountdownBadge({
           </>
         )}
       </div>
-      {!countdown.isReady && (
+      {!countdown.isReady && shortcutHref && (
         <div className="cw-wait-countdown-actions">
-          {shortcutHref && (
-            <a
-              href={shortcutHref}
-              className="cw-wait-action-btn"
-              title="Launch Apple Shortcut to start an iPhone Clock timer"
-            >
-              iPhone Timer
-            </a>
-          )}
-          <button
-            type="button"
+          <a
+            href={shortcutHref}
             className="cw-wait-action-btn"
-            title="Add a Calendar reminder alarm for when this wait expires"
-            onClick={() =>
-              downloadCalendarAlarmIcs({
-                title: `ClearWater: ${actionTitle}`,
-                description: `Wait time finished. Ready for ${nextStepLabel || 'next pool chemical step'}.`,
-                fireAtMs: countdown.readyAtMs,
-              })
-            }
+            title="Launch Apple Shortcut to start an iPhone Clock timer"
           >
-            .ics Alarm
-          </button>
+            iPhone Timer
+          </a>
         </div>
       )}
     </div>

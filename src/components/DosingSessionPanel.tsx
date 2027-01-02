@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Timer } from 'lucide-react';
 import {
   scheduleDosingAlertAction,
   type AuthCredential,
@@ -7,7 +8,6 @@ import {
 import { classifyChemical, type DosingWaitSeverity } from '../utils/dosingWait';
 import {
   buildAppleShortcutUrl,
-  downloadCalendarAlarmIcs,
   fireBrowserNotification,
   formatLiveClockMs,
   openAppleShortcutUrl,
@@ -731,11 +731,13 @@ export function DosingSessionPanel({
         <div className="cw-session-header-actions">
           <button
             type="button"
-            className="cw-session-ghost-btn"
+            className={`cw-session-ghost-btn cw-session-icon-btn${showSettings ? ' is-open' : ''}`}
+            aria-label="Setup iPhone Alerts"
             aria-expanded={showSettings}
+            title={showSettings ? 'Hide iPhone Alerts Setup' : 'Setup iPhone Alerts'}
             onClick={() => setShowSettings((prev) => !prev)}
           >
-            Setup iPhone Alerts {showSettings ? '▲' : '▼'}
+            <Bell size={15} strokeWidth={2.2} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -811,10 +813,12 @@ export function DosingSessionPanel({
               {shortcutHref && (
                 <a
                   href={shortcutHref}
-                  className="cw-session-alert-btn is-primary"
+                  className="cw-session-alert-btn is-primary is-icon-only"
+                  aria-label="Set iPhone Timer (Shortcut)"
+                  title="Set iPhone Timer (Shortcut)"
                   onClick={() => unlockWebAudio()}
                 >
-                  Set iPhone Timer (Shortcut)
+                  <Timer size={15} strokeWidth={2.2} aria-hidden="true" />
                 </a>
               )}
               {!isSandbox && auth && (
@@ -831,19 +835,6 @@ export function DosingSessionPanel({
                       : 'Schedule Pushover'}
                 </button>
               )}
-              <button
-                type="button"
-                className="cw-session-alert-btn"
-                onClick={() =>
-                  downloadCalendarAlarmIcs({
-                    title: `ClearWater: ${activeTimer.nextActionLabel}`,
-                    description: `${activeTimer.title}. Ready at ${activeTimer.readyAtLabel} PT.`,
-                    fireAtMs: activeTimer.readyAtMs,
-                  })
-                }
-              >
-                Calendar Alarm (.ics)
-              </button>
               {activeTimer.kind === 'inter_step' &&
                 nextPendingStep &&
                 nextPendingStep.instructions && (
