@@ -935,13 +935,15 @@ body {
   color: #ffffff;
 }
 
-.cw-dosing-wait-connector.cw-wait-caution {
+.cw-dosing-wait-connector.cw-wait-caution,
+.cw-dosing-wait-connector.cw-wait-nonstandard {
   border-color: #991b1b;
   background: #dc2626;
   color: #ffffff;
 }
 
-.cw-dosing-wait-connector.cw-wait-caution .cw-dosing-wait-title {
+.cw-dosing-wait-connector.cw-wait-caution .cw-dosing-wait-title,
+.cw-dosing-wait-connector.cw-wait-nonstandard .cw-dosing-wait-title {
   color: #ffffff;
 }
 
@@ -956,6 +958,7 @@ body {
 }
 
 .cw-dosing-wait-connector.cw-wait-caution .cw-card-info-btn,
+.cw-dosing-wait-connector.cw-wait-nonstandard .cw-card-info-btn,
 .cw-dosing-wait-connector.cw-wait-critical .cw-card-info-btn {
   border-color: #fecaca;
   background: rgba(255, 255, 255, 0.18);
@@ -964,6 +967,8 @@ body {
 
 .cw-dosing-wait-connector.cw-wait-caution .cw-card-info-btn:hover,
 .cw-dosing-wait-connector.cw-wait-caution.cw-info-open .cw-card-info-btn,
+.cw-dosing-wait-connector.cw-wait-nonstandard .cw-card-info-btn:hover,
+.cw-dosing-wait-connector.cw-wait-nonstandard.cw-info-open .cw-card-info-btn,
 .cw-dosing-wait-connector.cw-wait-critical .cw-card-info-btn:hover,
 .cw-dosing-wait-connector.cw-wait-critical.cw-info-open .cw-card-info-btn {
   background: #ffffff;
@@ -972,6 +977,7 @@ body {
 }
 
 .cw-dosing-wait-connector.cw-wait-caution .cw-dosing-wait-note,
+.cw-dosing-wait-connector.cw-wait-nonstandard .cw-dosing-wait-note,
 .cw-dosing-wait-connector.cw-wait-critical .cw-dosing-wait-note {
   border-top-color: rgba(254, 202, 202, 0.55);
   color: #ffffff;
@@ -6344,6 +6350,13 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   background: #fef2f2;
 }
 
+.cw-session-timer-box.is-nonstandard-wait {
+  border: 2px solid #dc2626;
+  border-left-width: 6px;
+  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14), 0 4px 12px rgba(185, 28, 28, 0.14);
+}
+
 .cw-session-timer-box.is-ready {
   border-color: #059669;
   background: #ecfdf5;
@@ -6366,14 +6379,32 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
 }
 
 .cw-session-timer-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #0369a1;
 }
 
-.cw-session-timer-box.is-critical .cw-session-timer-kicker {
+.cw-session-timer-box.is-critical .cw-session-timer-kicker,
+.cw-session-timer-box.is-nonstandard-wait .cw-session-timer-kicker {
   color: #b91c1c;
+}
+
+.cw-session-wait-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
 }
 
 .cw-session-timer-box.is-ready .cw-session-timer-kicker {
@@ -6385,6 +6416,10 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   font-weight: 800;
   color: #0f172a;
   line-height: 1.3;
+}
+
+.cw-session-timer-box.is-nonstandard-wait .cw-session-timer-next {
+  color: #7f1d1d;
 }
 
 .cw-session-timer-readout {
@@ -6402,8 +6437,9 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   color: #0f172a;
 }
 
-.cw-session-timer-box.is-critical .cw-session-countdown-digits {
-  color: #991b1b;
+.cw-session-timer-box.is-critical .cw-session-countdown-digits,
+.cw-session-timer-box.is-nonstandard-wait .cw-session-countdown-digits {
+  color: #b91c1c;
 }
 
 .cw-session-timer-box.is-ready .cw-session-countdown-digits {
@@ -6416,12 +6452,20 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   color: #475569;
 }
 
+.cw-session-timer-box.is-nonstandard-wait .cw-session-ready-time {
+  color: #991b1b;
+}
+
 .cw-session-progress-track {
   width: 100%;
   height: 7px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.1);
   overflow: hidden;
+}
+
+.cw-session-timer-box.is-nonstandard-wait .cw-session-progress-track {
+  background: rgba(185, 28, 28, 0.16);
 }
 
 .cw-session-progress-fill {
@@ -6431,7 +6475,8 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
   transition: width 0.5s linear;
 }
 
-.cw-session-timer-box.is-critical .cw-session-progress-fill {
+.cw-session-timer-box.is-critical .cw-session-progress-fill,
+.cw-session-timer-box.is-nonstandard-wait .cw-session-progress-fill {
   background: #dc2626;
 }
 
@@ -6476,6 +6521,15 @@ body.cw-test-editing .cw-test-card-actions.cw-test-edit-only {
 
 .cw-session-alert-btn.is-primary:hover {
   background: #075985;
+}
+
+.cw-session-timer-box.is-nonstandard-wait .cw-session-alert-btn.is-primary {
+  background: #b91c1c;
+  border-color: #991b1b;
+}
+
+.cw-session-timer-box.is-nonstandard-wait .cw-session-alert-btn.is-primary:hover {
+  background: #991b1b;
 }
 
 .cw-session-alert-btn.is-ready-cta {

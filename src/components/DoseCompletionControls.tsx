@@ -182,7 +182,7 @@ export function WaitCountdownBadge({
   const countdown = computeWaitCountdown(prevCompletedAtISO, waitMinutes, nowMs);
   if (!countdown) return null;
 
-  const isOnRed = severity === 'critical' || severity === 'caution';
+  const isOnRed = severity === 'critical' || severity === 'caution' || waitMinutes !== 30;
   const remainingMs = Math.max(0, countdown.readyAtMs - nowMs);
   const remainingMins = remainingMs / 60000;
   const liveClock = formatLiveClockMs(remainingMs);
@@ -594,7 +594,8 @@ export function MarkAllCompleteForm({
   return (
     <form className="cw-dose-all-form" onSubmit={handleSubmit}>
       <label className="cw-dose-time-label" htmlFor="cw-dose-dt-all">
-        Mark all {stepCount} steps added at <span className="cw-dose-tz-tag">(Las Vegas PT)</span>
+        {stepCount === 1 ? 'Mark 1 step added at' : `Mark all ${stepCount} steps added at`}{' '}
+        <span className="cw-dose-tz-tag">(Las Vegas PT)</span>
       </label>
       <div className="cw-dose-inline-row">
         <input

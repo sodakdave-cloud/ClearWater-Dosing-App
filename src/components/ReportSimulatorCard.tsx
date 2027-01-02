@@ -1022,7 +1022,7 @@ export function SimulatedReportPreview({
             mixingWindowSlot
           )
         : null}
-      {enableSandboxCompletion && markAllSlot && stepSlots.length >= 2
+      {enableSandboxCompletion && markAllSlot && stepSlots.length >= 1
         ? createPortal(
             <MarkAllCompleteButton
               allCompleted={allCompleted}
@@ -1037,7 +1037,7 @@ export function SimulatedReportPreview({
             markAllSlot
           )
         : null}
-      {enableSandboxCompletion && isUnlocked && markAllFormSlot && sandboxMarkAllOpen && stepSlots.length >= 2
+      {enableSandboxCompletion && isUnlocked && markAllFormSlot && sandboxMarkAllOpen && stepSlots.length >= 1
         ? createPortal(
             <MarkAllCompleteForm
               stepCount={stepSlots.length}

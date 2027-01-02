@@ -1034,7 +1034,7 @@ export function tagInactiveCardBars(
           );
           if (wait) {
             const connector = doc.createElement('div');
-            connector.className = `cw-dosing-wait-connector cw-wait-${wait.severity}`;
+            connector.className = `cw-dosing-wait-connector cw-wait-${wait.severity}${wait.waitMinutes !== 30 ? ' cw-wait-nonstandard' : ''}`;
             connector.setAttribute('role', 'note');
             const prevStepNum = prevCard.getAttribute('data-step-number') || '';
             const nextStepNum = currentCard.getAttribute('data-step-number') || '';
@@ -1322,7 +1322,6 @@ export function tagInactiveCardBars(
       firstCard.parentNode.insertBefore(prepCard, firstCard);
     }
 
-    const hasMultipleSteps = dosingCards.length > 1;
     const lastCard = dosingCards[dosingCards.length - 1];
     if (lastCard.parentNode && !doc.body.querySelector('.cw-dosing-finish-card')) {
       const finishCard = doc.createElement('div');
@@ -1361,12 +1360,10 @@ export function tagInactiveCardBars(
       headerMain.appendChild(title);
       headerRow.appendChild(headerMain);
 
-      if (hasMultipleSteps) {
-        const allSlot = doc.createElement('span');
-        allSlot.id = 'cw-dosing-all-slot';
-        allSlot.className = 'cw-dosing-all-slot';
-        headerRow.appendChild(allSlot);
-      }
+      const allSlot = doc.createElement('span');
+      allSlot.id = 'cw-dosing-all-slot';
+      allSlot.className = 'cw-dosing-all-slot';
+      headerRow.appendChild(allSlot);
 
       const infoPanel = doc.createElement('div');
       infoPanel.className = 'cw-dosing-finish-info-panel';
@@ -1387,12 +1384,10 @@ export function tagInactiveCardBars(
       finishCard.appendChild(headerRow);
       finishCard.appendChild(infoPanel);
 
-      if (hasMultipleSteps) {
-        const allFormSlot = doc.createElement('div');
-        allFormSlot.id = 'cw-dosing-all-form-slot';
-        allFormSlot.className = 'cw-dosing-all-form-slot';
-        finishCard.appendChild(allFormSlot);
-      }
+      const allFormSlot = doc.createElement('div');
+      allFormSlot.id = 'cw-dosing-all-form-slot';
+      allFormSlot.className = 'cw-dosing-all-form-slot';
+      finishCard.appendChild(allFormSlot);
 
       lastCard.parentNode.insertBefore(finishCard, lastCard.nextSibling);
     }

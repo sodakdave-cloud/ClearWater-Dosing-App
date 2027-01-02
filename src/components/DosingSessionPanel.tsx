@@ -57,6 +57,18 @@ function formatStepSummary(step: ParsedDosingStep): string {
   return parts.length > 0 ? `Step ${step.stepNumber}: ${parts.join(' — ')}` : `Step ${step.stepNumber}`;
 }
 
+function formatWaitDurationTag(waitMinutes: number): string {
+  if (waitMinutes >= 60 && waitMinutes % 60 === 0) {
+    return `${waitMinutes / 60} HR WAIT`;
+  }
+  if (waitMinutes > 60) {
+    const hrs = Math.floor(waitMinutes / 60);
+    const mins = waitMinutes % 60;
+    return `${hrs}H ${mins}M WAIT`;
+  }
+  return `${waitMinutes} MIN WAIT`;
+}
+
 export function computeActiveWaitTimer(
   steps: ParsedDosingStep[],
   waitTimers: SessionWaitTimerSpec[],
@@ -393,6 +405,9 @@ export function DosingSessionPanel({
   const startedAtLabel = formatPoolTimeOnly(session.startedAtMs) || '';
   const remainingMs = activeTimer ? Math.max(0, activeTimer.readyAtMs - nowMs) : 0;
   const isTimerReady = Boolean(activeTimer && remainingMs <= 0);
+  const isNonStandardWait = Boolean(
+    activeTimer && activeTimer.kind === 'inter_step' && activeTimer.waitMinutes !== 30
+  );
   const totalTimerMs = activeTimer ? Math.max(60000, activeTimer.waitMinutes * 60000) : 1;
   const progressPct = activeTimer
     ? Math.min(100, Math.max(0, ((totalTimerMs - remainingMs) / totalTimerMs) * 100))
@@ -555,24 +570,33 @@ export function DosingSessionPanel({
           className={`cw-session-timer-box${
             isTimerReady
               ? ' is-ready'
-              : activeTimer.severity === 'critical'
-                ? ' is-critical'
-                : ' is-waiting'
+              : isNonStandardWait
+                ? ' is-nonstandard-wait'
+                : activeTimer.severity === 'critical'
+                  ? ' is-critical'
+                  : ' is-waiting'
           }`}
           role="status"
         >
           <div className="cw-session-timer-top">
             <div className="cw-session-timer-copy">
               <div className="cw-session-timer-kicker">
-                {isTimerReady
-                  ? activeTimer.kind === 'final_clean'
-                    ? 'CLEANING MODE COMPLETE'
-                    : 'WAIT COMPLETE — SAFE TO ADD NEXT STEP'
-                  : activeTimer.kind === 'final_clean'
-                    ? 'FINAL CIRCULATION TIMER'
-                    : activeTimer.severity === 'critical'
-                      ? 'SAFETY WAIT TIMER (REQUIRED)'
-                      : 'INTER-STEP WAIT TIMER'}
+                <span>
+                  {isTimerReady
+                    ? activeTimer.kind === 'final_clean'
+                      ? 'CLEANING MODE COMPLETE'
+                      : 'WAIT COMPLETE — SAFE TO ADD NEXT STEP'
+                    : activeTimer.kind === 'final_clean'
+                      ? 'FINAL CIRCULATION TIMER'
+                      : activeTimer.severity === 'critical'
+                        ? 'SAFETY WAIT TIMER (REQUIRED)'
+                        : 'INTER-STEP WAIT TIMER'}
+                </span>
+                {!isTimerReady && isNonStandardWait && (
+                  <span className="cw-session-wait-alert-badge">
+                    {formatWaitDurationTag(activeTimer.waitMinutes)}
+                  </span>
+                )}
               </div>
               <div className="cw-session-timer-next">{activeTimer.nextActionLabel}</div>
             </div>

@@ -4524,7 +4524,7 @@ export default function App() {
                     mixingWindowSlot
                   )
                 : null}
-              {markAllSlot && stepSlots.length >= 2
+              {markAllSlot && stepSlots.length >= 1
                 ? createPortal(
                     <MarkAllCompleteButton
                       allCompleted={stepSlots.every((slot) =>
@@ -4542,7 +4542,7 @@ export default function App() {
                     markAllSlot
                   )
                 : null}
-              {markAllFormSlot && isMarkAllOpen && effectiveSession && stepSlots.length >= 2
+              {markAllFormSlot && isMarkAllOpen && effectiveSession && stepSlots.length >= 1
                 ? createPortal(
                     <MarkAllCompleteForm
                       stepCount={stepSlots.length}
