@@ -3,161 +3,70 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Download,
+  ExternalLink,
+  FileText,
   History,
+  Paperclip,
   Pencil,
+  Phone,
   Plus,
+  Receipt,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Upload,
   User,
   Wrench,
   X,
 } from 'lucide-react';
 import type { EquipmentHistoryRecord } from '../services/reorderApi';
+import {
+  DEFAULT_EQUIPMENT_USERS,
+  formatPhoneDisplay,
+  normalizeContractorList,
+  normalizeCustomEquipmentList,
+  readReceiptFileAsDataUrl,
+  sanitizeEquipmentReceipt,
+  saveCachedCustomEquipment,
+  saveCachedEquipmentContractors,
+  saveCachedEquipmentReceipts,
+  toTelHref,
+  type EquipmentContractor,
+  type EquipmentReceipt,
+  type EquipmentReceiptMap,
+  type EquipmentRosterItem,
+} from '../utils/equipmentStorage';
+import { toSafeHttpUrl } from '../utils/sanitize';
 import { POOL_TIME_ZONE } from '../utils/time';
 import { ConfirmModal } from './PortalModals';
 
-export const EQUIPMENT_CONTRACTORS_OVERRIDE_KEY = 'equipment:contractors';
-export const EQUIPMENT_CONTRACTORS_STORAGE_KEY = 'cw_equipment_contractors_v1';
-export const CUSTOM_EQUIPMENT_OVERRIDE_KEY = 'equipment:custom-roster';
-export const CUSTOM_EQUIPMENT_STORAGE_KEY = 'cw_custom_equipment_v1';
-export const DEFAULT_EQUIPMENT_USERS: readonly string[] = ['Dave', 'Tim', 'Paul'];
-
-const BUILTIN_USER_SET = new Set(DEFAULT_EQUIPMENT_USERS.map((u) => u.toLowerCase()));
-
-export function normalizeContractorList(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of raw) {
-    if (typeof item !== 'string') continue;
-    const cleaned = item.trim().slice(0, 80);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (BUILTIN_USER_SET.has(key) || key === 'sandbox' || seen.has(key)) continue;
-    seen.add(key);
-    result.push(cleaned);
-  }
-  return result;
-}
-
-export function loadCachedEquipmentContractors(): string[] {
-  try {
-    const raw = window.localStorage.getItem(EQUIPMENT_CONTRACTORS_STORAGE_KEY);
-    if (!raw) return [];
-    return normalizeContractorList(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
-
-export function saveCachedEquipmentContractors(list: string[]): void {
-  try {
-    window.localStorage.setItem(
-      EQUIPMENT_CONTRACTORS_STORAGE_KEY,
-      JSON.stringify(normalizeContractorList(list))
-    );
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
-
-export function parseContractorsFromOverride(
-  contentOverrides?: Record<string, string>
-): string[] | null {
-  const raw = contentOverrides?.[EQUIPMENT_CONTRACTORS_OVERRIDE_KEY];
-  if (!raw || typeof raw !== 'string') return null;
-  try {
-    return normalizeContractorList(JSON.parse(raw));
-  } catch {
-    return null;
-  }
-}
-
-export interface EquipmentRosterItem {
-  id: string;
-  system: string;
-  brandModel: string;
-  activeBadge?: boolean;
-  serialSpecs: string;
-  defaultPart: string;
-  replacementPartsBold?: string;
-  replacementPartsRest: string;
-  baselineReplacedText?: string;
-  isCustom?: boolean;
-}
-
-export function normalizeCustomEquipmentList(raw: unknown): EquipmentRosterItem[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const result: EquipmentRosterItem[] = [];
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') continue;
-    const obj = entry as Record<string, unknown>;
-    const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 80) : '';
-    const system = typeof obj.system === 'string' ? obj.system.trim().slice(0, 80) : '';
-    const brandModel = typeof obj.brandModel === 'string' ? obj.brandModel.trim().slice(0, 100) : '';
-    if (!id || !system || !brandModel || seen.has(id)) continue;
-    seen.add(id);
-    const serialSpecs =
-      typeof obj.serialSpecs === 'string' ? obj.serialSpecs.trim().slice(0, 220) : '';
-    const replacementPartsRest =
-      typeof obj.replacementPartsRest === 'string'
-        ? obj.replacementPartsRest.trim().slice(0, 180)
-        : '';
-    const defaultPartRaw =
-      typeof obj.defaultPart === 'string' ? obj.defaultPart.trim().slice(0, 160) : '';
-    const defaultPart = defaultPartRaw || replacementPartsRest || `${brandModel} replacement part`;
-    const baselineReplacedText =
-      typeof obj.baselineReplacedText === 'string'
-        ? obj.baselineReplacedText.trim().slice(0, 60)
-        : '';
-    result.push({
-      id,
-      system,
-      brandModel,
-      serialSpecs,
-      defaultPart,
-      replacementPartsRest,
-      ...(baselineReplacedText ? { baselineReplacedText } : {}),
-      isCustom: true,
-    });
-  }
-  return result;
-}
-
-export function loadCachedCustomEquipment(): EquipmentRosterItem[] {
-  try {
-    const raw = window.localStorage.getItem(CUSTOM_EQUIPMENT_STORAGE_KEY);
-    if (!raw) return [];
-    return normalizeCustomEquipmentList(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
-
-export function saveCachedCustomEquipment(list: EquipmentRosterItem[]): void {
-  try {
-    window.localStorage.setItem(
-      CUSTOM_EQUIPMENT_STORAGE_KEY,
-      JSON.stringify(normalizeCustomEquipmentList(list))
-    );
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
-
-export function parseCustomEquipmentFromOverride(
-  contentOverrides?: Record<string, string>
-): EquipmentRosterItem[] | null {
-  const raw = contentOverrides?.[CUSTOM_EQUIPMENT_OVERRIDE_KEY];
-  if (!raw || typeof raw !== 'string') return null;
-  try {
-    return normalizeCustomEquipmentList(JSON.parse(raw));
-  } catch {
-    return null;
-  }
-}
+export {
+  CUSTOM_EQUIPMENT_OVERRIDE_KEY,
+  CUSTOM_EQUIPMENT_STORAGE_KEY,
+  DEFAULT_EQUIPMENT_USERS,
+  EQUIPMENT_CONTRACTORS_OVERRIDE_KEY,
+  EQUIPMENT_CONTRACTORS_STORAGE_KEY,
+  EQUIPMENT_RECEIPTS_OVERRIDE_KEY,
+  EQUIPMENT_RECEIPTS_STORAGE_KEY,
+  buildSyncableReceiptsPayload,
+  loadCachedCustomEquipment,
+  loadCachedEquipmentContractors,
+  loadCachedEquipmentReceipts,
+  normalizeContractorList,
+  normalizeCustomEquipmentList,
+  normalizeEquipmentReceiptMap,
+  parseContractorsFromOverride,
+  parseCustomEquipmentFromOverride,
+  parseReceiptsFromOverride,
+  saveCachedCustomEquipment,
+  saveCachedEquipmentContractors,
+  saveCachedEquipmentReceipts,
+  type EquipmentContractor,
+  type EquipmentReceipt,
+  type EquipmentReceiptMap,
+  type EquipmentRosterItem,
+} from '../utils/equipmentStorage';
 
 export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
   {
@@ -165,7 +74,8 @@ export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
     system: 'Smart Water Monitor',
     brandModel: 'WaterGuru SENSE S2',
     activeBadge: true,
-    serialSpecs: 'Replacement unit installed Dec 2026 \u00b7 Skimmer-mounted \u00b7 Daily test at 10:30 AM (mid-Clean cycle)',
+    serialSpecs:
+      'Replacement unit installed Dec 2026 \u00b7 Skimmer-mounted \u00b7 Daily test at 10:30 AM (mid-Clean cycle)',
     defaultPart: 'WaterGuru C5+ Cassette + 4\u00d7 C alkaline batteries',
     replacementPartsBold: 'WaterGuru C5+ Cassettes',
     replacementPartsRest: ' (3-Pack) + 4\u00d7 C alkaline batteries',
@@ -184,7 +94,8 @@ export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
     id: 'ozone-uv-aop',
     system: 'Ozone + UV AOP',
     brandModel: 'Jandy JAOPX200',
-    serialSpecs: 'SN: BTWN09010230260007 \u00b7 215 mg/hr ozone \u00b7 Low-TDS (no salt; 50 ppm borates)',
+    serialSpecs:
+      'SN: BTWN09010230260007 \u00b7 215 mg/hr ozone \u00b7 Low-TDS (no salt; 50 ppm borates)',
     defaultPart: '2\u00d7 Jandy Kit R0991800 UV-C lamps + 1-way ozone check valve',
     replacementPartsBold: '2\u00d7 Jandy Kit R0991800',
     replacementPartsRest: ' UV-C lamps + 1-way ozone check valve',
@@ -201,7 +112,8 @@ export const EQUIPMENT_ROSTER: EquipmentRosterItem[] = [
     id: 'variable-speed-pump',
     system: 'Variable-Speed Pump',
     brandModel: 'Hayward SP3220Z1ECM3',
-    serialSpecs: '2.70 THP Century M48AB29A04 ECM \u00b7 24/7 low-speed laminar spillover \u00b7 10:00 AM 1-hr Clean Mode + 30-min evening dosing mix',
+    serialSpecs:
+      '2.70 THP Century M48AB29A04 ECM \u00b7 24/7 low-speed laminar spillover \u00b7 10:00 AM 1-hr Clean Mode + 30-min evening dosing mix',
     defaultPart: 'Hayward TriStar wet-end shaft seal & housing O-ring kit',
     replacementPartsRest: 'Hayward TriStar wet-end shaft seal & housing O-ring kit',
   },
@@ -275,14 +187,38 @@ function getWarrantyStatus(
   return 'active';
 }
 
+function getUnitReceiptKey(equipmentId: string): string {
+  return `unit:${equipmentId}`;
+}
+
+function getEntryReceiptKey(entryId: string): string {
+  return `entry:${entryId}`;
+}
+
+interface ReceiptDraft {
+  url: string;
+  dataUrl: string;
+  fileName: string;
+  mimeType: string;
+}
+
+const EMPTY_RECEIPT_DRAFT: ReceiptDraft = {
+  url: '',
+  dataUrl: '',
+  fileName: '',
+  mimeType: '',
+};
+
 interface EquipmentRosterSectionProps {
   history: EquipmentHistoryRecord[];
   isUnlocked: boolean;
   currentEditorName?: string;
-  contractors?: string[];
-  onUpdateContractors?: (nextContractors: string[]) => void;
+  contractors?: EquipmentContractor[];
+  onUpdateContractors?: (nextContractors: EquipmentContractor[]) => void;
   customEquipment?: EquipmentRosterItem[];
   onUpdateCustomEquipment?: (nextItems: EquipmentRosterItem[]) => void;
+  receipts?: EquipmentReceiptMap;
+  onUpdateReceipts?: (nextReceipts: EquipmentReceiptMap) => void;
   isBusy: boolean;
   statusMessage: { text: string; isError: boolean } | null;
   onRequestUnlock: () => Promise<boolean>;
@@ -294,6 +230,7 @@ interface EquipmentRosterSectionProps {
     replacedDate: string;
     replacedBy: string;
     warrantyExpires: string;
+    receiptUrl?: string;
     notes: string;
   }) => Promise<boolean>;
   onDeleteReplacement: (entry: EquipmentHistoryRecord) => Promise<boolean>;
@@ -308,6 +245,8 @@ export function EquipmentRosterSection({
   onUpdateContractors,
   customEquipment = [],
   onUpdateCustomEquipment,
+  receipts = {},
+  onUpdateReceipts,
   isBusy,
   statusMessage,
   onRequestUnlock,
@@ -315,6 +254,7 @@ export function EquipmentRosterSection({
   onDeleteReplacement,
   onNavigateMaintenance,
 }: EquipmentRosterSectionProps) {
+  // Replacement Log form state
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [equipmentIdInput, setEquipmentIdInput] = useState<string>(EQUIPMENT_ROSTER[0].id);
@@ -325,8 +265,10 @@ export function EquipmentRosterSection({
   const [warrantyExpiresInput, setWarrantyExpiresInput] = useState<string>('');
   const [partInput, setPartInput] = useState<string>(EQUIPMENT_ROSTER[0].defaultPart);
   const [notesInput, setNotesInput] = useState<string>('');
+  const [replReceiptDraft, setReplReceiptDraft] = useState<ReceiptDraft>(EMPTY_RECEIPT_DRAFT);
   const [localError, setLocalError] = useState<string | null>(null);
 
+  // Add / Edit Custom Equipment form state
   const [addEquipFormOpen, setAddEquipFormOpen] = useState(false);
   const [editingCustomEquipId, setEditingCustomEquipId] = useState<string | null>(null);
   const [newEquipSystem, setNewEquipSystem] = useState('');
@@ -334,23 +276,57 @@ export function EquipmentRosterSection({
   const [newEquipSerialSpecs, setNewEquipSerialSpecs] = useState('');
   const [newEquipParts, setNewEquipParts] = useState('');
   const [newEquipBaseline, setNewEquipBaseline] = useState('');
+  const [newEquipReceiptDraft, setNewEquipReceiptDraft] =
+    useState<ReceiptDraft>(EMPTY_RECEIPT_DRAFT);
   const [newEquipError, setNewEquipError] = useState<string | null>(null);
   const [pendingDeleteEquipment, setPendingDeleteEquipment] = useState<EquipmentRosterItem | null>(
     null
   );
 
+  // Replaced By editable combobox state
   const [replacedByOpen, setReplacedByOpen] = useState(false);
   const [isFilteringReplacedBy, setIsFilteringReplacedBy] = useState(false);
-  const [newContractorDraft, setNewContractorDraft] = useState('');
+  const [newContractorNameDraft, setNewContractorNameDraft] = useState('');
+  const [newContractorContactDraft, setNewContractorContactDraft] = useState('');
+  const [newContractorPhoneDraft, setNewContractorPhoneDraft] = useState('');
   const [editingContractorName, setEditingContractorName] = useState<string | null>(null);
-  const [editingContractorDraft, setEditingContractorDraft] = useState('');
+  const [editingContractorNameDraft, setEditingContractorNameDraft] = useState('');
+  const [editingContractorContactDraft, setEditingContractorContactDraft] = useState('');
+  const [editingContractorPhoneDraft, setEditingContractorPhoneDraft] = useState('');
 
+  // Contractors Directory card form state
+  const [contractorCardFormOpen, setContractorCardFormOpen] = useState(false);
+  const [contractorCardEditOriginal, setContractorCardEditOriginal] = useState<string | null>(null);
+  const [contractorCardName, setContractorCardName] = useState('');
+  const [contractorCardContact, setContractorCardContact] = useState('');
+  const [contractorCardPhone, setContractorCardPhone] = useState('');
+  const [contractorCardError, setContractorCardError] = useState<string | null>(null);
+  const [pendingDeleteContractor, setPendingDeleteContractor] =
+    useState<EquipmentContractor | null>(null);
+
+  // Quick Receipt Attach / View Modal state
+  const [viewingReceipt, setViewingReceipt] = useState<{
+    title: string;
+    subtitle?: string;
+    receiptKey: string;
+    receipt: EquipmentReceipt;
+  } | null>(null);
+  const [attachingReceiptTarget, setAttachingReceiptTarget] = useState<{
+    receiptKey: string;
+    title: string;
+    subtitle?: string;
+  } | null>(null);
+  const [attachReceiptDraft, setAttachReceiptDraft] = useState<ReceiptDraft>(EMPTY_RECEIPT_DRAFT);
+  const [attachReceiptError, setAttachReceiptError] = useState<string | null>(null);
+
+  // History filter & deletion state
   const [filterEquipmentId, setFilterEquipmentId] = useState<string>('all');
   const [pendingDelete, setPendingDelete] = useState<EquipmentHistoryRecord | null>(null);
   const todayPacific = useMemo(() => getTodayPacificDateInput(), []);
 
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const addEquipFormRef = useRef<HTMLDivElement | null>(null);
+  const contractorCardFormRef = useRef<HTMLDivElement | null>(null);
   const replacedByWrapRef = useRef<HTMLDivElement | null>(null);
   const replacedByInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -373,6 +349,35 @@ export function EquipmentRosterSection({
     }
   };
 
+  const commitReceipts = (nextMap: EquipmentReceiptMap) => {
+    if (onUpdateReceipts) {
+      onUpdateReceipts(nextMap);
+    } else {
+      saveCachedEquipmentReceipts(nextMap);
+    }
+  };
+
+  const upsertReceiptForKey = (key: string, draft: ReceiptDraft): string | undefined => {
+    const trimmedUrl = draft.url.trim();
+    const safeUrl = trimmedUrl ? toSafeHttpUrl(trimmedUrl) ?? undefined : undefined;
+    const nextReceipt = sanitizeEquipmentReceipt({
+      ...(safeUrl ? { url: safeUrl } : {}),
+      ...(draft.dataUrl ? { dataUrl: draft.dataUrl } : {}),
+      ...(draft.fileName ? { fileName: draft.fileName } : {}),
+      ...(draft.mimeType ? { mimeType: draft.mimeType } : {}),
+      uploadedAt: todayPacific,
+    });
+
+    const nextMap = { ...receipts };
+    if (nextReceipt) {
+      nextMap[key] = nextReceipt;
+    } else {
+      delete nextMap[key];
+    }
+    commitReceipts(nextMap);
+    return safeUrl;
+  };
+
   useEffect(() => {
     if (!replacedByOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
@@ -391,6 +396,18 @@ export function EquipmentRosterSection({
     };
   }, [replacedByOpen]);
 
+  useEffect(() => {
+    if (!viewingReceipt && !attachingReceiptTarget) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewingReceipt(null);
+        setAttachingReceiptTarget(null);
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [attachingReceiptTarget, viewingReceipt]);
+
   const userOptions = useMemo(() => {
     const list = [...DEFAULT_EQUIPMENT_USERS];
     const editorClean = (currentEditorName || '').trim();
@@ -406,28 +423,36 @@ export function EquipmentRosterSection({
 
   const savedContractors = useMemo(() => normalizeContractorList(contractors), [contractors]);
 
+  const contractorByLowerName = useMemo(() => {
+    const map = new Map<string, EquipmentContractor>();
+    for (const c of savedContractors) {
+      map.set(c.name.toLowerCase(), c);
+    }
+    return map;
+  }, [savedContractors]);
+
   const historicalOnlyContractors = useMemo(() => {
     const known = new Set<string>([
       ...userOptions.map((u) => u.toLowerCase()),
-      ...savedContractors.map((c) => c.toLowerCase()),
+      ...savedContractors.map((c) => c.name.toLowerCase()),
       'sandbox',
     ]);
-    const extras: string[] = [];
+    const extras: EquipmentContractor[] = [];
     for (const rec of history) {
       const candidate = (rec.replacedBy || '').trim();
       if (!candidate) continue;
       const key = candidate.toLowerCase();
       if (known.has(key)) continue;
       known.add(key);
-      extras.push(candidate);
+      extras.push({ name: candidate });
     }
     return extras;
   }, [history, savedContractors, userOptions]);
 
   const allContractors = useMemo(
     () => [
-      ...savedContractors.map((name) => ({ name, isSaved: true })),
-      ...historicalOnlyContractors.map((name) => ({ name, isSaved: false })),
+      ...savedContractors.map((contractor) => ({ contractor, isSaved: true })),
+      ...historicalOnlyContractors.map((contractor) => ({ contractor, isSaved: false })),
     ],
     [historicalOnlyContractors, savedContractors]
   );
@@ -441,7 +466,12 @@ export function EquipmentRosterSection({
 
   const filteredContractors = useMemo(() => {
     if (!normalizedFilter) return allContractors;
-    return allContractors.filter((item) => item.name.toLowerCase().includes(normalizedFilter));
+    return allContractors.filter(
+      ({ contractor }) =>
+        contractor.name.toLowerCase().includes(normalizedFilter) ||
+        (contractor.contactName || '').toLowerCase().includes(normalizedFilter) ||
+        (contractor.phone || '').toLowerCase().includes(normalizedFilter)
+    );
   }, [allContractors, normalizedFilter]);
 
   const trimmedTypedValue = replacedByInput.trim();
@@ -450,11 +480,11 @@ export function EquipmentRosterSection({
     const key = trimmedTypedValue.toLowerCase();
     if (key === 'sandbox') return false;
     if (userOptions.some((u) => u.toLowerCase() === key)) return false;
-    if (savedContractors.some((c) => c.toLowerCase() === key)) return false;
+    if (savedContractors.some((c) => c.name.toLowerCase() === key)) return false;
     return true;
   }, [savedContractors, trimmedTypedValue, userOptions]);
 
-  const commitContractors = (nextList: string[]) => {
+  const commitContractors = (nextList: EquipmentContractor[]) => {
     const normalized = normalizeContractorList(nextList);
     if (onUpdateContractors) {
       onUpdateContractors(normalized);
@@ -470,56 +500,178 @@ export function EquipmentRosterSection({
     setEditingContractorName(null);
   };
 
-  const handleAddContractor = (rawName: string, selectAfter = true) => {
+  const handleAddContractor = (
+    rawName: string,
+    rawContact = '',
+    rawPhone = '',
+    selectAfter = true
+  ) => {
     const cleaned = rawName.trim().slice(0, 80);
     if (!cleaned) return;
     const key = cleaned.toLowerCase();
     const matchedUser = userOptions.find((u) => u.toLowerCase() === key);
     if (matchedUser) {
       if (selectAfter) handleSelectReplacedBy(matchedUser);
-      setNewContractorDraft('');
+      setNewContractorNameDraft('');
+      setNewContractorContactDraft('');
+      setNewContractorPhoneDraft('');
       return;
     }
-    const existingSaved = savedContractors.find((c) => c.toLowerCase() === key);
-    if (!existingSaved) {
-      commitContractors([...savedContractors, cleaned]);
+
+    const contactName = rawContact.trim().slice(0, 80);
+    const phone = formatPhoneDisplay(rawPhone.trim().slice(0, 40));
+
+    const existing = savedContractors.find((c) => c.name.toLowerCase() === key);
+    if (existing) {
+      if (contactName || phone) {
+        commitContractors(
+          savedContractors.map((c) =>
+            c.name.toLowerCase() === key
+              ? {
+                  name: c.name,
+                  ...(contactName || c.contactName
+                    ? { contactName: contactName || c.contactName }
+                    : {}),
+                  ...(phone || c.phone ? { phone: phone || c.phone } : {}),
+                }
+              : c
+          )
+        );
+      }
+      if (selectAfter) handleSelectReplacedBy(existing.name);
+    } else {
+      const nextEntry: EquipmentContractor = {
+        name: cleaned,
+        ...(contactName ? { contactName } : {}),
+        ...(phone ? { phone } : {}),
+      };
+      commitContractors([...savedContractors, nextEntry]);
+      if (selectAfter) handleSelectReplacedBy(cleaned);
     }
-    if (selectAfter) {
-      handleSelectReplacedBy(existingSaved || cleaned);
-    }
-    setNewContractorDraft('');
+
+    setNewContractorNameDraft('');
+    setNewContractorContactDraft('');
+    setNewContractorPhoneDraft('');
   };
 
-  const handleStartEditContractor = (name: string) => {
-    setEditingContractorName(name);
-    setEditingContractorDraft(name);
+  const handleStartEditContractor = (contractor: EquipmentContractor) => {
+    setEditingContractorName(contractor.name);
+    setEditingContractorNameDraft(contractor.name);
+    setEditingContractorContactDraft(contractor.contactName || '');
+    setEditingContractorPhoneDraft(contractor.phone || '');
   };
 
   const handleSaveEditContractor = () => {
     if (!editingContractorName) return;
-    const cleaned = editingContractorDraft.trim().slice(0, 80);
-    if (!cleaned) {
+    const cleanedName = editingContractorNameDraft.trim().slice(0, 80);
+    if (!cleanedName) {
       setEditingContractorName(null);
       return;
     }
+    const cleanedContact = editingContractorContactDraft.trim().slice(0, 80);
+    const cleanedPhone = formatPhoneDisplay(editingContractorPhoneDraft.trim().slice(0, 40));
     const oldKey = editingContractorName.toLowerCase();
-    const nextList = savedContractors.some((c) => c.toLowerCase() === oldKey)
-      ? savedContractors.map((c) => (c.toLowerCase() === oldKey ? cleaned : c))
-      : [...savedContractors, cleaned];
+
+    const updatedRecord: EquipmentContractor = {
+      name: cleanedName,
+      ...(cleanedContact ? { contactName: cleanedContact } : {}),
+      ...(cleanedPhone ? { phone: cleanedPhone } : {}),
+    };
+
+    const nextList = savedContractors.some((c) => c.name.toLowerCase() === oldKey)
+      ? savedContractors.map((c) => (c.name.toLowerCase() === oldKey ? updatedRecord : c))
+      : [...savedContractors, updatedRecord];
+
     commitContractors(nextList);
     if (replacedByInput.trim().toLowerCase() === oldKey) {
-      setReplacedByInput(cleaned);
+      setReplacedByInput(cleanedName);
     }
     setEditingContractorName(null);
-    setEditingContractorDraft('');
+    setEditingContractorNameDraft('');
+    setEditingContractorContactDraft('');
+    setEditingContractorPhoneDraft('');
   };
 
   const handleDeleteContractor = (name: string) => {
     const key = name.toLowerCase();
-    commitContractors(savedContractors.filter((c) => c.toLowerCase() !== key));
+    commitContractors(savedContractors.filter((c) => c.name.toLowerCase() !== key));
     if (editingContractorName?.toLowerCase() === key) {
       setEditingContractorName(null);
     }
+  };
+
+  const openContractorDirectoryForm = async (existing?: EquipmentContractor) => {
+    if (!isUnlocked) {
+      const ok = await onRequestUnlock();
+      if (!ok) return;
+    }
+    setContractorCardError(null);
+    if (existing) {
+      setContractorCardEditOriginal(existing.name);
+      setContractorCardName(existing.name);
+      setContractorCardContact(existing.contactName || '');
+      setContractorCardPhone(existing.phone || '');
+    } else {
+      setContractorCardEditOriginal(null);
+      setContractorCardName('');
+      setContractorCardContact('');
+      setContractorCardPhone('');
+    }
+    setContractorCardFormOpen(true);
+    window.setTimeout(() => {
+      contractorCardFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 20);
+  };
+
+  const handleSubmitContractorDirectoryForm = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const cleanedName = contractorCardName.trim().slice(0, 80);
+    const cleanedContact = contractorCardContact.trim().slice(0, 80);
+    const cleanedPhone = formatPhoneDisplay(contractorCardPhone.trim().slice(0, 40));
+
+    if (!cleanedName) {
+      setContractorCardError('Please enter a contractor or company name.');
+      return;
+    }
+    if (userOptions.some((u) => u.toLowerCase() === cleanedName.toLowerCase())) {
+      setContractorCardError(`"${cleanedName}" is already listed under Users.`);
+      return;
+    }
+
+    const updatedRecord: EquipmentContractor = {
+      name: cleanedName,
+      ...(cleanedContact ? { contactName: cleanedContact } : {}),
+      ...(cleanedPhone ? { phone: cleanedPhone } : {}),
+    };
+
+    if (contractorCardEditOriginal) {
+      const origKey = contractorCardEditOriginal.toLowerCase();
+      const exists = savedContractors.some((c) => c.name.toLowerCase() === origKey);
+      const nextList = exists
+        ? savedContractors.map((c) => (c.name.toLowerCase() === origKey ? updatedRecord : c))
+        : [...savedContractors, updatedRecord];
+      commitContractors(nextList);
+    } else {
+      const targetKey = cleanedName.toLowerCase();
+      const exists = savedContractors.some((c) => c.name.toLowerCase() === targetKey);
+      const nextList = exists
+        ? savedContractors.map((c) => (c.name.toLowerCase() === targetKey ? updatedRecord : c))
+        : [...savedContractors, updatedRecord];
+      commitContractors(nextList);
+    }
+
+    setContractorCardFormOpen(false);
+    setContractorCardEditOriginal(null);
+    setContractorCardName('');
+    setContractorCardContact('');
+    setContractorCardPhone('');
+    setContractorCardError(null);
+  };
+
+  const handleConfirmDeleteContractor = () => {
+    if (!pendingDeleteContractor) return;
+    handleDeleteContractor(pendingDeleteContractor.name);
+    setPendingDeleteContractor(null);
   };
 
   // Sort history newest replacedDate first, breaking ties by loggedAtISO descending
@@ -543,7 +695,7 @@ export function EquipmentRosterSection({
     return map;
   }, [sortedHistory]);
 
-  // Latest entry with a warranty expiration date per equipment ID (preserves unit warranty if a minor part is logged without a warranty)
+  // Latest entry with a warranty expiration date per equipment ID
   const latestWarrantyByEquipment = useMemo(() => {
     const map = new Map<string, EquipmentHistoryRecord>();
     for (const rec of sortedHistory) {
@@ -559,6 +711,95 @@ export function EquipmentRosterSection({
     return sortedHistory.filter((rec) => rec.equipmentId === filterEquipmentId);
   }, [filterEquipmentId, sortedHistory]);
 
+  const getReceiptForEntry = (entry: EquipmentHistoryRecord): EquipmentReceipt | null => {
+    const fromMap = receipts[getEntryReceiptKey(entry.id)];
+    if (fromMap) return fromMap;
+    if (entry.receiptUrl) {
+      const safeUrl = toSafeHttpUrl(entry.receiptUrl);
+      if (safeUrl) return { url: safeUrl };
+    }
+    return null;
+  };
+
+  const getReceiptForEquipmentRow = (
+    item: EquipmentRosterItem,
+    latest?: EquipmentHistoryRecord
+  ): { receiptKey: string; receipt: EquipmentReceipt; sourceLabel: string } | null => {
+    if (latest) {
+      const latestRec = getReceiptForEntry(latest);
+      if (latestRec) {
+        return {
+          receiptKey: getEntryReceiptKey(latest.id),
+          receipt: latestRec,
+          sourceLabel: `${formatDateOnly(latest.replacedDate)} replacement`,
+        };
+      }
+    }
+    const unitRec = receipts[getUnitReceiptKey(item.id)];
+    if (unitRec) {
+      return {
+        receiptKey: getUnitReceiptKey(item.id),
+        receipt: unitRec,
+        sourceLabel: 'Equipment unit receipt',
+      };
+    }
+    return null;
+  };
+
+  const handleReceiptFilePick = async (
+    file: File | undefined,
+    setter: React.Dispatch<React.SetStateAction<ReceiptDraft>>,
+    errorSetter: React.Dispatch<React.SetStateAction<string | null>>
+  ) => {
+    if (!file) return;
+    errorSetter(null);
+    try {
+      const result = await readReceiptFileAsDataUrl(file);
+      setter((prev) => ({
+        ...prev,
+        dataUrl: result.dataUrl,
+        fileName: result.fileName,
+        mimeType: result.mimeType,
+      }));
+    } catch (err) {
+      errorSetter(err instanceof Error ? err.message : 'Unable to attach receipt file.');
+    }
+  };
+
+  const openQuickAttachReceipt = async (
+    receiptKey: string,
+    title: string,
+    subtitle?: string,
+    existing?: EquipmentReceipt | null
+  ) => {
+    if (!isUnlocked) {
+      const ok = await onRequestUnlock();
+      if (!ok) return;
+    }
+    setAttachReceiptError(null);
+    setAttachReceiptDraft({
+      url: existing?.url || '',
+      dataUrl: existing?.dataUrl || '',
+      fileName: existing?.fileName || '',
+      mimeType: existing?.mimeType || '',
+    });
+    setAttachingReceiptTarget({ receiptKey, title, subtitle });
+  };
+
+  const handleSaveQuickReceipt = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!attachingReceiptTarget) return;
+    const trimmedUrl = attachReceiptDraft.url.trim();
+    if (trimmedUrl && !toSafeHttpUrl(trimmedUrl)) {
+      setAttachReceiptError('Receipt link must start with https:// or http://.');
+      return;
+    }
+    upsertReceiptForKey(attachingReceiptTarget.receiptKey, attachReceiptDraft);
+    setAttachingReceiptTarget(null);
+    setAttachReceiptDraft(EMPTY_RECEIPT_DRAFT);
+    setAttachReceiptError(null);
+  };
+
   const openAddEquipmentForm = async (existing?: EquipmentRosterItem) => {
     if (!isUnlocked) {
       const ok = await onRequestUnlock();
@@ -568,12 +809,19 @@ export function EquipmentRosterSection({
     setEditingId(null);
     setNewEquipError(null);
     if (existing) {
+      const existingRec = receipts[getUnitReceiptKey(existing.id)];
       setEditingCustomEquipId(existing.id);
       setNewEquipSystem(existing.system);
       setNewEquipBrandModel(existing.brandModel);
       setNewEquipSerialSpecs(existing.serialSpecs || '');
       setNewEquipParts(existing.replacementPartsRest || existing.defaultPart || '');
       setNewEquipBaseline(existing.baselineReplacedText || '');
+      setNewEquipReceiptDraft({
+        url: existingRec?.url || '',
+        dataUrl: existingRec?.dataUrl || '',
+        fileName: existingRec?.fileName || '',
+        mimeType: existingRec?.mimeType || '',
+      });
     } else {
       setEditingCustomEquipId(null);
       setNewEquipSystem('');
@@ -581,6 +829,7 @@ export function EquipmentRosterSection({
       setNewEquipSerialSpecs('');
       setNewEquipParts('');
       setNewEquipBaseline('');
+      setNewEquipReceiptDraft(EMPTY_RECEIPT_DRAFT);
     }
     setAddEquipFormOpen(true);
     window.setTimeout(() => {
@@ -595,6 +844,7 @@ export function EquipmentRosterSection({
     const cleanedSpecs = newEquipSerialSpecs.trim().slice(0, 220);
     const cleanedParts = newEquipParts.trim().slice(0, 180);
     const cleanedBaseline = newEquipBaseline.trim().slice(0, 60);
+    const trimmedReceiptUrl = newEquipReceiptDraft.url.trim();
 
     if (!cleanedSystem) {
       setNewEquipError('Please enter the equipment system name.');
@@ -604,11 +854,16 @@ export function EquipmentRosterSection({
       setNewEquipError('Please enter the brand and model.');
       return;
     }
+    if (trimmedReceiptUrl && !toSafeHttpUrl(trimmedReceiptUrl)) {
+      setNewEquipError('Receipt link must start with https:// or http://.');
+      return;
+    }
+
+    const nextId =
+      editingCustomEquipId || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     const nextItem: EquipmentRosterItem = {
-      id:
-        editingCustomEquipId ||
-        `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: nextId,
       system: cleanedSystem,
       brandModel: cleanedBrand,
       serialSpecs: cleanedSpecs,
@@ -625,8 +880,11 @@ export function EquipmentRosterSection({
       : [...normalizedCustomEquipment, nextItem];
 
     commitCustomEquipment(nextList);
+    upsertReceiptForKey(getUnitReceiptKey(nextId), newEquipReceiptDraft);
+
     setAddEquipFormOpen(false);
     setEditingCustomEquipId(null);
+    setNewEquipReceiptDraft(EMPTY_RECEIPT_DRAFT);
     setNewEquipError(null);
   };
 
@@ -659,6 +917,7 @@ export function EquipmentRosterSection({
     setWarrantyExpiresInput('');
     setPartInput(item.defaultPart);
     setNotesInput('');
+    setReplReceiptDraft(EMPTY_RECEIPT_DRAFT);
     setFormOpen(true);
     window.setTimeout(() => {
       formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -680,6 +939,13 @@ export function EquipmentRosterSection({
     setWarrantyExpiresInput(entry.warrantyExpires || '');
     setPartInput(entry.partReplaced);
     setNotesInput(entry.notes || '');
+    const existingRec = getReceiptForEntry(entry);
+    setReplReceiptDraft({
+      url: existingRec?.url || '',
+      dataUrl: existingRec?.dataUrl || '',
+      fileName: existingRec?.fileName || '',
+      mimeType: existingRec?.mimeType || '',
+    });
     setFormOpen(true);
     window.setTimeout(() => {
       formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -702,6 +968,8 @@ export function EquipmentRosterSection({
     const cleanedPart = partInput.trim();
     const cleanedReplacedBy = replacedByInput.trim();
     const cleanedWarranty = warrantyExpiresInput.trim();
+    const trimmedReceiptUrl = replReceiptDraft.url.trim();
+
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanedDate)) {
       setLocalError('Please select a valid replacement date.');
       return;
@@ -714,6 +982,10 @@ export function EquipmentRosterSection({
       setLocalError('Please enter the part or unit that was replaced.');
       return;
     }
+    if (trimmedReceiptUrl && !toSafeHttpUrl(trimmedReceiptUrl)) {
+      setLocalError('Receipt link must start with https:// or http://.');
+      return;
+    }
 
     const rosterItem = fullRoster.find((item) => item.id === equipmentIdInput);
     const equipmentName = rosterItem
@@ -722,6 +994,8 @@ export function EquipmentRosterSection({
 
     setLocalError(null);
     const id = editingId || `eq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const safeReceiptUrl = trimmedReceiptUrl ? toSafeHttpUrl(trimmedReceiptUrl) ?? '' : '';
+
     const ok = await onSaveReplacement({
       id,
       equipmentId: equipmentIdInput,
@@ -730,15 +1004,17 @@ export function EquipmentRosterSection({
       replacedDate: cleanedDate,
       replacedBy: cleanedReplacedBy,
       warrantyExpires: cleanedWarranty,
+      receiptUrl: safeReceiptUrl,
       notes: notesInput.trim(),
     });
     if (ok) {
+      upsertReceiptForKey(getEntryReceiptKey(id), replReceiptDraft);
       if (cleanedReplacedBy) {
         const key = cleanedReplacedBy.toLowerCase();
         const isUser = userOptions.some((u) => u.toLowerCase() === key);
-        const alreadySaved = savedContractors.some((c) => c.toLowerCase() === key);
+        const alreadySaved = savedContractors.some((c) => c.name.toLowerCase() === key);
         if (!isUser && !alreadySaved && key !== 'sandbox') {
-          commitContractors([...savedContractors, cleanedReplacedBy]);
+          commitContractors([...savedContractors, { name: cleanedReplacedBy }]);
         }
       }
       setFormOpen(false);
@@ -748,6 +1024,7 @@ export function EquipmentRosterSection({
       setEditingContractorName(null);
       setWarrantyExpiresInput('');
       setNotesInput('');
+      setReplReceiptDraft(EMPTY_RECEIPT_DRAFT);
     }
   };
 
@@ -764,14 +1041,109 @@ export function EquipmentRosterSection({
     const target = pendingDelete;
     setPendingDelete(null);
     const ok = await onDeleteReplacement(target);
-    if (ok && editingId === target.id) {
-      setFormOpen(false);
-      setEditingId(null);
+    if (ok) {
+      const entryKey = getEntryReceiptKey(target.id);
+      if (receipts[entryKey]) {
+        const nextMap = { ...receipts };
+        delete nextMap[entryKey];
+        commitReceipts(nextMap);
+      }
+      if (editingId === target.id) {
+        setFormOpen(false);
+        setEditingId(null);
+      }
     }
   };
 
+  const renderReplacedByCell = (name: string) => {
+    if (!name) {
+      return <span className="cw-equip-no-date">&mdash;</span>;
+    }
+    const contractor = contractorByLowerName.get(name.toLowerCase());
+    const telHref = contractor?.phone ? toTelHref(contractor.phone) : null;
+
+    return (
+      <div className="cw-equip-replaced-by-cell">
+        <span className="cw-equip-replaced-by">{name}</span>
+        {contractor?.contactName && (
+          <span className="cw-equip-contractor-sub">{contractor.contactName}</span>
+        )}
+        {contractor?.phone &&
+          (telHref ? (
+            <a
+              href={telHref}
+              className="cw-tel-link"
+              title={`Call ${contractor.contactName || contractor.name}`}
+            >
+              <Phone size={11} aria-hidden="true" />
+              {formatPhoneDisplay(contractor.phone)}
+            </a>
+          ) : (
+            <span className="cw-equip-contractor-sub">{contractor.phone}</span>
+          ))}
+      </div>
+    );
+  };
+
+  const renderReceiptControl = (
+    inputId: string,
+    draft: ReceiptDraft,
+    setter: React.Dispatch<React.SetStateAction<ReceiptDraft>>,
+    errorSetter: React.Dispatch<React.SetStateAction<string | null>>,
+    disabled = false
+  ) => (
+    <div className="cw-receipt-field-stack">
+      <div className="cw-receipt-input-row">
+        <input
+          id={inputId}
+          type="url"
+          className="cw-edit-input"
+          value={draft.url}
+          onChange={(e) => setter((prev) => ({ ...prev, url: e.target.value }))}
+          placeholder="Paste receipt URL (https://...) or upload photo/PDF"
+          maxLength={400}
+          disabled={disabled}
+        />
+        <label className={`cw-receipt-upload-btn${disabled ? ' disabled' : ''}`}>
+          <Upload size={13} aria-hidden="true" />
+          <span>Upload</span>
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            disabled={disabled}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              void handleReceiptFilePick(file, setter, errorSetter);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      </div>
+      {draft.dataUrl && (
+        <div className="cw-receipt-attached-chip">
+          <Paperclip size={12} aria-hidden="true" />
+          <span className="cw-receipt-attached-name">
+            {draft.fileName || (draft.mimeType === 'application/pdf' ? 'Receipt.pdf' : 'Receipt photo')}
+          </span>
+          <button
+            type="button"
+            className="cw-combobox-icon-btn danger"
+            title="Remove uploaded receipt"
+            aria-label="Remove uploaded receipt"
+            onClick={() =>
+              setter((prev) => ({ ...prev, dataUrl: '', fileName: '', mimeType: '' }))
+            }
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="cw-equipment-stack">
+      {/* 1. Installed Equipment & Replacement Parts Roster */}
       <div className="cw-sheet-wrap cw-equipment-card">
         <div className="header">
           <div>
@@ -823,7 +1195,7 @@ export function EquipmentRosterSection({
                 <h2>{editingCustomEquipId ? 'Edit Equipment' : 'Add New Equipment'}</h2>
                 <p>
                   Adds an item to the Installed Equipment Roster so you can track its replacement
-                  dates, contractors, and warranties.
+                  dates, contractors, warranties, and receipts.
                 </p>
               </div>
               <form onSubmit={handleSubmitNewEquipment}>
@@ -894,6 +1266,16 @@ export function EquipmentRosterSection({
                       maxLength={60}
                     />
                   </div>
+
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-new-eq-receipt">Receipt (optional)</label>
+                    {renderReceiptControl(
+                      'cw-new-eq-receipt',
+                      newEquipReceiptDraft,
+                      setNewEquipReceiptDraft,
+                      setNewEquipError
+                    )}
+                  </div>
                 </div>
 
                 {newEquipError && (
@@ -909,6 +1291,7 @@ export function EquipmentRosterSection({
                     onClick={() => {
                       setAddEquipFormOpen(false);
                       setEditingCustomEquipId(null);
+                      setNewEquipReceiptDraft(EMPTY_RECEIPT_DRAFT);
                       setNewEquipError(null);
                     }}
                   >
@@ -1068,20 +1451,27 @@ export function EquipmentRosterSection({
                                   : 'No saved contractors yet'}
                               </div>
                             ) : (
-                              filteredContractors.map(({ name, isSaved }) => {
+                              filteredContractors.map(({ contractor, isSaved }) => {
                                 const isSelected =
-                                  replacedByInput.trim().toLowerCase() === name.toLowerCase();
+                                  replacedByInput.trim().toLowerCase() ===
+                                  contractor.name.toLowerCase();
                                 const isEditingThis =
-                                  editingContractorName?.toLowerCase() === name.toLowerCase();
+                                  editingContractorName?.toLowerCase() ===
+                                  contractor.name.toLowerCase();
+                                const telHref = contractor.phone
+                                  ? toTelHref(contractor.phone)
+                                  : null;
 
                                 if (isEditingThis) {
                                   return (
-                                    <div key={name} className="cw-combobox-inline-edit">
+                                    <div key={contractor.name} className="cw-combobox-inline-stack">
                                       <input
                                         type="text"
                                         className="cw-combobox-inline-input"
-                                        value={editingContractorDraft}
-                                        onChange={(e) => setEditingContractorDraft(e.target.value)}
+                                        value={editingContractorNameDraft}
+                                        onChange={(e) =>
+                                          setEditingContractorNameDraft(e.target.value)
+                                        }
                                         onKeyDown={(e) => {
                                           if (e.key === 'Enter') {
                                             e.preventDefault();
@@ -1093,54 +1483,122 @@ export function EquipmentRosterSection({
                                             setEditingContractorName(null);
                                           }
                                         }}
+                                        placeholder="Company / Contractor name"
                                         maxLength={80}
                                         autoFocus
-                                        aria-label={`Edit contractor ${name}`}
+                                        aria-label="Edit contractor name"
                                       />
-                                      <button
-                                        type="button"
-                                        className="cw-combobox-icon-btn confirm"
-                                        title="Save contractor name"
-                                        aria-label="Save contractor name"
-                                        onClick={handleSaveEditContractor}
-                                      >
-                                        <Check size={13} aria-hidden="true" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="cw-combobox-icon-btn"
-                                        title="Cancel edit"
-                                        aria-label="Cancel edit"
-                                        onClick={() => setEditingContractorName(null)}
-                                      >
-                                        <X size={13} aria-hidden="true" />
-                                      </button>
+                                      <div className="cw-combobox-inline-split">
+                                        <input
+                                          type="text"
+                                          className="cw-combobox-inline-input"
+                                          value={editingContractorContactDraft}
+                                          onChange={(e) =>
+                                            setEditingContractorContactDraft(e.target.value)
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              handleSaveEditContractor();
+                                            }
+                                          }}
+                                          placeholder="Contact name"
+                                          maxLength={80}
+                                          aria-label="Edit contact person"
+                                        />
+                                        <input
+                                          type="tel"
+                                          className="cw-combobox-inline-input"
+                                          value={editingContractorPhoneDraft}
+                                          onChange={(e) =>
+                                            setEditingContractorPhoneDraft(e.target.value)
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              handleSaveEditContractor();
+                                            }
+                                          }}
+                                          placeholder="Phone"
+                                          maxLength={40}
+                                          aria-label="Edit contractor phone"
+                                        />
+                                      </div>
+                                      <div className="cw-combobox-inline-actions">
+                                        <button
+                                          type="button"
+                                          className="cw-combobox-add-btn"
+                                          onClick={handleSaveEditContractor}
+                                        >
+                                          <Check size={12} aria-hidden="true" />
+                                          Save
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="cw-combobox-icon-btn"
+                                          title="Cancel edit"
+                                          aria-label="Cancel edit"
+                                          onClick={() => setEditingContractorName(null)}
+                                        >
+                                          <X size={13} aria-hidden="true" />
+                                        </button>
+                                      </div>
                                     </div>
                                   );
                                 }
 
                                 return (
                                   <div
-                                    key={name}
+                                    key={contractor.name}
                                     className={`cw-combobox-option-row${isSelected ? ' selected' : ''}`}
                                   >
                                     <button
                                       type="button"
                                       role="option"
                                       aria-selected={isSelected}
-                                      className="cw-combobox-option-main"
-                                      onClick={() => handleSelectReplacedBy(name)}
+                                      className="cw-combobox-option-main cw-combobox-contractor-main"
+                                      onClick={() => handleSelectReplacedBy(contractor.name)}
                                     >
-                                      <span className="cw-combobox-option-text">{name}</span>
+                                      <span className="cw-combobox-contractor-info">
+                                        <span className="cw-combobox-option-text">
+                                          {contractor.name}
+                                        </span>
+                                        {(contractor.contactName || contractor.phone) && (
+                                          <span className="cw-combobox-contractor-meta">
+                                            {contractor.contactName && (
+                                              <span>{contractor.contactName}</span>
+                                            )}
+                                            {contractor.contactName && contractor.phone && (
+                                              <span aria-hidden="true">&middot;</span>
+                                            )}
+                                            {contractor.phone &&
+                                              (telHref ? (
+                                                <a
+                                                  href={telHref}
+                                                  className="cw-tel-link"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                  title={`Call ${contractor.contactName || contractor.name}`}
+                                                >
+                                                  <Phone size={10} aria-hidden="true" />
+                                                  {formatPhoneDisplay(contractor.phone)}
+                                                </a>
+                                              ) : (
+                                                <span>{contractor.phone}</span>
+                                              ))}
+                                          </span>
+                                        )}
+                                      </span>
                                       {isSelected && <Check size={13} aria-hidden="true" />}
                                     </button>
                                     <div className="cw-combobox-option-actions">
                                       <button
                                         type="button"
                                         className="cw-combobox-icon-btn"
-                                        title={`Edit ${name}`}
-                                        aria-label={`Edit contractor ${name}`}
-                                        onClick={() => handleStartEditContractor(name)}
+                                        title={`Edit ${contractor.name}`}
+                                        aria-label={`Edit contractor ${contractor.name}`}
+                                        onClick={() => handleStartEditContractor(contractor)}
                                       >
                                         <Pencil size={12} aria-hidden="true" />
                                       </button>
@@ -1148,9 +1606,9 @@ export function EquipmentRosterSection({
                                         <button
                                           type="button"
                                           className="cw-combobox-icon-btn danger"
-                                          title={`Remove ${name}`}
-                                          aria-label={`Remove contractor ${name}`}
-                                          onClick={() => handleDeleteContractor(name)}
+                                          title={`Remove ${contractor.name}`}
+                                          aria-label={`Remove contractor ${contractor.name}`}
+                                          onClick={() => handleDeleteContractor(contractor.name)}
                                         >
                                           <Trash2 size={12} aria-hidden="true" />
                                         </button>
@@ -1166,39 +1624,99 @@ export function EquipmentRosterSection({
                             <button
                               type="button"
                               className="cw-combobox-quick-add"
-                              onClick={() => handleAddContractor(trimmedTypedValue, true)}
+                              onClick={() => handleAddContractor(trimmedTypedValue, '', '', true)}
                             >
                               <Plus size={13} aria-hidden="true" />
                               Save &ldquo;{trimmedTypedValue}&rdquo; as Contractor
                             </button>
                           )}
 
-                          <div className="cw-combobox-add-row">
-                            <input
-                              type="text"
-                              className="cw-combobox-inline-input"
-                              value={newContractorDraft}
-                              onChange={(e) => setNewContractorDraft(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  handleAddContractor(newContractorDraft, true);
+                          <div className="cw-combobox-add-block">
+                            <div className="cw-combobox-add-row">
+                              <input
+                                type="text"
+                                className="cw-combobox-inline-input"
+                                value={newContractorNameDraft}
+                                onChange={(e) => setNewContractorNameDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleAddContractor(
+                                      newContractorNameDraft,
+                                      newContractorContactDraft,
+                                      newContractorPhoneDraft,
+                                      true
+                                    );
+                                  }
+                                }}
+                                placeholder="Add new contractor..."
+                                maxLength={80}
+                                aria-label="New contractor name"
+                              />
+                              <button
+                                type="button"
+                                className="cw-combobox-add-btn"
+                                disabled={!newContractorNameDraft.trim()}
+                                onClick={() =>
+                                  handleAddContractor(
+                                    newContractorNameDraft,
+                                    newContractorContactDraft,
+                                    newContractorPhoneDraft,
+                                    true
+                                  )
                                 }
-                              }}
-                              placeholder="Add new contractor..."
-                              maxLength={80}
-                              aria-label="Add new contractor"
-                            />
-                            <button
-                              type="button"
-                              className="cw-combobox-add-btn"
-                              disabled={!newContractorDraft.trim()}
-                              onClick={() => handleAddContractor(newContractorDraft, true)}
-                            >
-                              <Plus size={12} aria-hidden="true" />
-                              Add
-                            </button>
+                              >
+                                <Plus size={12} aria-hidden="true" />
+                                Add
+                              </button>
+                            </div>
+                            {newContractorNameDraft.trim() && (
+                              <div className="cw-combobox-inline-split">
+                                <input
+                                  type="text"
+                                  className="cw-combobox-inline-input"
+                                  value={newContractorContactDraft}
+                                  onChange={(e) => setNewContractorContactDraft(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      handleAddContractor(
+                                        newContractorNameDraft,
+                                        newContractorContactDraft,
+                                        newContractorPhoneDraft,
+                                        true
+                                      );
+                                    }
+                                  }}
+                                  placeholder="Contact name (optional)"
+                                  maxLength={80}
+                                  aria-label="New contractor contact name"
+                                />
+                                <input
+                                  type="tel"
+                                  className="cw-combobox-inline-input"
+                                  value={newContractorPhoneDraft}
+                                  onChange={(e) => setNewContractorPhoneDraft(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      handleAddContractor(
+                                        newContractorNameDraft,
+                                        newContractorContactDraft,
+                                        newContractorPhoneDraft,
+                                        true
+                                      );
+                                    }
+                                  }}
+                                  placeholder="Phone (optional)"
+                                  maxLength={40}
+                                  aria-label="New contractor phone"
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
                       )}
@@ -1233,6 +1751,17 @@ export function EquipmentRosterSection({
                   </div>
 
                   <div className="cw-edit-field">
+                    <label htmlFor="cw-eq-receipt">Receipt (optional)</label>
+                    {renderReceiptControl(
+                      'cw-eq-receipt',
+                      replReceiptDraft,
+                      setReplReceiptDraft,
+                      setLocalError,
+                      isBusy
+                    )}
+                  </div>
+
+                  <div className="cw-edit-field">
                     <label htmlFor="cw-eq-notes">Notes / Serial / Cost (optional)</label>
                     <input
                       id="cw-eq-notes"
@@ -1261,6 +1790,7 @@ export function EquipmentRosterSection({
                     onClick={() => {
                       setFormOpen(false);
                       setEditingId(null);
+                      setReplReceiptDraft(EMPTY_RECEIPT_DRAFT);
                       setLocalError(null);
                     }}
                   >
@@ -1289,6 +1819,7 @@ export function EquipmentRosterSection({
                   <th>Last Replaced</th>
                   <th>Replaced By</th>
                   <th>Warranty Expires</th>
+                  <th>Receipt</th>
                 </tr>
               </thead>
               <tbody>
@@ -1301,6 +1832,8 @@ export function EquipmentRosterSection({
                     ? getWarrantyStatus(warrantyRec.warrantyExpires, todayPacific)
                     : null;
                   const replacedByText = latest ? latest.replacedBy || latest.loggedBy || '' : '';
+                  const rowReceipt = getReceiptForEquipmentRow(item, latest);
+                  const unitReceipt = receipts[getUnitReceiptKey(item.id)] ?? null;
 
                   return (
                     <tr key={item.id}>
@@ -1385,13 +1918,7 @@ export function EquipmentRosterSection({
                           )}
                         </div>
                       </td>
-                      <td className="nowrap">
-                        {replacedByText ? (
-                          <span className="cw-equip-replaced-by">{replacedByText}</span>
-                        ) : (
-                          <span className="cw-equip-no-date">&mdash;</span>
-                        )}
-                      </td>
+                      <td className="nowrap">{renderReplacedByCell(replacedByText)}</td>
                       <td>
                         {warrantyRec?.warrantyExpires ? (
                           <div className="cw-equip-replaced-meta">
@@ -1421,6 +1948,63 @@ export function EquipmentRosterSection({
                           <span className="cw-equip-no-date">&mdash;</span>
                         )}
                       </td>
+                      <td className="nowrap">
+                        <div className="cw-equip-receipt-cell">
+                          {rowReceipt ? (
+                            rowReceipt.receipt.dataUrl ? (
+                              <button
+                                type="button"
+                                className="cw-receipt-view-btn"
+                                onClick={() =>
+                                  setViewingReceipt({
+                                    title: `${item.system} — ${item.brandModel}`,
+                                    subtitle: rowReceipt.sourceLabel,
+                                    receiptKey: rowReceipt.receiptKey,
+                                    receipt: rowReceipt.receipt,
+                                  })
+                                }
+                              >
+                                <Receipt size={12} aria-hidden="true" />
+                                View Receipt
+                              </button>
+                            ) : rowReceipt.receipt.url ? (
+                              <a
+                                href={rowReceipt.receipt.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="cw-receipt-view-btn"
+                              >
+                                <Receipt size={12} aria-hidden="true" />
+                                View Receipt
+                                <ExternalLink size={10} aria-hidden="true" />
+                              </a>
+                            ) : null
+                          ) : (
+                            <span className="cw-equip-no-date">&mdash;</span>
+                          )}
+                          {isUnlocked && (
+                            <button
+                              type="button"
+                              className="cw-dose-link-btn"
+                              onClick={() => {
+                                const targetKey = rowReceipt
+                                  ? rowReceipt.receiptKey
+                                  : getUnitReceiptKey(item.id);
+                                const existingRec = rowReceipt ? rowReceipt.receipt : unitReceipt;
+                                void openQuickAttachReceipt(
+                                  targetKey,
+                                  `${item.system} — ${item.brandModel}`,
+                                  rowReceipt?.sourceLabel || 'Equipment unit receipt',
+                                  existingRec
+                                );
+                              }}
+                            >
+                              <Paperclip size={11} aria-hidden="true" />
+                              {rowReceipt ? 'Edit' : 'Add Receipt'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -1430,6 +2014,7 @@ export function EquipmentRosterSection({
         </div>
       </div>
 
+      {/* 2. Equipment Replacement History Log */}
       <div className="cw-sheet-wrap cw-equipment-card">
         <div className="header">
           <div className="cw-rules-header-title">
@@ -1483,6 +2068,7 @@ export function EquipmentRosterSection({
                     <th>Part / Unit Replaced</th>
                     <th>Replaced By</th>
                     <th>Warranty Expires</th>
+                    <th>Receipt</th>
                     <th>Notes</th>
                     {isUnlocked && <th className="cw-history-actions-col">Actions</th>}
                   </tr>
@@ -1496,6 +2082,7 @@ export function EquipmentRosterSection({
                     const entryWarrantyStatus = entry.warrantyExpires
                       ? getWarrantyStatus(entry.warrantyExpires, todayPacific)
                       : null;
+                    const entryReceipt = getReceiptForEntry(entry);
 
                     return (
                       <tr key={entry.id}>
@@ -1504,7 +2091,9 @@ export function EquipmentRosterSection({
                         </td>
                         <td>{displayEquip}</td>
                         <td>{entry.partReplaced}</td>
-                        <td className="nowrap">{entry.replacedBy || entry.loggedBy || '\u2014'}</td>
+                        <td className="nowrap">
+                          {renderReplacedByCell(entry.replacedBy || entry.loggedBy || '')}
+                        </td>
                         <td className="nowrap">
                           {entry.warrantyExpires ? (
                             <span
@@ -1512,6 +2101,42 @@ export function EquipmentRosterSection({
                             >
                               {formatDateOnly(entry.warrantyExpires)}
                             </span>
+                          ) : (
+                            '\u2014'
+                          )}
+                        </td>
+                        <td className="nowrap">
+                          {entryReceipt ? (
+                            entryReceipt.dataUrl ? (
+                              <button
+                                type="button"
+                                className="cw-receipt-view-btn"
+                                onClick={() =>
+                                  setViewingReceipt({
+                                    title: displayEquip,
+                                    subtitle: `${formatDateOnly(entry.replacedDate)} · ${entry.partReplaced}`,
+                                    receiptKey: getEntryReceiptKey(entry.id),
+                                    receipt: entryReceipt,
+                                  })
+                                }
+                              >
+                                <Receipt size={12} aria-hidden="true" />
+                                View
+                              </button>
+                            ) : entryReceipt.url ? (
+                              <a
+                                href={entryReceipt.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="cw-receipt-view-btn"
+                              >
+                                <Receipt size={12} aria-hidden="true" />
+                                View
+                                <ExternalLink size={10} aria-hidden="true" />
+                              </a>
+                            ) : (
+                              '\u2014'
+                            )
                           ) : (
                             '\u2014'
                           )}
@@ -1555,6 +2180,382 @@ export function EquipmentRosterSection({
         </div>
       </div>
 
+      {/* 3. Contractors & Service Contacts Directory */}
+      <div className="cw-sheet-wrap cw-equipment-card">
+        <div className="header">
+          <div className="cw-rules-header-title">
+            <Wrench size={20} aria-hidden="true" />
+            <div>
+              <h2>Contractors &amp; Service Contacts</h2>
+              <p>
+                {savedContractors.length}{' '}
+                {savedContractors.length === 1 ? 'saved contractor' : 'saved contractors'} &middot;
+                Tap any phone number to auto-dial
+              </p>
+            </div>
+          </div>
+          <div className="cw-header-actions">
+            {isUnlocked && (
+              <button
+                type="button"
+                className="cw-sheet-open-btn cw-equip-add-btn"
+                onClick={() => {
+                  void openContractorDirectoryForm();
+                }}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add Contractor
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="panel">
+          {contractorCardFormOpen && isUnlocked && (
+            <div ref={contractorCardFormRef} className="cw-equip-form-card">
+              <div className="cw-equip-form-header">
+                <h2>
+                  {contractorCardEditOriginal ? 'Edit Contractor Contact' : 'Add Contractor Contact'}
+                </h2>
+                <p>
+                  Available in the Replaced By dropdown and displays clickable auto-dial phone
+                  numbers across the Equipment tab.
+                </p>
+              </div>
+              <form onSubmit={handleSubmitContractorDirectoryForm}>
+                <div className="cw-edit-grid cw-equip-form-grid">
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-ctr-name">Contractor / Company</label>
+                    <input
+                      id="cw-ctr-name"
+                      type="text"
+                      className="cw-edit-input"
+                      value={contractorCardName}
+                      onChange={(e) => setContractorCardName(e.target.value)}
+                      placeholder="e.g. Desert Oasis Pool Service"
+                      maxLength={80}
+                      required
+                    />
+                  </div>
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-ctr-contact">Contact Person (optional)</label>
+                    <input
+                      id="cw-ctr-contact"
+                      type="text"
+                      className="cw-edit-input"
+                      value={contractorCardContact}
+                      onChange={(e) => setContractorCardContact(e.target.value)}
+                      placeholder="e.g. Mike Rivera"
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="cw-edit-field">
+                    <label htmlFor="cw-ctr-phone">Phone Number (optional)</label>
+                    <input
+                      id="cw-ctr-phone"
+                      type="tel"
+                      className="cw-edit-input"
+                      value={contractorCardPhone}
+                      onChange={(e) => setContractorCardPhone(e.target.value)}
+                      placeholder="e.g. (702) 555-0148"
+                      maxLength={40}
+                    />
+                  </div>
+                </div>
+
+                {contractorCardError && (
+                  <div className="cw-dose-inline-error" role="alert">
+                    {contractorCardError}
+                  </div>
+                )}
+
+                <div className="cw-edit-form-actions">
+                  <button
+                    type="button"
+                    className="cw-refresh-btn"
+                    onClick={() => {
+                      setContractorCardFormOpen(false);
+                      setContractorCardEditOriginal(null);
+                      setContractorCardError(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="cw-btn-primary">
+                    {contractorCardEditOriginal ? 'Update Contractor' : 'Save Contractor'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {savedContractors.length === 0 ? (
+            <div className="cw-equip-empty-history">
+              <p>
+                {isUnlocked
+                  ? 'No contractors saved yet. Click Add Contractor above (or add one inside the Replaced By dropdown) to store contact names and one-tap phone numbers.'
+                  : 'No contractors saved yet.'}
+              </p>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="cw-roster-table cw-history-table">
+                <thead>
+                  <tr>
+                    <th>Contractor / Company</th>
+                    <th>Contact Person</th>
+                    <th>Phone</th>
+                    {isUnlocked && <th className="cw-history-actions-col">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {savedContractors.map((contractor) => {
+                    const telHref = contractor.phone ? toTelHref(contractor.phone) : null;
+                    return (
+                      <tr key={contractor.name}>
+                        <td>
+                          <strong>{contractor.name}</strong>
+                        </td>
+                        <td>{contractor.contactName || '\u2014'}</td>
+                        <td className="nowrap">
+                          {contractor.phone ? (
+                            telHref ? (
+                              <a
+                                href={telHref}
+                                className="cw-tel-link cw-tel-link-pill"
+                                title={`Call ${contractor.contactName || contractor.name}`}
+                              >
+                                <Phone size={12} aria-hidden="true" />
+                                {formatPhoneDisplay(contractor.phone)}
+                              </a>
+                            ) : (
+                              contractor.phone
+                            )
+                          ) : (
+                            '\u2014'
+                          )}
+                        </td>
+                        {isUnlocked && (
+                          <td className="nowrap cw-history-actions-col">
+                            <div className="cw-dose-completed-actions">
+                              <button
+                                type="button"
+                                className="cw-dose-link-btn"
+                                onClick={() => {
+                                  void openContractorDirectoryForm(contractor);
+                                }}
+                              >
+                                <Pencil size={12} aria-hidden="true" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="cw-dose-link-btn danger"
+                                onClick={() => setPendingDeleteContractor(contractor)}
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Receipt Preview Modal */}
+      {viewingReceipt && (
+        <div
+          className="cw-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Receipt for ${viewingReceipt.title}`}
+          onClick={() => setViewingReceipt(null)}
+        >
+          <div
+            className="cw-modal-card cw-receipt-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cw-receipt-modal-header">
+              <div>
+                <h3 className="cw-modal-title">{viewingReceipt.title}</h3>
+                {viewingReceipt.subtitle && (
+                  <p className="cw-receipt-modal-sub">{viewingReceipt.subtitle}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="cw-combobox-icon-btn"
+                aria-label="Close receipt viewer"
+                onClick={() => setViewingReceipt(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="cw-receipt-modal-body">
+              {viewingReceipt.receipt.dataUrl ? (
+                viewingReceipt.receipt.mimeType === 'application/pdf' ||
+                viewingReceipt.receipt.dataUrl.startsWith('data:application/pdf') ? (
+                  <div className="cw-receipt-pdf-wrap">
+                    <iframe
+                      src={viewingReceipt.receipt.dataUrl}
+                      title={viewingReceipt.receipt.fileName || 'Receipt PDF'}
+                      className="cw-receipt-pdf-frame"
+                    />
+                    <div className="cw-receipt-pdf-fallback">
+                      <FileText size={16} aria-hidden="true" />
+                      <span>{viewingReceipt.receipt.fileName || 'Receipt.pdf'}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <img
+                    src={viewingReceipt.receipt.dataUrl}
+                    alt={viewingReceipt.receipt.fileName || `Receipt for ${viewingReceipt.title}`}
+                    className="cw-receipt-preview-img"
+                  />
+                )
+              ) : null}
+
+              {viewingReceipt.receipt.url && (
+                <div className="cw-receipt-url-box">
+                  <a
+                    href={viewingReceipt.receipt.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cw-receipt-view-btn"
+                  >
+                    <ExternalLink size={12} aria-hidden="true" />
+                    Open Receipt Link
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div className="cw-modal-actions">
+              {viewingReceipt.receipt.dataUrl && (
+                <a
+                  href={viewingReceipt.receipt.dataUrl}
+                  download={
+                    viewingReceipt.receipt.fileName ||
+                    (viewingReceipt.receipt.mimeType === 'application/pdf'
+                      ? 'receipt.pdf'
+                      : 'receipt.jpg')
+                  }
+                  className="cw-refresh-btn cw-receipt-download-btn"
+                >
+                  <Download size={13} aria-hidden="true" />
+                  Download
+                </a>
+              )}
+              {isUnlocked && (
+                <button
+                  type="button"
+                  className="cw-refresh-btn"
+                  onClick={() => {
+                    const current = viewingReceipt;
+                    setViewingReceipt(null);
+                    void openQuickAttachReceipt(
+                      current.receiptKey,
+                      current.title,
+                      current.subtitle,
+                      current.receipt
+                    );
+                  }}
+                >
+                  Edit Receipt
+                </button>
+              )}
+              <button
+                type="button"
+                className="cw-btn-primary"
+                onClick={() => setViewingReceipt(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Attach / Edit Receipt Modal */}
+      {attachingReceiptTarget && isUnlocked && (
+        <div
+          className="cw-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Attach receipt for ${attachingReceiptTarget.title}`}
+          onClick={() => setAttachingReceiptTarget(null)}
+        >
+          <div className="cw-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cw-receipt-modal-header">
+              <div>
+                <h3 className="cw-modal-title">Equipment Receipt</h3>
+                <p className="cw-receipt-modal-sub">
+                  {attachingReceiptTarget.title}
+                  {attachingReceiptTarget.subtitle ? ` · ${attachingReceiptTarget.subtitle}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cw-combobox-icon-btn"
+                aria-label="Close attach receipt modal"
+                onClick={() => setAttachingReceiptTarget(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveQuickReceipt}>
+              <div className="cw-edit-field" style={{ marginTop: 10 }}>
+                <label htmlFor="cw-quick-receipt-input">Receipt Link or Photo / PDF</label>
+                {renderReceiptControl(
+                  'cw-quick-receipt-input',
+                  attachReceiptDraft,
+                  setAttachReceiptDraft,
+                  setAttachReceiptError
+                )}
+              </div>
+
+              {attachReceiptError && (
+                <div className="cw-dose-inline-error" role="alert" style={{ marginTop: 8 }}>
+                  {attachReceiptError}
+                </div>
+              )}
+
+              <div className="cw-modal-actions" style={{ marginTop: 14 }}>
+                {(attachReceiptDraft.url || attachReceiptDraft.dataUrl) && (
+                  <button
+                    type="button"
+                    className="cw-dose-link-btn danger"
+                    onClick={() => setAttachReceiptDraft(EMPTY_RECEIPT_DRAFT)}
+                  >
+                    <Trash2 size={12} aria-hidden="true" />
+                    Clear Receipt
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="cw-refresh-btn"
+                  onClick={() => setAttachingReceiptTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="cw-btn-primary">
+                  Save Receipt
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <ConfirmModal
         open={Boolean(pendingDelete)}
         message={
@@ -1579,6 +2580,18 @@ export function EquipmentRosterSection({
         confirmLabel="Remove Equipment"
         onConfirm={handleConfirmDeleteEquipment}
         onCancel={() => setPendingDeleteEquipment(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(pendingDeleteContractor)}
+        message={
+          pendingDeleteContractor
+            ? `Remove "${pendingDeleteContractor.name}" from saved Contractors?`
+            : ''
+        }
+        confirmLabel="Remove Contractor"
+        onConfirm={handleConfirmDeleteContractor}
+        onCancel={() => setPendingDeleteContractor(null)}
       />
     </div>
   );

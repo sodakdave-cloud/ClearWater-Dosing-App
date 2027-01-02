@@ -55,13 +55,20 @@ import {
 import {
   CUSTOM_EQUIPMENT_OVERRIDE_KEY,
   EQUIPMENT_CONTRACTORS_OVERRIDE_KEY,
+  EQUIPMENT_RECEIPTS_OVERRIDE_KEY,
   EquipmentRosterSection,
+  buildSyncableReceiptsPayload,
   loadCachedCustomEquipment,
   loadCachedEquipmentContractors,
+  loadCachedEquipmentReceipts,
   parseContractorsFromOverride,
   parseCustomEquipmentFromOverride,
+  parseReceiptsFromOverride,
   saveCachedCustomEquipment,
   saveCachedEquipmentContractors,
+  saveCachedEquipmentReceipts,
+  type EquipmentContractor,
+  type EquipmentReceiptMap,
   type EquipmentRosterItem,
 } from './components/EquipmentRosterSection';
 import { HelpSection } from './components/HelpSection';
@@ -113,6 +120,7 @@ import {
   normalizeHiddenLogRowKeys,
   normalizeMaintenanceCompletions,
   normalizeReorderLinks,
+  normalizeWeatherHistory,
   revokeSessionTokenAction,
   saveContentOverrideAction,
   sendSandboxReportEmailAction,
@@ -125,6 +133,7 @@ import {
   type MaintenanceCompletionRecord,
   type ReorderLinkItem,
   type SandboxEmailPayload,
+  type WeatherHistoryRecord,
 } from './services/reorderApi';
 import {
   loadCachedContentOverrides,
@@ -170,6 +179,12 @@ import {
   toPacificDateTimeLocalValue,
   toPacificISOString,
 } from './utils/time';
+import {
+  buildWeatherByDateMap,
+  fetchOpenMeteoWeatherBackfill,
+  loadCachedOpenMeteoWeatherMap,
+  type WeatherByDateMap,
+} from './utils/weather';
 
 interface MountedWaitTimerSlot {
   slotEl: HTMLElement;
@@ -210,6 +225,7 @@ interface PortalData {
   equipmentHistory?: unknown;
   hiddenLogRows?: unknown;
   contentOverrides?: unknown;
+  weatherHistory?: unknown;
 }
 
 interface PortalResponse {
@@ -225,6 +241,7 @@ interface PortalResponse {
   equipmentHistory?: unknown;
   hiddenLogRows?: unknown;
   contentOverrides?: unknown;
+  weatherHistory?: unknown;
 }
 
 const DOSE_COMPLETIONS_STORAGE_KEY = 'cw_dose_completions_v1';
@@ -732,6 +749,11 @@ export default function App() {
   const [hasLoadedReport, setHasLoadedReport] = useState<boolean>(false);
 
   const [chartRows, setChartRows] = useState<ChartRowsPayload | null>(null);
+  const [gasWeatherHistory, setGasWeatherHistory] = useState<WeatherHistoryRecord[]>([]);
+  const [openMeteoWeatherMap, setOpenMeteoWeatherMap] = useState<WeatherByDateMap>(() =>
+    loadCachedOpenMeteoWeatherMap()
+  );
+  const attemptedWeatherDatesRef = useRef<Set<string>>(new Set());
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const [reorderLinks, setReorderLinks] = useState<ReorderLinkItem[] | null>(null);
   const [uploadFormUrl, setUploadFormUrl] = useState<string | null>('#');
@@ -788,11 +810,14 @@ export default function App() {
   const [maintenanceReminders, setMaintenanceReminders] = useState<MaintenanceReminderMap>(() =>
     loadCachedMaintenanceReminders()
   );
-  const [equipmentContractors, setEquipmentContractors] = useState<string[]>(() =>
+  const [equipmentContractors, setEquipmentContractors] = useState<EquipmentContractor[]>(() =>
     loadCachedEquipmentContractors()
   );
   const [customEquipment, setCustomEquipment] = useState<EquipmentRosterItem[]>(() =>
     loadCachedCustomEquipment()
+  );
+  const [equipmentReceipts, setEquipmentReceipts] = useState<EquipmentReceiptMap>(() =>
+    loadCachedEquipmentReceipts()
   );
   const [isSavingMaintenance, setIsSavingMaintenance] = useState<boolean>(false);
   const [maintenanceStatusMsg, setMaintenanceStatusMsg] = useState<{
@@ -1301,6 +1326,7 @@ export default function App() {
       replacedDate: string;
       replacedBy?: string;
       warrantyExpires?: string;
+      receiptUrl?: string;
       notes?: string;
       remove?: boolean;
     }): Promise<boolean> => {
@@ -1314,6 +1340,7 @@ export default function App() {
       const loggedAtISO = toPacificISOString(new Date()) ?? new Date().toISOString();
       const cleanedReplacedBy = (params.replacedBy ?? '').trim() || session.editor;
       const cleanedWarrantyExpires = (params.warrantyExpires ?? '').trim();
+      const cleanedReceiptUrl = (params.receiptUrl ?? '').trim();
       const optimistic: EquipmentHistoryRecord[] = params.remove
         ? kept
         : [
@@ -1326,6 +1353,7 @@ export default function App() {
               replacedDate: params.replacedDate,
               replacedBy: cleanedReplacedBy,
               ...(cleanedWarrantyExpires ? { warrantyExpires: cleanedWarrantyExpires } : {}),
+              ...(cleanedReceiptUrl ? { receiptUrl: cleanedReceiptUrl } : {}),
               ...(params.notes?.trim() ? { notes: params.notes.trim() } : {}),
               loggedBy: session.editor,
               loggedAtISO,
@@ -1355,6 +1383,7 @@ export default function App() {
         replacedDate: params.replacedDate,
         replacedBy: cleanedReplacedBy,
         warrantyExpires: cleanedWarrantyExpires,
+        receiptUrl: cleanedReceiptUrl,
         notes: params.notes,
         remove: params.remove,
       });
@@ -1416,6 +1445,7 @@ export default function App() {
       replacedDate: string;
       replacedBy: string;
       warrantyExpires: string;
+      receiptUrl?: string;
       notes: string;
     }) => submitEquipmentReplacement(params),
     [submitEquipmentReplacement]
@@ -1431,6 +1461,7 @@ export default function App() {
         replacedDate: entry.replacedDate,
         replacedBy: entry.replacedBy,
         warrantyExpires: entry.warrantyExpires,
+        receiptUrl: entry.receiptUrl,
         notes: entry.notes,
         remove: true,
       }),
@@ -1576,6 +1607,63 @@ export default function App() {
     if (!sandboxReport) return doseCompletions;
     return sandboxDoseCompletions;
   }, [doseCompletions, sandboxDoseCompletions, sandboxReport]);
+
+  const weatherByDate = useMemo<WeatherByDateMap>(
+    () => buildWeatherByDateMap(gasWeatherHistory, openMeteoWeatherMap),
+    [gasWeatherHistory, openMeteoWeatherMap]
+  );
+
+  useEffect(() => {
+    if (!hasLoadedReport && effectiveLogPoints.length === 0 && effectiveDoseCompletions.length === 0) {
+      return;
+    }
+
+    const gasDateSet = new Set(gasWeatherHistory.map((rec) => rec.date));
+    const neededDates = new Set<string>();
+
+    for (const pt of effectiveLogPoints) {
+      const dayKey = formatPoolDayKey(pt.ts) || formatPoolDayKey(pt.label);
+      if (dayKey) neededDates.add(dayKey);
+    }
+    for (const rec of effectiveDoseCompletions) {
+      const dayKey =
+        formatPoolDayKey(rec.completedAtISO) || formatPoolDayKey(rec.reportTimestamp);
+      if (dayKey) neededDates.add(dayKey);
+    }
+
+    const missingDates = Array.from(neededDates).filter(
+      (dateKey) =>
+        !gasDateSet.has(dateKey) &&
+        !openMeteoWeatherMap[dateKey] &&
+        !attemptedWeatherDatesRef.current.has(dateKey)
+    );
+
+    if (missingDates.length === 0) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    void fetchOpenMeteoWeatherBackfill(missingDates, controller.signal).then((fetchedMap) => {
+      if (cancelled) return;
+      for (const d of missingDates) {
+        attemptedWeatherDatesRef.current.add(d);
+      }
+      if (Object.keys(fetchedMap).length > 0) {
+        setOpenMeteoWeatherMap((prev) => ({ ...prev, ...fetchedMap }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    effectiveDoseCompletions,
+    effectiveLogPoints,
+    gasWeatherHistory,
+    hasLoadedReport,
+    openMeteoWeatherMap,
+  ]);
 
   const sandboxCompletionsByStep = useMemo<Record<number, DoseCompletionRecord>>(() => {
     const map: Record<number, DoseCompletionRecord> = {};
@@ -2448,7 +2536,7 @@ export default function App() {
   );
 
   const handleUpdateEquipmentContractors = useCallback(
-    (nextContractors: string[]) => {
+    (nextContractors: EquipmentContractor[]) => {
       setEquipmentContractors(nextContractors);
       saveCachedEquipmentContractors(nextContractors);
 
@@ -2479,6 +2567,32 @@ export default function App() {
           label: 'Custom Equipment Roster',
         }).catch(() => {
           // Local custom equipment list already persisted
+        });
+      }
+    },
+    [effectiveSession]
+  );
+
+  const handleUpdateEquipmentReceipts = useCallback(
+    (nextReceipts: EquipmentReceiptMap) => {
+      setEquipmentReceipts(nextReceipts);
+      const savedLocally = saveCachedEquipmentReceipts(nextReceipts);
+      if (!savedLocally) {
+        setEquipmentStatusMsg({
+          text: 'Browser storage is full for large receipt files — try pasting a Google Drive or receipt URL instead.',
+          isError: true,
+        });
+      }
+
+      if (effectiveSession && isAdminSession(effectiveSession)) {
+        const syncable = buildSyncableReceiptsPayload(nextReceipts);
+        void saveContentOverrideAction({
+          auth: { token: effectiveSession.token, passcode: effectiveSession.passcode },
+          key: EQUIPMENT_RECEIPTS_OVERRIDE_KEY,
+          value: JSON.stringify(syncable),
+          label: 'Equipment Receipts',
+        }).catch(() => {
+          // Local receipt attachments already persisted
         });
       }
     },
@@ -2650,6 +2764,20 @@ export default function App() {
               setCustomEquipment(backendCustomEquipment);
               saveCachedCustomEquipment(backendCustomEquipment);
             }
+            const backendReceipts = parseReceiptsFromOverride(normalizedOverrides);
+            if (backendReceipts && Object.keys(backendReceipts).length > 0) {
+              setEquipmentReceipts((prev) => {
+                const merged: EquipmentReceiptMap = { ...backendReceipts, ...prev };
+                for (const [key, remoteRec] of Object.entries(backendReceipts)) {
+                  const localRec = prev[key];
+                  merged[key] = localRec
+                    ? { ...remoteRec, ...localRec, url: localRec.url || remoteRec.url }
+                    : remoteRec;
+                }
+                saveCachedEquipmentReceipts(merged);
+                return merged;
+              });
+            }
           }
         }
 
@@ -2708,6 +2836,8 @@ export default function App() {
         setIsMarkAllOpen(false);
 
         setChartRows(data.chartRows ?? null);
+        const rawBackendWeather = data.weatherHistory ?? p.weatherHistory;
+        setGasWeatherHistory(normalizeWeatherHistory(rawBackendWeather));
         setSheetUrl(toSafeHttpUrl(p.sheetUrl));
         setUploadFormUrl(toSafeHttpUrl(p.uploadFormUrl));
         setReorderLinks(normalizeReorderLinks(data.reorder_links ?? data.reorderLinks));
@@ -3325,6 +3455,7 @@ export default function App() {
             chartRows={visibleChartRows}
             poolName={poolName}
             completions={effectiveDoseCompletions}
+            weatherByDate={weatherByDate}
           />
         </section>
 
@@ -3359,6 +3490,7 @@ export default function App() {
             points={effectiveLogPoints}
             sheetUrl={sheetUrl}
             completions={effectiveDoseCompletions}
+            weatherByDate={weatherByDate}
             hiddenRowKeys={effectiveHiddenLogRowKeys}
             isAdmin={isAdminUser}
             isBusy={isSavingHiddenRow}
@@ -4590,6 +4722,8 @@ export default function App() {
             onUpdateContractors={handleUpdateEquipmentContractors}
             customEquipment={customEquipment}
             onUpdateCustomEquipment={handleUpdateCustomEquipment}
+            receipts={equipmentReceipts}
+            onUpdateReceipts={handleUpdateEquipmentReceipts}
             isBusy={isSavingEquipment}
             statusMessage={equipmentStatusMsg}
             onRequestUnlock={handleRequestUnlock}

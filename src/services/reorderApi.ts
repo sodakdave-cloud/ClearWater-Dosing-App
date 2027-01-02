@@ -3,6 +3,7 @@ import {
   type EditorSession,
   normalizeEditorRole,
 } from '../utils/editorSession';
+import { formatPoolDayKey } from '../utils/time';
 
 export interface ReorderLinkItem {
   id: string;
@@ -678,6 +679,7 @@ export interface EquipmentHistoryRecord {
   replacedDate: string; // YYYY-MM-DD
   replacedBy?: string;
   warrantyExpires?: string; // YYYY-MM-DD
+  receiptUrl?: string;
   notes?: string;
   loggedBy?: string;
   loggedAtISO?: string;
@@ -709,6 +711,9 @@ export function normalizeEquipmentHistory(raw: unknown): EquipmentHistoryRecord[
       const warrantyExpires = String(
         item.warrantyExpires ?? item.Warranty_Expires ?? item.warranty_expires ?? ''
       ).trim();
+      const receiptUrl = String(
+        item.receiptUrl ?? item.Receipt_URL ?? item.receipt_url ?? ''
+      ).trim();
       const notes = String(item.notes ?? item.Notes ?? '').trim();
       const loggedBy = String(
         item.loggedBy ?? item.Logged_By ?? item.logged_by ?? item.editor ?? ''
@@ -725,6 +730,7 @@ export function normalizeEquipmentHistory(raw: unknown): EquipmentHistoryRecord[
         replacedDate,
         ...(replacedBy ? { replacedBy } : {}),
         ...(warrantyExpires ? { warrantyExpires } : {}),
+        ...(receiptUrl ? { receiptUrl } : {}),
         ...(notes ? { notes } : {}),
         ...(loggedBy ? { loggedBy } : {}),
         ...(loggedAtISO ? { loggedAtISO } : {}),
@@ -742,6 +748,7 @@ export async function logEquipmentReplacementAction(params: {
   replacedDate: string;
   replacedBy?: string;
   warrantyExpires?: string;
+  receiptUrl?: string;
   notes?: string;
   remove?: boolean;
 }): Promise<
@@ -766,6 +773,9 @@ export async function logEquipmentReplacementAction(params: {
   }
   if (params.warrantyExpires !== undefined) {
     reqParams.warrantyExpires = params.warrantyExpires.trim();
+  }
+  if (params.receiptUrl !== undefined) {
+    reqParams.receiptUrl = params.receiptUrl.trim();
   }
   if (params.notes !== undefined) {
     reqParams.notes = params.notes.trim();
@@ -1028,5 +1038,115 @@ export async function saveContentOverrideAction(params: {
     overrides: rawOverrides ? normalizeContentOverrides(rawOverrides) : null,
   };
 }
+
+export interface WeatherHistoryRecord {
+  date: string; // Local America/Los_Angeles YYYY-MM-DD
+  highTempF: number | null;
+  lowTempF: number | null;
+  maxWindGustMph: number | null;
+  peakUvIndex: number | null;
+  precipIn: number | null;
+  solarRadiationMj: number | null;
+  source?: 'gas' | 'open-meteo';
+}
+
+function parseOptionalWeatherNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const num = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  return Number.isFinite(num) ? num : null;
+}
+
+function normalizeWeatherDateKey(raw: unknown): string {
+  if (raw === null || raw === undefined) return '';
+  const text = String(raw).trim();
+  if (!text) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    return text;
+  }
+  const ymdPrefix = text.match(/^(\d{4}-\d{2}-\d{2})(?:[T\s]|$)/);
+  if (ymdPrefix) {
+    // If timestamp has timezone info (Z or ±HH:MM), convert to America/Los_Angeles local date
+    if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+      return formatPoolDayKey(text) || ymdPrefix[1];
+    }
+    return ymdPrefix[1];
+  }
+  return formatPoolDayKey(text);
+}
+
+export function normalizeWeatherHistory(raw: unknown): WeatherHistoryRecord[] {
+  if (!raw) return [];
+  const items: unknown[] = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'object'
+      ? Object.entries(raw as Record<string, unknown>).map(([dateKey, val]) =>
+          val && typeof val === 'object' && !Array.isArray(val)
+            ? { date: dateKey, ...(val as Record<string, unknown>) }
+            : null
+        )
+      : [];
+
+  const byDate = new Map<string, WeatherHistoryRecord>();
+
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const date = normalizeWeatherDateKey(
+      obj.date ?? obj.Date ?? obj.day ?? obj.dayKey ?? obj.localDate
+    );
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+
+    const highTempF = parseOptionalWeatherNumber(
+      obj.highTempF ?? obj.high_temp_f ?? obj.High_Temp_F ?? obj.tempMaxF
+    );
+    const lowTempF = parseOptionalWeatherNumber(
+      obj.lowTempF ?? obj.low_temp_f ?? obj.Low_Temp_F ?? obj.tempMinF
+    );
+    const maxWindGustMph = parseOptionalWeatherNumber(
+      obj.maxWindGustMph ??
+        obj.max_wind_gust_mph ??
+        obj.Max_Wind_Gust_Mph ??
+        obj.windGustMph ??
+        obj.wind_gusts_10m_max
+    );
+    const peakUvIndex = parseOptionalWeatherNumber(
+      obj.peakUvIndex ?? obj.peak_uv_index ?? obj.Peak_UV_Index ?? obj.uvIndexMax ?? obj.uv_index_max
+    );
+    const precipIn = parseOptionalWeatherNumber(
+      obj.precipIn ?? obj.precip_in ?? obj.Precip_In ?? obj.precipitationIn ?? obj.precipitation_sum
+    );
+    const solarRadiationMj = parseOptionalWeatherNumber(
+      obj.solarRadiationMj ??
+        obj.solar_radiation_mj ??
+        obj.Solar_Radiation_MJ ??
+        obj.shortwave_radiation_sum
+    );
+
+    if (
+      highTempF === null &&
+      lowTempF === null &&
+      maxWindGustMph === null &&
+      peakUvIndex === null &&
+      precipIn === null &&
+      solarRadiationMj === null
+    ) {
+      continue;
+    }
+
+    byDate.set(date, {
+      date,
+      highTempF,
+      lowTempF,
+      maxWindGustMph,
+      peakUvIndex,
+      precipIn,
+      solarRadiationMj,
+      source: 'gas',
+    });
+  }
+
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 
 

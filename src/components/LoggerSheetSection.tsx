@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, FileText } from 'lucide-react';
-import type { DoseCompletionRecord } from '../services/reorderApi';
+import type { DoseCompletionRecord, WeatherHistoryRecord } from '../services/reorderApi';
+import {
+  analyzeWeatherAnomalies,
+  getWeatherForTimestamp,
+  isExtremeUvDay,
+  isHighWindDay,
+  type WeatherByDateMap,
+} from '../utils/weather';
 import {
   analyzeDoseEffectiveness,
   evaluatePostDoseReading,
@@ -40,6 +47,7 @@ interface LoggerSheetSectionProps {
   points: ChartPoint[];
   sheetUrl?: string | null;
   completions?: DoseCompletionRecord[];
+  weatherByDate?: WeatherByDateMap;
   hiddenRowKeys?: string[];
   isAdmin?: boolean;
   isBusy?: boolean;
@@ -80,9 +88,72 @@ function formatShiftSummary(entry: DoseEffectivenessEntry): string {
   return actualStr;
 }
 
+function WeatherSummaryCell({ weather }: { weather: WeatherHistoryRecord | null }) {
+  if (!weather) {
+    return <span className="cw-weather-empty">{'\u2014'}</span>;
+  }
+
+  const anomalies = analyzeWeatherAnomalies(weather);
+  const highWind = isHighWindDay(weather);
+  const extremeUv = isExtremeUvDay(weather);
+  const hasTemp = weather.highTempF !== null || weather.lowTempF !== null;
+  const tempText =
+    weather.highTempF !== null && weather.lowTempF !== null
+      ? `${Math.round(weather.highTempF)}\u00b0/${Math.round(weather.lowTempF)}\u00b0F`
+      : weather.highTempF !== null
+        ? `Hi ${Math.round(weather.highTempF)}\u00b0F`
+        : weather.lowTempF !== null
+          ? `Lo ${Math.round(weather.lowTempF)}\u00b0F`
+          : '';
+  const sourceNote =
+    weather.source === 'gas'
+      ? `Weather_History (${weather.date})`
+      : `Open-Meteo Las Vegas (${weather.date})`;
+
+  return (
+    <div className="cw-weather-cell" title={sourceNote}>
+      <div className="cw-weather-badges">
+        {hasTemp && <span className="cw-weather-chip cw-weather-chip-temp">{tempText}</span>}
+        {weather.maxWindGustMph !== null && (
+          <span
+            className={`cw-weather-chip${highWind ? ' cw-weather-chip-wind-alert' : ' cw-weather-chip-wind'}`}
+          >
+            {highWind ? '\u25b2 ' : ''}Gust {Math.round(weather.maxWindGustMph)} mph
+          </span>
+        )}
+        {weather.peakUvIndex !== null && (
+          <span
+            className={`cw-weather-chip${extremeUv ? ' cw-weather-chip-uv-alert' : ' cw-weather-chip-uv'}`}
+          >
+            {extremeUv ? '\u2600 ' : ''}UV {weather.peakUvIndex.toFixed(1)}
+          </span>
+        )}
+        {weather.precipIn !== null && weather.precipIn > 0 && (
+          <span className="cw-weather-chip cw-weather-chip-precip">
+            {weather.precipIn.toFixed(2)} in rain
+          </span>
+        )}
+      </div>
+      {anomalies.length > 0 && (
+        <div className="cw-weather-anomalies">
+          {anomalies.map((flag) => (
+            <div
+              key={`${flag.kind}-${flag.shortLabel}`}
+              className={`cw-weather-anomaly-note cw-weather-anomaly-${flag.kind}`}
+            >
+              {flag.message}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LoggerSheetSection({
   points,
   completions = [],
+  weatherByDate,
   hiddenRowKeys = [],
   isAdmin = false,
   isBusy = false,
@@ -357,6 +428,7 @@ export function LoggerSheetSection({
                     <th>Temp (&deg;F)</th>
                     <th>LSI</th>
                     <th>Flow</th>
+                    <th>Weather</th>
                     <th>Status</th>
                     {onOpenPastReport && <th className="cw-log-report-col">Report</th>}
                     {isAdmin && <th className="cw-log-admin-col">Chart / Log</th>}
@@ -373,6 +445,7 @@ export function LoggerSheetSection({
                       completions.length > 0
                         ? evaluatePostDoseReading(row, prevChronoRow, completions)
                         : null;
+                    const rowWeather = getWeatherForTimestamp(weatherByDate, row.ts, row.label);
 
                     return (
                       <tr
@@ -397,6 +470,9 @@ export function LoggerSheetSection({
                         <td className="nowrap">{fmt(row.tempF, 1)}</td>
                         <td className="nowrap">{fmt(row.lsi, 2, true)}</td>
                         <td className="nowrap">{fmt(row.flow, 1)}</td>
+                        <td className="cw-weather-col">
+                          <WeatherSummaryCell weather={rowWeather} />
+                        </td>
                         <td className="nowrap">
                           <span className="cw-status-badges">
                             {row.isSandbox && (
@@ -699,6 +775,7 @@ export function LoggerSheetSection({
                       <th>Amount Dosed</th>
                       <th>Dosed By</th>
                       <th>Observed Settled Shift</th>
+                      <th>Weather</th>
                       <th>Comment</th>
                     </tr>
                   </thead>
@@ -706,6 +783,11 @@ export function LoggerSheetSection({
                     {analytics.entries.map((entry, idx) => {
                       const skipped = isSkippedText(entry.record.comment);
                       const cleanComment = stripSkippedPrefix(entry.record.comment);
+                      const doseWeather = getWeatherForTimestamp(
+                        weatherByDate,
+                        entry.completedMs,
+                        entry.record.completedAtISO || entry.record.reportTimestamp
+                      );
                       return (
                         <tr key={`${entry.record.reportTimestamp}-${entry.record.stepNumber}-${idx}`}>
                           <td className="nowrap">
@@ -722,6 +804,9 @@ export function LoggerSheetSection({
                             ) : (
                               formatShiftSummary(entry)
                             )}
+                          </td>
+                          <td className="cw-weather-col">
+                            <WeatherSummaryCell weather={doseWeather} />
                           </td>
                           <td>{cleanComment || '\u2014'}</td>
                         </tr>

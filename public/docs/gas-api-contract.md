@@ -14,7 +14,39 @@ All requests use `GET` with query parameters (`env=staging`, `redirect: "follow"
 
 ### Portal Data Feed (`?format=json&env=staging`)
 
-Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, `maintenanceCompletions`, `equipmentHistory`, and `hiddenLogRows`).
+Returns the complete initial payload for the portal in a single request (`portalData`, `chartRows`, `reorderLinks`, `completions`, `maintenanceCompletions`, `equipmentHistory`, `hiddenLogRows`, optional `contentOverrides`, and optional `weatherHistory`).
+
+#### `weatherHistory` Payload (Diagnostic Only)
+
+An optional array of daily Las Vegas weather records keyed by local `America/Los_Angeles` date (`YYYY-MM-DD`) so each entry matches WaterGuru log and dosing timestamps cleanly. Weather overlays are **100% diagnostic** — they never alter chemical dosing math, targets, or LSI calculations.
+
+```json
+{
+  "weatherHistory": [
+    {
+      "date": "2026-07-18",
+      "highTempF": 108.4,
+      "lowTempF": 83.2,
+      "maxWindGustMph": 31.6,
+      "peakUvIndex": 10.4,
+      "precipIn": 0,
+      "solarRadiationMj": 28.5
+    }
+  ]
+}
+```
+
+| Field | Type | Units / Notes |
+| --- | --- | --- |
+| `date` | `string` | Local `America/Los_Angeles` calendar day (`YYYY-MM-DD`). |
+| `highTempF` | `number \| null` | Daily high air temperature in `&deg;F`. |
+| `lowTempF` | `number \| null` | Daily low air temperature in `&deg;F`. |
+| `maxWindGustMph` | `number \| null` | Daily peak wind gust in `mph` (highlighted as High Wind at `&ge; 25 mph`). |
+| `peakUvIndex` | `number \| null` | Daily maximum UV Index (highlighted as Extreme UV at `&ge; 9`). |
+| `precipIn` | `number \| null` | Daily total precipitation in `inches`. |
+| `solarRadiationMj` | `number \| null` | Daily shortwave solar radiation sum in `MJ/m²`. |
+
+- **Client-Side Fallback:** If `weatherHistory` is omitted, empty, or missing dates present in the WaterGuru Log / Dosing History, the frontend automatically backfills missing dates from Open-Meteo's free Forecast/Archive API for Las Vegas (`36.17, -115.14`, `timezone=America/Los_Angeles`, Fahrenheit, mph, inches) and caches results in `localStorage`. Any record returned by Apps Script takes precedence over Open-Meteo for that date.
 
 ## 3. Role-Based Action Endpoints (`?action=...&env=staging`)
 
@@ -39,13 +71,14 @@ Every authenticated endpoint accepts **either** a 30-day revocable device `token
 | `saveTestCards` (optional) | `admin` only (Dave, Tim) | `cards` (JSON array string), `token` or `passcode` | `{ "ok": true, "cards": [ ... ] }` |
 | `saveContentOverride` (optional) | `admin` only (Dave, Tim) | `key` (string, e.g. `chem-note:fc`, `maint-why:spring-filter-rinse`, `maint-reminders:v1`, `app-version:current`, or historical report edit override keys), `value` (empty string to reset), `token` or `passcode` | `{ "ok": true, "editor": "Dave" \| "Tim", "role": "admin", "contentOverrides": { ... } }` |
 
-### `Dosing_Completions`, `Maintenance_Completions`, `Equipment_History` & `Content_Overrides` Sheet Schemas
+### `Dosing_Completions`, `Maintenance_Completions`, `Equipment_History`, `Content_Overrides` & `Weather_History` Sheet Schemas
 
 - **`Dosing_Completions` Tab:** `Report_Timestamp` | `Step_Number` | `Chemical_Name` | `Dose_Amount` | `Completed_At_ISO` | `Completed_By` (`"Dave"`, `"Tim"`, or `"Paul"`) | `Comment` | `Logged_At_ISO`
 - **`Maintenance_Completions` Tab:** `Year` | `Task_ID` | `Season` | `Task_Title` | `Completed_At_ISO` | `Completed_By` | `Notes` | `Logged_At_ISO`
 - **`Equipment_History` Tab:** `Entry_ID` | `Equipment_ID` | `Equipment_Name` | `Part_Replaced` | `Replaced_Date` (`YYYY-MM-DD`) | `Replaced_By` | `Warranty_Expires` (`YYYY-MM-DD`) | `Notes` | `Logged_By` | `Logged_At_ISO`
 - **`Content_Overrides` Tab (optional):** `Key` | `Value` | `Updated_By` | `Updated_At_ISO` (stores Admin-edited "Why It Matters" / "Info" / "Instructions" copy, synced maintenance reminders, Lookup Old Reports edit overrides, and Admin **Manage Version** overrides under `app-version:current`; the portal falls back seamlessly to local browser storage if not yet deployed in `Code.gs`).
-- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, `equipmentHistory: getEquipmentHistory_()`, `hiddenLogRows: getHiddenLogRowKeys_()`, and optional `contentOverrides: getContentOverrides_()` at the top level of `?format=json&env=staging` so page reloads reflect all completions, equipment replacements, Admin-hidden log rows, and custom copy/version overrides.
+- **`Weather_History` Tab (optional):** `Date` (`YYYY-MM-DD`, `America/Los_Angeles`) | `High_Temp_F` | `Low_Temp_F` | `Max_Wind_Gust_Mph` | `Peak_UV_Index` | `Precip_In` | `Solar_Radiation_MJ` (purely diagnostic weather history for FC/pH chart overlays and log row badges; if absent or missing recent dates, the portal backfills via Open-Meteo for Las Vegas `36.17, -115.14`).
+- **Read Payload:** Include `completions: getDoseCompletions_()`, `maintenanceCompletions: getMaintenanceCompletions_()`, `equipmentHistory: getEquipmentHistory_()`, `hiddenLogRows: getHiddenLogRowKeys_()`, optional `contentOverrides: getContentOverrides_()`, and optional `weatherHistory: getWeatherHistory_()` at the top level of `?format=json&env=staging` so page reloads reflect all completions, equipment replacements, Admin-hidden log rows, custom copy/version overrides, and archived Las Vegas weather.
 
 ## 4. First-Sign-In Password Setup, Roles (`admin` vs `dosing`) & Remembered Device Sessions
 
@@ -937,6 +970,37 @@ function handleSendSandboxReportEmail_(params) {
     subject: finalSubject,
     remainingQuota: MailApp.getRemainingDailyQuota(),
   };
+}
+
+function getWeatherHistory_() {
+  var ss = getWaterGuruSpreadsheet_();
+  var sheet = ss.getSheetByName('Weather_History');
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues();
+  var toNum = function (v) {
+    if (v === '' || v === null || v === undefined) return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  };
+  return values
+    .map(function (r) {
+      var dateStr =
+        r[0] instanceof Date
+          ? Utilities.formatDate(r[0], 'America/Los_Angeles', 'yyyy-MM-dd')
+          : String(r[0] || '').trim().slice(0, 10);
+      return {
+        date: dateStr,
+        highTempF: toNum(r[1]),
+        lowTempF: toNum(r[2]),
+        maxWindGustMph: toNum(r[3]),
+        peakUvIndex: toNum(r[4]),
+        precipIn: toNum(r[5]),
+        solarRadiationMj: toNum(r[6]),
+      };
+    })
+    .filter(function (row) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(row.date);
+    });
 }
 ```
 
