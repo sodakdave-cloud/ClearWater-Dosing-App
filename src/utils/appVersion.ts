@@ -4,7 +4,7 @@ export const APP_VERSION_OVERRIDE_KEY = 'app-version:current';
 export const APP_VERSION_LOCAL_STORAGE_KEY = 'cw_app_version_v1';
 
 // Synced automatically by scripts/bump-version.mjs
-export const FALLBACK_APP_VERSION = '1.0.4';
+export const FALLBACK_APP_VERSION = '1.0.5';
 
 export const BUILD_APP_VERSION: string =
   typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim()
