@@ -52,6 +52,17 @@ import {
   WaitCountdownBadge,
   type ParsedDosingStep,
 } from './components/DoseCompletionControls';
+import { DosingSessionPanel } from './components/DosingSessionPanel';
+import {
+  buildAppleShortcutUrl,
+  loadActiveDosingSession,
+  loadDosingAlertPrefs,
+  saveActiveDosingSession,
+  saveDosingAlertPrefs,
+  unlockWebAudio,
+  type ActiveDosingSession,
+  type DosingAlertPrefs,
+} from './utils/dosingAlerts';
 import {
   CUSTOM_EQUIPMENT_OVERRIDE_KEY,
   EQUIPMENT_CONTRACTORS_OVERRIDE_KEY,
@@ -99,7 +110,7 @@ import {
   saveLocalAppVersion,
   type VersionJsonPayload,
 } from './utils/appVersion';
-import { isSkippedText } from './utils/skippedStatus';
+import { formatSkippedText, isSkippedText } from './utils/skippedStatus';
 import {
   buildPastDosingReport,
   getPastReportOverrideKey,
@@ -940,8 +951,13 @@ export default function App() {
   const [mixingWindowSlot, setMixingWindowSlot] = useState<HTMLElement | null>(null);
   const [markAllSlot, setMarkAllSlot] = useState<HTMLElement | null>(null);
   const [markAllFormSlot, setMarkAllFormSlot] = useState<HTMLElement | null>(null);
+  const [sessionSlot, setSessionSlot] = useState<HTMLElement | null>(null);
   const [stepSlots, setStepSlots] = useState<MountedStepSlot[]>([]);
   const [waitTimerSlots, setWaitTimerSlots] = useState<MountedWaitTimerSlot[]>([]);
+  const [dosingAlertPrefs, setDosingAlertPrefs] = useState<DosingAlertPrefs>(() =>
+    loadDosingAlertPrefs()
+  );
+  const [activeDosingSession, setActiveDosingSession] = useState<ActiveDosingSession | null>(null);
 
   const reportHtml = useMemo(
     () =>
@@ -964,6 +980,7 @@ export default function App() {
     setMixingWindowSlot(root?.querySelector<HTMLElement>('#cw-mixing-window-slot') ?? null);
     setMarkAllSlot(root?.querySelector<HTMLElement>('#cw-dosing-all-slot') ?? null);
     setMarkAllFormSlot(root?.querySelector<HTMLElement>('#cw-dosing-all-form-slot') ?? null);
+    setSessionSlot(root?.querySelector<HTMLElement>('.cw-dosing-session-slot') ?? null);
 
     if (!root) {
       setStepSlots([]);
@@ -1031,6 +1048,74 @@ export default function App() {
       slot.cardEl.classList.toggle('cw-dosing-card-skipped', isSkipped);
     }
   }, [stepSlots, currentReportCompletionsByStep]);
+
+  // Restore an active dosing session for the currently loaded report
+  useEffect(() => {
+    if (!currentReportTimestamp) {
+      setActiveDosingSession(null);
+      return;
+    }
+    setActiveDosingSession(loadActiveDosingSession(currentReportTimestamp));
+  }, [currentReportTimestamp]);
+
+  // Keep the Cleaning Mode "Start Adding Chemicals" button synced with active session state
+  useEffect(() => {
+    const root = reportContainerRef.current;
+    if (!root) return;
+    const prepCard = root.querySelector<HTMLElement>('.cw-dosing-prep-card');
+    const startBtn = root.querySelector<HTMLButtonElement>('.cw-prep-start-btn');
+    if (!prepCard || !startBtn) return;
+    const isRunning = Boolean(activeDosingSession);
+    if (isRunning) {
+      prepCard.classList.add('cw-prep-detail-open');
+    }
+    prepCard.classList.toggle('cw-session-running', isRunning);
+    startBtn.classList.toggle('is-running', isRunning);
+    startBtn.setAttribute(
+      'aria-expanded',
+      String(prepCard.classList.contains('cw-prep-detail-open'))
+    );
+    startBtn.textContent = isRunning ? 'Dosing Clock Running' : 'Start Adding Chemicals';
+  }, [activeDosingSession, sessionSlot]);
+
+  const handleUpdateDosingAlertPrefs = useCallback((next: DosingAlertPrefs) => {
+    setDosingAlertPrefs(next);
+    saveDosingAlertPrefs(next);
+  }, []);
+
+  const handleUpdateDosingSession = useCallback(
+    (updater: (prev: ActiveDosingSession | null) => ActiveDosingSession | null) => {
+      setActiveDosingSession((prev) => {
+        const next = updater(prev);
+        saveActiveDosingSession(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleStartDosingSession = useCallback(() => {
+    unlockWebAudio();
+    if (!currentReportTimestamp) return;
+    setActiveDosingSession((prev) => {
+      if (prev && prev.reportKey === currentReportTimestamp) {
+        return prev;
+      }
+      const next: ActiveDosingSession = {
+        reportKey: currentReportTimestamp,
+        startedAtMs: Date.now(),
+        firedTimerIds: [],
+        scheduledPushoverIds: [],
+      };
+      saveActiveDosingSession(next);
+      return next;
+    });
+  }, [currentReportTimestamp]);
+
+  const handleEndDosingSession = useCallback(() => {
+    setActiveDosingSession(null);
+    saveActiveDosingSession(null);
+  }, []);
 
   const promptForEditorSession = useCallback((): Promise<EditorSession | null> => {
     return new Promise((resolve) => {
@@ -1144,9 +1229,77 @@ export default function App() {
     ]
   );
 
+  const maybeAutoOpenShortcutAfterStep = useCallback(
+    (completedStep: ParsedDosingStep, completedAtISO: string, comment: string) => {
+      if (!activeDosingSession || !dosingAlertPrefs.autoOpenShortcut || isSkippedText(comment)) {
+        return;
+      }
+      const completedMs = Date.parse(completedAtISO);
+      if (!Number.isFinite(completedMs)) return;
+
+      const matchingWait = waitTimerSlots.find(
+        (w) =>
+          w.prevStep === completedStep.stepNumber &&
+          !currentReportCompletionsByStep.has(w.nextStep)
+      );
+      let waitMinutes = matchingWait?.waitMinutes ?? 0;
+      let nextTitle = '';
+      let nextActionLabel = '';
+
+      if (matchingWait) {
+        const nextSlot = stepSlots.find((s) => s.stepNumber === matchingWait.nextStep);
+        nextTitle = `Wait after Step ${completedStep.stepNumber} before Step ${matchingWait.nextStep}`;
+        nextActionLabel = nextSlot
+          ? `Step ${nextSlot.stepNumber}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
+          : `Step ${matchingWait.nextStep}`;
+      } else {
+        const allOthersDone =
+          stepSlots.length > 0 &&
+          stepSlots.every(
+            (s) =>
+              s.stepNumber === completedStep.stepNumber ||
+              currentReportCompletionsByStep.has(s.stepNumber)
+          );
+        if (allOthersDone) {
+          waitMinutes = 30;
+          nextTitle = 'Final Cleaning Mode Circulation (30 min)';
+          nextActionLabel = 'Exit Cleaning Mode & return pump to normal schedule';
+        }
+      }
+
+      if (waitMinutes <= 0) return;
+      const readyAtMs = completedMs + waitMinutes * 60000;
+      const remainingMs = readyAtMs - Date.now();
+      if (remainingMs < 30_000) return;
+
+      const readyAtLabel = formatPoolTimestamp(new Date(readyAtMs).toISOString());
+      const url = buildAppleShortcutUrl({
+        shortcutName: dosingAlertPrefs.shortcutName,
+        inputMode: dosingAlertPrefs.shortcutInputMode,
+        remainingMinutes: remainingMs / 60000,
+        readyAtLabel,
+        title: nextTitle,
+        nextActionLabel,
+      });
+      const link = document.createElement('a');
+      link.href = url;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    },
+    [
+      activeDosingSession,
+      currentReportCompletionsByStep,
+      dosingAlertPrefs,
+      stepSlots,
+      waitTimerSlots,
+    ]
+  );
+
   const handleSaveSingleStep = useCallback(
     async (step: ParsedDosingStep, completedAtISO: string, comment: string): Promise<boolean> => {
-      return submitDoseCompletionUpdates([
+      const ok = await submitDoseCompletionUpdates([
         {
           stepNumber: step.stepNumber,
           chemical: step.chemical,
@@ -1155,8 +1308,26 @@ export default function App() {
           ...(comment.trim() ? { comment: comment.trim() } : {}),
         },
       ]);
+      if (ok) {
+        maybeAutoOpenShortcutAfterStep(step, completedAtISO, comment);
+      }
+      return ok;
     },
-    [submitDoseCompletionUpdates]
+    [maybeAutoOpenShortcutAfterStep, submitDoseCompletionUpdates]
+  );
+
+  const handleQuickCompleteStep = useCallback(
+    async (step: ParsedDosingStep): Promise<boolean> => {
+      return handleSaveSingleStep(step, new Date().toISOString(), '');
+    },
+    [handleSaveSingleStep]
+  );
+
+  const handleQuickSkipStep = useCallback(
+    async (step: ParsedDosingStep): Promise<boolean> => {
+      return handleSaveSingleStep(step, new Date().toISOString(), formatSkippedText(''));
+    },
+    [handleSaveSingleStep]
   );
 
   const handleUndoSingleStep = useCallback(
@@ -2618,8 +2789,15 @@ export default function App() {
       if (prepStartBtn) {
         const card = prepStartBtn.closest('.cw-dosing-prep-card');
         if (!card) return;
-        const isOpen = card.classList.toggle('cw-prep-detail-open');
-        prepStartBtn.setAttribute('aria-expanded', String(isOpen));
+        unlockWebAudio();
+        if (!activeDosingSession) {
+          card.classList.add('cw-prep-detail-open');
+          prepStartBtn.setAttribute('aria-expanded', 'true');
+          handleStartDosingSession();
+        } else {
+          const isOpen = card.classList.toggle('cw-prep-detail-open');
+          prepStartBtn.setAttribute('aria-expanded', String(isOpen));
+        }
         return;
       }
 
@@ -2642,7 +2820,7 @@ export default function App() {
       btn.setAttribute('aria-expanded', String(isOpen));
       btn.setAttribute('title', isOpen ? 'Hide info' : 'More info');
     },
-    [isAdminUser]
+    [activeDosingSession, handleStartDosingSession, isAdminUser]
   );
 
   const closeDropdown = useCallback(() => {
@@ -4020,9 +4198,43 @@ export default function App() {
                     markAllFormSlot
                   )
                 : null}
+              {sessionSlot && activeDosingSession && stepSlots.length > 0
+                ? createPortal(
+                    <DosingSessionPanel
+                      reportKey={currentReportTimestamp}
+                      steps={stepSlots}
+                      waitTimers={waitTimerSlots}
+                      completionsByStep={currentReportCompletionsByStep}
+                      session={activeDosingSession}
+                      alertPrefs={dosingAlertPrefs}
+                      auth={
+                        effectiveSession
+                          ? {
+                              token: effectiveSession.token,
+                              passcode: effectiveSession.passcode,
+                            }
+                          : null
+                      }
+                      editorName={effectiveSession?.editor}
+                      isBusy={isSavingDose}
+                      onEndSession={handleEndDosingSession}
+                      onUpdateSession={handleUpdateDosingSession}
+                      onUpdateAlertPrefs={handleUpdateDosingAlertPrefs}
+                      onQuickCompleteStep={
+                        effectiveSession ? handleQuickCompleteStep : undefined
+                      }
+                      onQuickSkipStep={effectiveSession ? handleQuickSkipStep : undefined}
+                    />,
+                    sessionSlot
+                  )
+                : null}
               {waitTimerSlots.map((timerSlot) => {
                 const prevCompletion = currentReportCompletionsByStep.get(timerSlot.prevStep);
                 if (!prevCompletion || isSkippedText(prevCompletion.comment)) return null;
+                const nextSlot = stepSlots.find((s) => s.stepNumber === timerSlot.nextStep);
+                const nextStepLabel = nextSlot
+                  ? `Step ${nextSlot.stepNumber}: ${[nextSlot.chemical, nextSlot.amount].filter(Boolean).join(' — ')}`
+                  : `Step ${timerSlot.nextStep}`;
                 return createPortal(
                   <WaitCountdownBadge
                     key={`${currentReportTimestamp}-wait-${timerSlot.prevStep}-${timerSlot.nextStep}`}
@@ -4030,6 +4242,8 @@ export default function App() {
                     waitMinutes={timerSlot.waitMinutes}
                     severity={timerSlot.severity}
                     nextAlreadyCompleted={currentReportCompletionsByStep.has(timerSlot.nextStep)}
+                    nextStepLabel={nextStepLabel}
+                    alertPrefs={dosingAlertPrefs}
                   />,
                   timerSlot.slotEl
                 );

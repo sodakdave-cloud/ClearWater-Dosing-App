@@ -753,7 +753,7 @@ export function analyzeDoseEffectiveness(
   };
 }
 
-export type UsageWindow = '30d' | 'ytd' | 'all';
+export type UsageWindow = '7d' | '30d' | 'ytd' | 'all';
 
 export interface ChemicalUsageItem {
   kind: ChemicalKind;
@@ -865,7 +865,13 @@ export function summarizeChemicalUsage(
   const nowDate = new Date(nowMs);
   const ytdStartMs = Date.UTC(nowDate.getUTCFullYear(), 0, 1);
   const cutoffMs =
-    window === '30d' ? nowMs - 30 * DAY_MS : window === 'ytd' ? ytdStartMs : 0;
+    window === '7d'
+      ? nowMs - 7 * DAY_MS
+      : window === '30d'
+        ? nowMs - 30 * DAY_MS
+        : window === 'ytd'
+          ? ytdStartMs
+          : 0;
 
   const filtered = completions
     .map((rec) => ({

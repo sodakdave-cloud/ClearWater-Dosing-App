@@ -1318,8 +1318,12 @@ export function tagInactiveCardBars(
       prepTop.appendChild(prepTitle);
       prepTop.appendChild(prepActions);
 
+      const sessionSlot = doc.createElement('div');
+      sessionSlot.className = 'cw-dosing-session-slot';
+
       prepBody.appendChild(prepTop);
       prepBody.appendChild(prepDetail);
+      prepBody.appendChild(sessionSlot);
       prepBody.appendChild(prepNote);
 
       prepCard.appendChild(prepIcon);

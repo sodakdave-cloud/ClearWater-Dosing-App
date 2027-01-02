@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { DoseCompletionRecord } from '../services/reorderApi';
 import { computeWaitCountdown, type PostDoseEvaluation } from '../utils/dosingAnalytics';
+import {
+  buildAppleShortcutUrl,
+  downloadCalendarAlarmIcs,
+  formatLiveClockMs,
+  type DosingAlertPrefs,
+} from '../utils/dosingAlerts';
 import type { DosingWaitSeverity } from '../utils/dosingWait';
 import { formatSkippedText, isSkippedText, stripSkippedPrefix } from '../utils/skippedStatus';
 import {
@@ -148,6 +154,8 @@ interface WaitCountdownBadgeProps {
   waitMinutes: number;
   severity: DosingWaitSeverity;
   nextAlreadyCompleted?: boolean;
+  nextStepLabel?: string;
+  alertPrefs?: DosingAlertPrefs;
 }
 
 export function WaitCountdownBadge({
@@ -155,13 +163,15 @@ export function WaitCountdownBadge({
   waitMinutes,
   severity,
   nextAlreadyCompleted = false,
+  nextStepLabel,
+  alertPrefs,
 }: WaitCountdownBadgeProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     const id = window.setInterval(() => {
       setNowMs(Date.now());
-    }, 15000);
+    }, 1000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -173,52 +183,96 @@ export function WaitCountdownBadge({
   if (!countdown) return null;
 
   const isOnRed = severity === 'critical' || severity === 'caution';
+  const remainingMs = Math.max(0, countdown.readyAtMs - nowMs);
+  const remainingMins = remainingMs / 60000;
+  const liveClock = formatLiveClockMs(remainingMs);
+  const actionTitle = nextStepLabel ? `Add ${nextStepLabel}` : 'Next pool chemical step ready';
+  const shortcutHref =
+    !countdown.isReady && alertPrefs
+      ? buildAppleShortcutUrl({
+          shortcutName: alertPrefs.shortcutName,
+          inputMode: alertPrefs.shortcutInputMode,
+          remainingMinutes: remainingMins,
+          readyAtLabel: countdown.readyAtLabel,
+          title: actionTitle,
+          nextActionLabel: nextStepLabel || 'Next chemical step',
+        })
+      : null;
 
   return (
     <div
       className={`cw-wait-countdown${countdown.isReady ? ' is-ready' : ' is-waiting'}${isOnRed ? ' on-dark' : ''}`}
       role="status"
     >
-      {countdown.isReady ? (
-        <>
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+      <div className="cw-wait-countdown-main">
+        {countdown.isReady ? (
+          <>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>
+              Wait complete &middot; Safe to dose (since {countdown.readyAtLabel})
+            </span>
+          </>
+        ) : (
+          <>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+            <span>
+              Safe to dose at <strong>{countdown.readyAtLabel}</strong> &middot;{' '}
+              <strong className="cw-wait-countdown-clock">{liveClock}</strong> left
+            </span>
+          </>
+        )}
+      </div>
+      {!countdown.isReady && (
+        <div className="cw-wait-countdown-actions">
+          {shortcutHref && (
+            <a
+              href={shortcutHref}
+              className="cw-wait-action-btn"
+              title="Launch Apple Shortcut to start an iPhone Clock timer"
+            >
+              iPhone Timer
+            </a>
+          )}
+          <button
+            type="button"
+            className="cw-wait-action-btn"
+            title="Add a Calendar reminder alarm for when this wait expires"
+            onClick={() =>
+              downloadCalendarAlarmIcs({
+                title: `ClearWater: ${actionTitle}`,
+                description: `Wait time finished. Ready for ${nextStepLabel || 'next pool chemical step'}.`,
+                fireAtMs: countdown.readyAtMs,
+              })
+            }
           >
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <span>
-            Wait complete &middot; Safe to dose (since {countdown.readyAtLabel})
-          </span>
-        </>
-      ) : (
-        <>
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-          <span>
-            Safe to dose at <strong>{countdown.readyAtLabel}</strong> &middot;{' '}
-            <strong>{countdown.remainingLabel}</strong>
-          </span>
-        </>
+            .ics Alarm
+          </button>
+        </div>
       )}
     </div>
   );

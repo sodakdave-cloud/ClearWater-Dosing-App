@@ -251,6 +251,33 @@ export function LoggerSheetSection({
     [completions, points]
   );
 
+  const activeUsageWindowLabel =
+    READINGS_WINDOW_OPTIONS.find((opt) => opt.id === usageWindow)?.label ?? 'All Time';
+
+  const filteredDoseEntries = useMemo(() => {
+    if (usageWindow === 'all') {
+      return analytics.entries;
+    }
+    const nowMs = Date.now();
+    const newestMs =
+      analytics.entries.length > 0 ? analytics.entries[0].completedMs : nowMs;
+    const anchorMs = Math.max(nowMs, Number.isFinite(newestMs) ? newestMs : nowMs);
+
+    let cutoffMs = 0;
+    if (usageWindow === '7d') {
+      cutoffMs = anchorMs - 7 * ONE_DAY_MS;
+    } else if (usageWindow === '30d') {
+      cutoffMs = anchorMs - 30 * ONE_DAY_MS;
+    } else if (usageWindow === 'ytd') {
+      const { year } = getPacificWallClockParts(new Date(anchorMs));
+      const ytdIso = pacificDateTimeLocalToISO(`${year}-01-01T00:00:00`);
+      const parsedYtd = ytdIso ? Date.parse(ytdIso) : Date.UTC(year, 0, 1);
+      cutoffMs = Number.isFinite(parsedYtd) ? parsedYtd : Date.UTC(year, 0, 1);
+    }
+
+    return analytics.entries.filter((entry) => entry.completedMs >= cutoffMs);
+  }, [analytics.entries, usageWindow]);
+
   const getDoseBadgeForRow = (
     row: ChartPoint
   ): { label: string; title: string; skipped: boolean } | null => {
@@ -607,9 +634,11 @@ export function LoggerSheetSection({
                 </p>
               </div>
               <div className="cw-analytics-controls">
-                <div className="cw-toolbar-group" role="group" aria-label="Usage time window">
+                <div className="cw-toolbar-group" role="group" aria-label="Dosing Log time window">
+                  <span className="cw-toolbar-label">Window</span>
                   {(
                     [
+                      { id: '7d', label: '7 Days' },
                       { id: '30d', label: '30 Days' },
                       { id: 'ytd', label: 'YTD' },
                       { id: 'all', label: 'All Time' },
@@ -619,6 +648,7 @@ export function LoggerSheetSection({
                       key={opt.id}
                       type="button"
                       className={`cw-seg-btn${usageWindow === opt.id ? ' active' : ''}`}
+                      aria-pressed={usageWindow === opt.id}
                       onClick={() => setUsageWindow(opt.id)}
                     >
                       {opt.label}
@@ -752,18 +782,42 @@ export function LoggerSheetSection({
             <div className="cw-analytics-table-head">
               <h2>Dosing History Log</h2>
               <span>
-                Newest first &middot; Every logged chemical dose with date, time, exact amount, and
-                settled pool response
+                Showing {filteredDoseEntries.length}
+                {usageWindow !== 'all' ? ` of ${analytics.entries.length}` : ''} logged{' '}
+                {filteredDoseEntries.length === 1 ? 'dose' : 'doses'} ({activeUsageWindowLabel})
+                &middot; Newest first &middot; Settled pool response &amp; daily weather
               </span>
             </div>
 
-            {analytics.entries.length === 0 ? (
+            {filteredDoseEntries.length === 0 ? (
               <div className="empty-state">
-                <h2>No dosing history logged yet</h2>
+                <h2>
+                  {analytics.entries.length > 0
+                    ? `No doses logged in ${activeUsageWindowLabel}`
+                    : 'No dosing history logged yet'}
+                </h2>
                 <p>
-                  When you tap <strong>Mark Complete</strong> on a Dosing Report step, the date,
-                  time, chemical, exact amount, and who added it will appear here.
+                  {analytics.entries.length > 0 ? (
+                    <>
+                      Switch to <strong>All Time</strong> to view all {analytics.entries.length}{' '}
+                      logged {analytics.entries.length === 1 ? 'dose' : 'doses'}.
+                    </>
+                  ) : (
+                    <>
+                      When you tap <strong>Mark Complete</strong> on a Dosing Report step, the date,
+                      time, chemical, exact amount, and who added it will appear here.
+                    </>
+                  )}
                 </p>
+                {analytics.entries.length > 0 && usageWindow !== 'all' && (
+                  <button
+                    type="button"
+                    className="cw-btn-secondary cw-log-reset-window-btn"
+                    onClick={() => setUsageWindow('all')}
+                  >
+                    Show All Time
+                  </button>
+                )}
               </div>
             ) : (
               <div className="table-wrap">
@@ -780,7 +834,7 @@ export function LoggerSheetSection({
                     </tr>
                   </thead>
                   <tbody>
-                    {analytics.entries.map((entry, idx) => {
+                    {filteredDoseEntries.map((entry, idx) => {
                       const skipped = isSkippedText(entry.record.comment);
                       const cleanComment = stripSkippedPrefix(entry.record.comment);
                       const doseWeather = getWeatherForTimestamp(

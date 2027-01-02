@@ -1008,3 +1008,184 @@ function getWeatherHistory_() {
 
 - **Omit `Retest WaterGuru (If Needed)` Card:** Remove the final `Retest WaterGuru (If Needed)` footer/action card from the daily report email HTML builder in `Code.gs` (and deploy a new Web App version). The web portal (`src/utils/sanitize.ts`) and Sandbox email template (`handleSendSandboxReportEmail_` / `SandboxEmailModal.tsx`) already omit this card.
 - **Pre-Mix / Unblended Window:** Daily tests run at **10:30 AM PT** mid-Clean cycle (`10:00 AM` 1-hr high-speed Clean Mode); standard dosing runs **5:00 PM – 10:00 PM PT** (+ 30 min high-speed Clean Mode). Any reading logged after an evening dose and before the next day's 10:30 AM post-Clean test is flagged `Pre-Mix / Unblended`.
+
+## 6. Guided Dosing Step Timers & iPhone Alerts (`scheduleDosingAlert`)
+
+When a signed-in user starts a dosing session (`Start Adding Chemicals`) and completes a step that requires a wait before the next chemical (or finishes the last chemical and starts the 30-minute Cleaning Mode timer), the portal supports two iPhone alert channels:
+
+1. **Apple Shortcuts (No backend setup required):**
+   - Create a 1-action Shortcut on iPhone named `ClearWater Timer` (customizable in the portal's **iPhone Alerts** drawer):
+     - Action: **Clock → Start Timer** for `[Shortcut Input]` **minutes**.
+   - Tapping **Set iPhone Timer (Shortcut)** (or enabling auto-launch) opens `shortcuts://run-shortcut?name=ClearWater%20Timer&input=text&text=30`.
+
+2. **Pushover App (Background push notification via Apps Script):**
+   - Store your Pushover application token and per-user keys in **Project Settings → Script Properties** (never in client code):
+     - `PUSHOVER_API_TOKEN` — Your Pushover application API token.
+     - Per-user keys (either individual properties or one JSON map):
+       - `PUSHOVER_USER_DAVE`, `PUSHOVER_USER_TIM`, `PUSHOVER_USER_PAUL` (matched case-insensitively to `caller.editor`), **or**
+       - `PUSHOVER_USER_KEYS` = `{"Dave":"u...","Tim":"u...","Paul":"u..."}`.
+   - Route `action === 'scheduleDosingAlert'` inside `doGet(e)` to `handleScheduleDosingAlert_(params)`:
+
+```javascript
+function resolvePushoverUserKey_(editorName) {
+  var props = PropertiesService.getScriptProperties();
+  var normalized = String(editorName || '').trim();
+  if (!normalized) return '';
+  var upperKey = 'PUSHOVER_USER_' + normalized.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+  var direct = String(props.getProperty(upperKey) || '').trim();
+  if (direct) return direct;
+
+  var rawMap = props.getProperty('PUSHOVER_USER_KEYS');
+  if (rawMap) {
+    try {
+      var parsed = JSON.parse(rawMap);
+      var target = normalized.toLowerCase();
+      for (var k in parsed) {
+        if (String(k).trim().toLowerCase() === target && parsed[k]) {
+          return String(parsed[k]).trim();
+        }
+      }
+    } catch (e) {}
+  }
+  return '';
+}
+
+function sendPushoverMessage_(apiToken, userKey, alert) {
+  var payload = {
+    token: apiToken,
+    user: userKey,
+    title: String(alert.title || 'ClearWater Dosing Timer').slice(0, 120),
+    message: String(alert.message || 'Your dosing wait time is complete.').slice(0, 400),
+    priority: Number(alert.priority) === 1 ? 1 : 0,
+    sound: String(alert.sound || 'pushover').slice(0, 40),
+  };
+  var resp = UrlFetchApp.fetch('https://api.pushover.net/1/messages.json', {
+    method: 'post',
+    payload: payload,
+    muteHttpExceptions: true,
+  });
+  var code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    throw new Error('Pushover API error (' + code + '): ' + resp.getContentText());
+  }
+}
+
+function handleScheduleDosingAlert_(params) {
+  var caller = resolveAuthCaller_(params);
+  if (!caller) {
+    return { ok: false, error: 'Unauthorized: Invalid password or expired session.' };
+  }
+  var props = PropertiesService.getScriptProperties();
+  var apiToken = String(props.getProperty('PUSHOVER_API_TOKEN') || '').trim();
+  var userKey = resolvePushoverUserKey_(caller.editor);
+  if (!apiToken || !userKey) {
+    return {
+      ok: false,
+      error: 'Pushover not configured for ' + caller.editor + ' (set PUSHOVER_API_TOKEN and PUSHOVER_USER_' + caller.editor.toUpperCase() + ' in Script Properties).',
+    };
+  }
+
+  var alertId = String(params.alertId || ('cw-' + Date.now())).trim().slice(0, 80);
+  var delayMinutes = Math.max(0, Math.min(240, Math.round(Number(params.delayMinutes || 0))));
+  var readyAtISO = String(params.readyAtISO || new Date(Date.now() + delayMinutes * 60000).toISOString());
+  var alert = {
+    alertId: alertId,
+    editor: caller.editor,
+    userKey: userKey,
+    title: String(params.title || 'ClearWater Dosing Timer').trim().slice(0, 120),
+    message: String(params.message || 'Wait complete — safe to add next chemical step.').trim().slice(0, 400),
+    priority: Number(params.priority) === 1 ? 1 : 0,
+    sound: String(params.sound || 'pushover').trim().slice(0, 40),
+    fireAtMs: Date.now() + delayMinutes * 60000,
+    readyAtISO: readyAtISO,
+  };
+
+  if (delayMinutes === 0) {
+    sendPushoverMessage_(apiToken, userKey, alert);
+    return {
+      ok: true,
+      editor: caller.editor,
+      role: caller.role,
+      mode: 'immediate',
+      scheduledForISO: new Date().toISOString(),
+      recipient: caller.editor,
+    };
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var queueRaw = props.getProperty('PENDING_DOSING_ALERTS');
+    var queue = [];
+    if (queueRaw) {
+      try {
+        var parsed = JSON.parse(queueRaw);
+        if (Array.isArray(parsed)) queue = parsed;
+      } catch (e) {}
+    }
+    queue = queue.filter(function (item) {
+      return item && item.alertId !== alertId && Number(item.fireAtMs || 0) > Date.now() - 3600000;
+    });
+    queue.push(alert);
+    props.setProperty('PENDING_DOSING_ALERTS', JSON.stringify(queue));
+    ScriptApp.newTrigger('deliverScheduledDosingAlerts_')
+      .timeBased()
+      .after(Math.max(1, delayMinutes) * 60 * 1000)
+      .create();
+  } finally {
+    lock.releaseLock();
+  }
+
+  return {
+    ok: true,
+    editor: caller.editor,
+    role: caller.role,
+    mode: 'scheduled',
+    scheduledForISO: new Date(alert.fireAtMs).toISOString(),
+    recipient: caller.editor,
+  };
+}
+
+function deliverScheduledDosingAlerts_() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var apiToken = String(props.getProperty('PUSHOVER_API_TOKEN') || '').trim();
+    var raw = props.getProperty('PENDING_DOSING_ALERTS');
+    if (!raw || !apiToken) return;
+    var queue = JSON.parse(raw);
+    if (!Array.isArray(queue) || queue.length === 0) return;
+
+    var now = Date.now();
+    var remaining = [];
+    for (var i = 0; i < queue.length; i++) {
+      var item = queue[i];
+      if (!item || !item.userKey) continue;
+      if (Number(item.fireAtMs || 0) <= now + 45000) {
+        try {
+          sendPushoverMessage_(apiToken, item.userKey, item);
+        } catch (err) {
+          Logger.log('Pushover send failed: ' + err);
+        }
+      } else {
+        remaining.push(item);
+      }
+    }
+    props.setProperty('PENDING_DOSING_ALERTS', JSON.stringify(remaining));
+
+    // Clean up fired one-shot triggers if queue is empty
+    if (remaining.length === 0) {
+      var triggers = ScriptApp.getProjectTriggers();
+      for (var t = 0; t < triggers.length; t++) {
+        if (triggers[t].getHandlerFunction() === 'deliverScheduledDosingAlerts_') {
+          ScriptApp.deleteTrigger(triggers[t]);
+        }
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+```
+

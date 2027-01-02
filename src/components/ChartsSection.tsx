@@ -121,6 +121,7 @@ const CHART_THEME = {
 } as const;
 
 const WINDOW_OPTIONS = [
+  { days: 7, label: '7D' },
   { days: 30, label: '30D' },
   { days: 90, label: '90D' },
   { days: 180, label: '180D' },
@@ -1176,7 +1177,10 @@ export function ChartsSection({
 
   const filteredPoints = useMemo(() => {
     if (!selectedDays || selectedDays <= 0) return allPoints;
-    const cutoff = Date.now() - selectedDays * 86400000;
+    const nowMs = Date.now();
+    const newestTs = allPoints.length > 0 ? allPoints[allPoints.length - 1].ts : nowMs;
+    const anchorMs = Math.max(nowMs, Number.isFinite(newestTs) ? newestTs : nowMs);
+    const cutoff = anchorMs - selectedDays * 86400000;
     const out = allPoints.filter((p) => p.ts >= cutoff);
     return out.length > 0 ? out : allPoints;
   }, [allPoints, selectedDays]);

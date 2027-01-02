@@ -1148,5 +1148,79 @@ export function normalizeWeatherHistory(raw: unknown): WeatherHistoryRecord[] {
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export async function scheduleDosingAlertAction(params: {
+  auth: AuthCredential;
+  alertId: string;
+  delayMinutes: number;
+  readyAtISO: string;
+  title: string;
+  message: string;
+  priority?: 0 | 1;
+  sound?: string;
+}): Promise<
+  | {
+      ok: true;
+      editor?: string;
+      role?: EditorRole;
+      mode: 'immediate' | 'scheduled';
+      scheduledForISO?: string;
+      recipient?: string;
+    }
+  | { ok: false; notDeployed?: boolean; notConfigured?: boolean; error: string }
+> {
+  const reqParams: Record<string, string> = {
+    ...buildAuthParams(params.auth),
+    alertId: params.alertId.trim().slice(0, 80),
+    delayMinutes: String(Math.max(0, Math.round(params.delayMinutes))),
+    readyAtISO: params.readyAtISO.trim(),
+    title: params.title.trim().slice(0, 120),
+    message: params.message.trim().slice(0, 400),
+    priority: String(params.priority ?? 1),
+  };
+  if (params.sound?.trim()) {
+    reqParams.sound = params.sound.trim().slice(0, 40);
+  }
+
+  const res = await callGasAction('scheduleDosingAlert', reqParams);
+  if (!res.ok) {
+    const lower = (res.error || '').toLowerCase();
+    const notConfigured =
+      lower.includes('pushover') &&
+      (lower.includes('not configured') ||
+        lower.includes('missing') ||
+        lower.includes('no pushover'));
+    return {
+      ok: false,
+      notDeployed: isUnknownActionError(res.error),
+      notConfigured,
+      error: res.error,
+    };
+  }
+
+  const data = res.data as {
+    editor?: unknown;
+    role?: unknown;
+    mode?: unknown;
+    scheduledForISO?: unknown;
+    recipient?: unknown;
+  };
+  const editor = typeof data.editor === 'string' ? data.editor.trim() : undefined;
+  const role = typeof data.role === 'string' ? normalizeEditorRole(data.role) : undefined;
+  const mode = data.mode === 'immediate' ? 'immediate' : 'scheduled';
+  const scheduledForISO =
+    typeof data.scheduledForISO === 'string' ? data.scheduledForISO.trim() : undefined;
+  const recipient = typeof data.recipient === 'string' ? data.recipient.trim() : undefined;
+
+  return {
+    ok: true,
+    ...(editor ? { editor } : {}),
+    ...(role ? { role } : {}),
+    mode,
+    ...(scheduledForISO ? { scheduledForISO } : {}),
+    ...(recipient ? { recipient } : {}),
+  };
+}
+
+
 
 
